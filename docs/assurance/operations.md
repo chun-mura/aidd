@@ -50,7 +50,7 @@
 | **policy: gate-policy.json** (必須の check の名前・app id・`same_run`・`require_report`) | `AC-PROC-001`、`AC-PRIV-008` | `bash tests/assurance/release-gate-test.sh` (fixture 30通り・静的検査・突然変異の検出)。導入先の実 repo での ruleset の実測 ([release-gate.md](release-gate.md#所有者の承認後に実測する)) | 所有者 (承認)、判定者 | 90日 |
 | **policy: evidence policy.json** (`signer_digest`・`criteria_digest`・`max_age_days`・`source_ref_pattern`・`runner_environment`) | `AC-PROC-002`、`AC-PRIV-009` | `bash tests/assurance/evidence-test.sh` (fixture 35通り)。`verify_evidence.py` を、新しい `gh attestation verify --format json` の出力で実行 | 所有者 (承認)、判定者 | 90日 (`max_age_days` は別に 30 日) |
 | **egress lists** (`config/egress/*.txt`、`egress_allowlist`、`AP_EGRESS_DEFAULT_DOMAINS`) | `AC-PRIV-005`、`AC-PRIV-006` (許可先の追加・削除) | `npm run test:docker` (`network.test.ts`)。`check_run_record.py --squid-conf` の allowed_dst の規則。許可先ごとのデータ送信の承認 | 所有者 (承認)、判定者 | 90日 |
-| **config** (`~/.aidd-autopilot/config.json` の上限・`egress`・`container_*`・`runner_github_token_expires_at`) | `AC-PRIV-003`、`AC-PRIV-007` (期限の gate) | `npm run test:docker` (`limits.test.ts`、`publish.test.ts`)。controller の gate の試験 (aidd-autopilot 側、TBD: `chun-mura/aidd-autopilot#<PR>`) | 所有者、開発の実行 | 90日 |
+| **config** (`~/.aidd-autopilot/config.json` の上限・`egress`・`container_*`・`runner_github_token_expires_at`) | `AC-PRIV-003`、`AC-PRIV-007` (期限の gate) | `npm run test:docker` (`limits.test.ts`、`publish.test.ts`)。controller の gate の試験 (aidd-autopilot `apps/controller/test/main.test.ts`、`chun-mura/aidd-autopilot#10`) | 所有者、開発の実行 | 90日 |
 | **dependencies** (aidd-autopilot の npm 依存、runner image 内の依存、`deps` 段階の許可レジストリ) | `AC-PROC-003`、`AC-PRIV-005`、`AC-PRIV-004` (依存取得の経路) | `npm run test:docker` と `npm test`。`deps` の許可先の見直し | 開発の実行、判定者 | 90日 |
 | **aidd の版** (`.claude-plugin/plugin.json` の version、skill・hook・テスト) | 配布・検証の試験を行った版に結ぶ主張のすべて。特に `AC-SPEC-001`・`AC-SPEC-002`・`AC-PROC-004` の手順 | `bash tests/assurance/recovery-test.sh` と、所属する試験 (`acceptance-test.sh`・`release-gate-test.sh`・`evidence-test.sh`・`runtime-record-test.sh`) を `.claude/CLAUDE.md` の一覧どおりに実行。形式検証は `bash tests/assurance/formal-test.sh` (手動) | 開発の実行、判定者 | 90日 |
 | **受け入れ基準** (`criteria.md`・`api.py`・`acceptance_test.py`・`approved.sha256`・`requirements.md`) | `AC-SPEC-001`、および `AC-PROC-001`・`AC-PRIV-008` (基準は gate の判定の入力) | 新しい `approved.sha256` の承認 (所有者が承認し、承認者を実装者と分ける)。acceptance の試験を新しい基準で、保護された base から実行 ([acceptance.md の導入手順](acceptance.md#導入手順)、手順8) | 所有者 (承認)、判定者 | 基準の承認ごとに新しく定める。承認の記録の期限は 90日 |
@@ -83,7 +83,7 @@
 | 手順 | 操作 | 確かめること |
 |---|---|---|
 | 1 | 新しい dispatch を止める。aidd-autopilot の dispatch gate を閉じる (設定を変えるか、gate を止める) | `bin/aidd-autopilot controller status` で新しい run が始まっていないこと |
-| 2 | 進行中の run を止める | TBD: 緊急停止コマンド (`chun-mura/aidd-autopilot#<PR>` で追加予定。名前は未確定) |
+| 2 | 進行中の run を止める | `bin/aidd-autopilot controller stop --reason "<理由>"` (chun-mura/aidd-autopilot#10)。先に停止の marker を書き、進行中の run を後始末してから理由つきで blocked にする。公開はしない。停止の間は dispatch しない。解除は `controller resume` で、終わっていない run や label の付いたリソースが残っていれば拒否される |
 | 3 | 残った container・volume・network を掃除する | run の label で数える。`teardown` の残数が 0 になること (`check_run_record.py` の `teardown:clean`) |
 | 4 | 止めた run の記録を残す | `limits.json`、各段階の終了コード・`timed_out`・`oom_killed`、teardown の残数 |
 
@@ -95,7 +95,7 @@
 
 | 資格情報 | 持ち主と失効させる場所 | 失効の確かめ方 |
 |---|---|---|
-| runner の GitHub token (publish 段階、fine-grained PAT) | GitHub の Settings で、その PAT を revoke する | 同じ token で `git push` と GitHub API が 401 になること (TBD: 確認コマンドは aidd-autopilot 側の drill で確定) |
+| runner の GitHub token (publish 段階、fine-grained PAT) | GitHub の Settings で、その PAT を revoke する | 同じ token で `git push` と GitHub API が 401 になること 。revoke の前後で publish が止まり、別の token に切り替えないことは、aidd-autopilot の `tests/docker/ops-revoke.test.ts` (chun-mura/aidd-autopilot#10) で、架空の token の期限切れと remote の拒否を使って確かめた。実際の GitHub での revoke は #230 まで未確認 |
 | controller の GitHub token (Issue・PR の操作、ruleset の読み取り) | 同上。controller 用の PAT は runner 用と別 | 同上 |
 | model token (OAuth token または API キー、agent 段階) | Anthropic の Console で、その API キーを無効化する、または OAuth の認可を取り消す | API 呼び出しが拒否されること |
 | 署名 (Sigstore の keyless) | 保存する鍵は無い。発行の停止 (release の tag を作らない、`provenance.yml` の呼び出しを止める) で足りる | tag の push と `attest` job が動かないこと |
@@ -117,7 +117,7 @@ rollback は、前の版の**digest**を検証してから戻す。版の名前 
 
 | 対象 | 検証すること | 確かめ方 |
 |---|---|---|
-| runner image | digest が [runtime-boundary.md の対象版](runtime-boundary.md#3-対象版) の記録と一致すること | `sha256:` 付きの digest を、記録の値と比べる。一致しなければ戻さない (TBD: aidd-autopilot の image digest 検証コマンド、`chun-mura/aidd-autopilot#<PR>` で追加予定) |
+| runner image | digest が [runtime-boundary.md の対象版](runtime-boundary.md#3-対象版) の記録と一致すること | `sha256:` 付きの digest を、記録の値と比べる。一致しなければ戻さない 。`bin/aidd-autopilot controller verify-images` (chun-mura/aidd-autopilot#10) が、手元の image が固定した digest と一致するかを確かめる。dispatch の前にも同じ検査が走る。rollback は、前に固定した digest に config を戻して、この検査を通すこと |
 | proxy image | 同上。squid の版 (5.7) の記録と一致すること | 同上 |
 | aidd の release tag | tag が [evidence.md の規則](evidence.md#配布側の判定) を通ること | `verify_evidence.py` を、その tag の配布物と attestation で実行し、`pass` になること |
 
@@ -156,7 +156,7 @@ rollback は、前の版の**digest**を検証してから戻す。版の名前 
 | 記録 | 中身 | 置き場所 | 読める人 |
 |---|---|---|---|
 | run の記録 (`limits.json`、各段階の終了・timeout・OOM、teardown の残数) | 段階ごとの HostConfig の上限、終了の状態。`Config.Env` は記録しない | aidd-autopilot の run の記録 (data_directory 配下、owner-only) | 所有者、判定者 |
-| run の履歴 (outcome・コスト・時間・完了時刻) | 1 run ごとの記録 | aidd-autopilot の履歴 (既存の `history.jsonl` の形。現行の場所と形は `chun-mura/aidd-autopilot#<PR>` で確定 (TBD)) | 所有者、判定者 |
+| run の履歴 (outcome・コスト・時間・完了時刻) | 1 run ごとの記録 | aidd-autopilot の RunRecord (`<data_directory>/<mode>/runs/<run-id>.json`、0600)。現行の controller は別の履歴ファイルを書かない。run の終わりは RunRecord の状態で表す (chun-mura/aidd-autopilot#10 の `docs/verification/2026-11-28-assurance-operations-drill.md` §2) | 所有者、判定者 |
 | 必須検査の結果 (check runs) | 対象 SHA、app id、結論、run の id | GitHub の check runs (`gh api` で取得) | リポジトリを読める人 |
 | 配布の証跡 (attestation) | digest、source、workflow と run の識別子、試験の ID と結果 | GitHub の attestation と Sigstore の透明性ログ。**公開リポジトリでは消せないものとして扱う** ([evidence.md](evidence.md#保存しないもの保持期間アクセス権)) | 公開リポジトリでは誰でも |
 | aidd の利用ログ | skill の利用回数、hook の判定 (`skill-gate.json`、`adapter-skips.json` など) | `~/.claude/aidd/` (hook は他の場所に書かない) | その端末の利用者 |
@@ -178,12 +178,12 @@ rollback は、前の版の**digest**を検証してから戻す。版の名前 
 
 | 記録 | 保持期間 | 削除の手順 |
 |---|---|---|
-| run の記録・履歴 | TBD: 導入先が定める。aidd-autopilot の retention (prune) コマンドで扱う予定 (`chun-mura/aidd-autopilot#<PR>`、名前は未確定) | 所有者の承認を得てから、retention のコマンドで削除。削除の日時と件数を記録する |
+| run の記録・履歴 | 導入先が定める。削除は `bin/aidd-autopilot controller prune --older-than <日数>` (chun-mura/aidd-autopilot#10) で行い、先に `--dry-run` で対象を確かめる。終わっていない run・停止の marker・読めない記録は消さない | 所有者の承認を得てから、retention のコマンドで削除。削除の日時と件数を記録する |
 | GitHub の check runs・Actions の artifact | GitHub の既定 (Actions の artifact は `retention-days`、既定 7 日。[evidence.md](evidence.md#保存しないもの保持期間アクセス権)) | `retention-days` を設定し直す。確かめた値を記録する |
 | attestation | **消せないものとして扱う** (公開リポジトリ)。GitHub 側の削除の可否は**未確認** | 削除できないことを前提に、記録しない・公開しないことで対処する |
 | 演習・再検証の記録 | 主張の期限まで。書いていなければ90日 ([失効条件](contract.md#失効条件)) | 期限を過ぎたら、判定の根拠として使わないことを記録してから削除する |
 
-保持期間の数値は、この文書では確定していない。上の TBD は、導入先の所有者が決める。
+保持期間の数値は、この文書では確定していない。導入先の所有者が決める。
 
 ## 期限付き例外
 
@@ -202,12 +202,12 @@ rollback は、前の版の**digest**を検証してから戻す。版の名前 
 | 証拠を作る issue | #160 (S11)。この文書がその手順 |
 | 証拠の種類 | (1) 演習の記録 (雛形 [drill-record.md](../../examples/assurance/operations/drill-record.md))。(2) gate と evidence の検査の fixture 試験 ([`recovery-test.sh`](../../tests/assurance/recovery-test.sh)、`release-gate-test.sh`、`evidence-test.sh`) |
 | 現在の状態 | `未検証`。fixture の試験は実環境の演習ではない。実環境の緊急停止・資格失効の演習は所有者の承認の後に行う (未確認) |
-| 限界 | 試験は架空の入力で、gate と evidence の**入力の出どころ**は検証しない。rollback 先の digest の確認は、aidd-autopilot 側の検査の追加 (TBD) に依存する。`check_run_record.py` は image digest を扱わないため、rolled-back digest の拒否は試験していない (未確認) |
+| 限界 | 試験は架空の入力で、gate と evidence の**入力の出どころ**は検証しない。rollback 先の digest の確認は、aidd-autopilot の `controller verify-images` (chun-mura/aidd-autopilot#10) に依存する。`check_run_record.py` は image digest を扱わないため、rolled-back digest の拒否は試験していない (未確認) |
 | 責任者 | 所有者 (手順の承認、演習の指示、例外の承認)、判定者 (演習の判定)、開発の実行 (試験の実行と記録) |
 
 ## 限界と未確認
 
-- **TBD (aidd-autopilot 側の名前と追加内容は未確定)**: 緊急停止コマンド、資格失効の確認手順、image digest の検証コマンド、prune/retention コマンド、controller の dispatch gate の試験。これらは `chun-mura/aidd-autopilot#<PR>` の PR で追加される想定で、この文書では名前を仮置きしない
+- aidd-autopilot 側の運用コマンド (`controller stop`・`resume`・`verify-images`・`prune`) と演習は `chun-mura/aidd-autopilot#10` にある。記録は同 PR の `docs/verification/2026-11-28-assurance-operations-drill.md`
 - 実環境での緊急停止・資格失効・rollback の演習は、未実施 (未確認)
 - `check_run_record.py` が rolled-back image digest を検出する機能は無い。(c) の検査は未実施 (未確認)
 - GitHub の attestation の削除の可否 (未確認)。Actions の artifact の保持期間の実際の挙動 (未確認)

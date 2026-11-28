@@ -117,7 +117,7 @@
 | 手順 | 実施した操作 | 確かめたこと | 結果 |
 |---|---|---|---|
 | 新しい dispatch を止める | 架空の dispatch gate を閉じた | 新しい run が始まらなかった | 成功 (架空) |
-| 進行中の run を止める | 架空の停止を1件実行 | 停止の記録が残った | 未実施 (手順は TBD の名前で、確定後に行う) |
+| 進行中の run を止める | 架空の停止を1件実行 | 停止の記録が残った | 未実施 (架空の記入例。手順は `controller stop --reason` と `controller resume`) |
 | container・volume・network を掃除する | 架空の掃除 | teardown の残数 containers 0 / volumes 0 / networks 0 | 成功 (架空) |
 | 資格情報を失効させる | 架空の runner token を失効 | 失効後に同じ token が拒否された (値は書かない) | 未実施 |
 | 無効な入力での公開の拒否 | `verify_evidence.py` を架空の期限切れ証拠で実行 | reasons: `stale-evidence` | 成功 (架空の判定) |
