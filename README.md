@@ -124,7 +124,7 @@ Claude Code に入れた aidd と、この Cursor 用プラグインは併用し
 | [`adr/`](skills/adr/SKILL.md) | アーキテクチャ決定記録を `docs/adr/NNNN-<slug>.md` に作成する (1 ADR = 1 決定) | `/aidd:adr` | `$aidd:adr` | `/adr` |
 | [`design-doc/`](skills/design-doc/SKILL.md) | 要件から design-review の6観点に対応した設計書を生成し `docs/design/` に保存する | `/aidd:design-doc` | `$aidd:design-doc` | `/design-doc` |
 | [`design-sync/`](skills/design-sync/SKILL.md) | 設計書と実装の乖離を検知し、status を最新化する | `/aidd:design-sync` | `$aidd:design-sync` | `/design-sync` |
-| [`doctor/`](skills/doctor/SKILL.md) | aidd/superpowers の導入状態・版の整合・hooks・Codex custom agents・利用側の sandbox 設定を診断する (`--hooks` で hook の動作も確かめる) | `/aidd:doctor` | `$aidd:doctor` | `/doctor` |
+| [`doctor/`](skills/doctor/SKILL.md) | aidd/superpowers の導入状態・版の整合・hooks・Codex custom agents・利用側の sandbox 設定を診断する (`--hooks` で hook の動作も確かめる。`--assurance <qualification.json>` で明示選択した保証構成の主張ごとの状態を報告する) | `/aidd:doctor` | `$aidd:doctor` | `/doctor` |
 | [`infra-audit/`](skills/infra-audit/SKILL.md) | 利用側プロジェクトの静的解析・重複コード検出・多OS CI の導入状況を診断する | `/aidd:infra-audit` | `$aidd:infra-audit` | `/infra-audit` |
 | [`issue-implement/`](skills/issue-implement/SKILL.md) | issue 1本を着手ゲートから完了報告まで進める入口 (実装の中身は superpowers と既存資産に委ね、push・PR作成はしない。止まるたびに終了状態を `.aidd/issue-implement/<実行ID>/outcome.json` に残す。テスト観点・コードレビュー・必要な監査が終わっていなければ `done` にしない) | `/aidd:issue-implement` | `$aidd:issue-implement` | `/issue-implement` |
 | [`test-perspectives/`](skills/test-perspectives/SKILL.md) | 実装対象・変更差分からテスト観点を洗い出し、BVA/ECP 適用フラグを付ける (手法の導出は stdd) | `/aidd:test-perspectives` | `$aidd:test-perspectives` | `/test-perspectives` |
@@ -207,6 +207,7 @@ Claude Code に入れた aidd と、この Cursor 用プラグインは併用し
 | [公開ゲートの参照構成](docs/assurance/release-gate.md) | `AC-PROC-001`・`AC-PRIV-008` の証拠を作るとき。必須検査の失敗・未実行・skipped・古い SHA を成功と数えない判定、検証の定義と受け入れ基準を PR から分ける配置、bypass を空にした ruleset、workflow の最小権限、実測が要る項目。例 (`examples/assurance/github/`) |
 | [検証証跡と配布物の結び付け](docs/assurance/evidence.md) | `AC-PROC-002`・`AC-PRIV-009` の証拠を作るとき。GitHub の artifact attestation で配布物の digest に provenance と試験結果を結び、配布側で digest・署名元・環境・入力・古い証拠を拒否する判定、署名権限の分離、証跡に入れないもの・保持期間・アクセス権、SLSA のレベルを宣言しない理由。例 (`examples/assurance/evidence/`) |
 | [保証条件の失効・更新・緊急停止と復旧](docs/assurance/operations.md) | `AC-PROC-004` の証拠を作るとき。失効条件ごとに未検証へ戻す主張と再検証の範囲、緊急停止・資格失効の手順、rollback の検証、期限付き例外と監査記録・保持期間。演習の記録の雛形 (`examples/assurance/operations/`) |
+| [導入から公開までの適合判定](docs/assurance/adoption.md) | 明示選択の保証構成の主張ごとの状態を `適合`・`不適合`・`未確認`・`対象外` で報告するとき。適合の条件 (判定者を開発の実行と分ける・同じ digest の検証済みの証拠・期限・必須項目・禁止構成)、対応版と主張ごとの限界、導入先の承認の責任、使い捨ての repo での公開ゲートまでの実証。例 (`examples/assurance/qualification/`) |
 
 ## 依存プラグインの互換方針
 
