@@ -206,6 +206,7 @@ Claude Code に入れた aidd と、この Cursor 用プラグインは併用し
 | [受け入れ基準と重要性質の検証](docs/assurance/acceptance.md) | `AC-SPEC-001` の証拠を作るとき。原要件から実装と独立に受け入れ基準を作り保護する条件、例・境界・性質・障害の試験の使い分けと限界、承認者を実装者から分ける導入手順。架空アプリの例 (`examples/assurance/acceptance/`) |
 | [公開ゲートの参照構成](docs/assurance/release-gate.md) | `AC-PROC-001`・`AC-PRIV-008` の証拠を作るとき。必須検査の失敗・未実行・skipped・古い SHA を成功と数えない判定、検証の定義と受け入れ基準を PR から分ける配置、bypass を空にした ruleset、workflow の最小権限、実測が要る項目。例 (`examples/assurance/github/`) |
 | [検証証跡と配布物の結び付け](docs/assurance/evidence.md) | `AC-PROC-002`・`AC-PRIV-009` の証拠を作るとき。GitHub の artifact attestation で配布物の digest に provenance と試験結果を結び、配布側で digest・署名元・環境・入力・古い証拠を拒否する判定、署名権限の分離、証跡に入れないもの・保持期間・アクセス権、SLSA のレベルを宣言しない理由。例 (`examples/assurance/evidence/`) |
+| [保証条件の失効・更新・緊急停止と復旧](docs/assurance/operations.md) | `AC-PROC-004` の証拠を作るとき。失効条件ごとに未検証へ戻す主張と再検証の範囲、緊急停止・資格失効の手順、rollback の検証、期限付き例外と監査記録・保持期間。演習の記録の雛形 (`examples/assurance/operations/`) |
 
 ## 依存プラグインの互換方針
 
