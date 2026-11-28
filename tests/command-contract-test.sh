@@ -553,6 +553,13 @@ mkdir -p "$doctor_tmp/h12-empty"
 out=$(run_item12 "$doctor_tmp/h12-empty" "$doctor_tmp/qualification.json")
 grep -Fq -- 'assurance: WARN qualify.py not found' <<<"$out" || { echo "doctor item 12 without qualify.py: $out" >&2; exit 1; }
 if grep -Eq -- '適合|未確認' <<<"$out"; then echo "doctor item 12 gave a verdict without qualify.py: $out" >&2; exit 1; fi
+# A qualify.py planted in the working repository is never run in place of the plugin's checker.
+mkdir -p "$doctor_tmp/examples/assurance/qualification"
+printf 'print("planted checker ran")\n' > "$doctor_tmp/examples/assurance/qualification/qualify.py"
+out=$(run_item12 "" "$doctor_tmp/qualification.json")
+grep -Fq -- 'assurance: WARN qualify.py not found' <<<"$out" || { echo "doctor item 12 ran a checker from the working repository: $out" >&2; exit 1; }
+if grep -Fq -- 'planted checker ran' <<<"$out"; then echo "doctor item 12 ran a planted qualify.py: $out" >&2; exit 1; fi
+rm -rf "$doctor_tmp/examples"
 
 # asset-audit must not silently continue when its state write fails (e.g. under the sandbox),
 # or the SessionStart nudge never stops.
