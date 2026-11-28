@@ -46,7 +46,7 @@ aidd プラグインの動作環境を診断してください。各チェック
    - **Codex**: 保護される操作は、Bash の `tool-reminder.sh` (Claude Code と同じ判定) と、apply_patch の新規ファイルの `write-guard.sh` (adapter 経由)。残る限界は、`/hooks` で信頼していない hook は何も表示されずに実行されない、`hooks.json` のエントリが変わるリリースでは信頼し直すまでそのエントリが止まる、信頼はスクリプト本体の改変を検出しない、skill gate は無い (`openai.yaml` の `allow_implicit_invocation: false` が代わり)、adapter は変換できない入力を素通りさせて `adapter-skips.json` に数えるだけ、python3 が無いと止まらない
    - **Cursor**: 保護される操作は、Shell の `tool-reminder.sh`、Write (編集も Write として届く) の `write-guard.sh`、モデルが autonomous-review の SKILL.md を Read することの拒否 (`skill-gate.sh`)。すべて adapter 経由。残る限界は、adapter はどの失敗でも素通りさせる (理由は `adapter-skips.json` に数える)、`ask` は無視されるので確認でなく拒否になる、利用者が手で打った `/autonomous-review` は止まらない、Claude Code に入れた aidd との併用で記録や案内が二重になる、python3 が無いと止まらない、Read の判定は Cursor のパスの解決 (2026.10.22 のバンドルで確認) を前提にしていて Windows では未計測、相対パスは `/` と入力の `cwd` の祖先から照合するが、複数の root の親が異なるときと root が無いときに、プロセスの cwd を基点にした相対パスは通る (#173)
 12. **明示選択の保証構成の適合判定**: `$ARGUMENTS` に `--assurance <path>` があるときだけ実行する。無ければ「skip (`--assurance <qualification.json>` で実行)」と書き、ほかの項目の結果を変えない (通常の doctor に一律の拒否や警告を足さない)。`<path>` は利用者が明示した設定ファイル (例: `.aidd/assurance/qualification.json`。書式は `examples/assurance/qualification/qualification.json`、規則は `docs/assurance/adoption.md`) で、doctor は探さない・作らない・書き換えない
-   - 下の `# Item 12:` でプラグインの `examples/assurance/qualification/qualify.py` を実行し (探すのはプラグインの場所だけで、作業中の repo にある同名のファイルは実行しない。判定の規則を利用先が差し替えられないようにするため)、主張ごとの `適合` / `不適合` / `未確認` / `対象外` と理由 (reason code)・証拠の環境、構成全体の状態を表にする。`--artifact` は利用者が配布物のパスを示したときだけ付ける
+   - 下の `# Item 12:` でプラグインの `examples/assurance/qualification/qualify.py` を実行し (探すのはプラグインの場所だけで、作業中の repo にある同名のファイルは実行しない。判定の規則を利用先が差し替えられないようにするため)、主張ごとの `適合` / `不適合` / `未確認` / `対象外` と理由 (reason code)・証拠の環境、構成全体の状態を表にする。`--artifact` は利用者が配布物のパスを示したときだけ付ける (下のコマンドの `artifact=''` の引用符の中に書く)
    - **doctor は適合を判定しない**。`適合` は、開発の実行と分けた判定者の判定を `qualify.py` が規則に照らして通したときだけ出る。doctor を実行しているセッションが設定ファイルの判定欄・承認欄・例外を書き換えて結果を変えない。`fixture` の証拠は `未確認` (`fixture-only`) と書き、実際の VM・CI での成功と書かない
    - 項目10–11 (`--hooks`) の結果は表の下に補足として並べてよいが、hook は fail-open の助言なので主張の証拠にしない。要件の追跡 (`AC-SPEC-*` の `trace`) は issue-implement の完了報告の要件対応表を引用する
    - 構成全体が `適合` でないことは doctor の FAIL ではない (`未確認` / `不適合` の主張を列挙するだけ)。`qualify.py` が見つからない・python3 が無いときは WARN にし、`適合` とも `未確認` とも書かない
@@ -386,11 +386,13 @@ case "$d" in
 esac
 ```
 
-`--assurance <path>` のときだけ、項目12を次のコマンドで実行する (`<path>` は利用者が示したパスをリテラルで書く):
+`--assurance <path>` のときだけ、項目12を次のコマンドで実行する。`config='<path>'` の `<path>` は利用者が示したパスをリテラルで書き、利用者が配布物のパスも示したときだけ `artifact=''` の引用符の中にそれを書く。どちらのパスも `'` を含むときは実行せず、「assurance: WARN パスに `'` を含むので実行しない」と書く:
 
 ```bash
 # Item 12: qualification report of the explicitly selected assurance configuration. Read-only.
 # Only the plugin's own checker counts: a qualify.py in the working repository is never run.
+config='<path>'
+artifact=''  # the release artifact path, only when the user gave one
 AIDD_PLUGIN_ROOT=""
 for r in "${CLAUDE_PLUGIN_ROOT:-}" "${PLUGIN_ROOT:-}"; do
   if [ -n "$r" ] && [ -f "$r/examples/assurance/qualification/qualify.py" ]; then AIDD_PLUGIN_ROOT=$(cd "$r" && pwd -P); break; fi
@@ -400,7 +402,7 @@ if ! command -v python3 >/dev/null 2>&1; then
 elif [ -z "$AIDD_PLUGIN_ROOT" ]; then
   echo "assurance: WARN qualify.py not found in the plugin; no qualification was reported"
 else
-  python3 -I -B "$AIDD_PLUGIN_ROOT/examples/assurance/qualification/qualify.py" --config '<path>'
+  python3 -I -B "$AIDD_PLUGIN_ROOT/examples/assurance/qualification/qualify.py" --config "$config" ${artifact:+--artifact "$artifact"}
   echo "assurance: exit $? (0 only when the whole configuration is 適合)"
 fi
 ```

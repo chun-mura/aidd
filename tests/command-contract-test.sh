@@ -534,7 +534,9 @@ grep -F -- '実際の VM・CI での成功と書かない' "$doctor"
 grep -F -- 'hook は fail-open の助言なので主張の証拠にしない' "$doctor"
 grep -F -- '構成全体が `適合` でないことは doctor の FAIL ではない' "$doctor"
 sed -n '/^# Item 12:/,/^fi$/p' "$doctor" > "$doctor_tmp/item12.sh"
-grep -Fq -- "--config '<path>'" "$doctor_tmp/item12.sh" || { echo "doctor item 12 snippet not found" >&2; exit 1; }
+grep -Fq -- "config='<path>'" "$doctor_tmp/item12.sh" || { echo "doctor item 12 snippet not found" >&2; exit 1; }
+grep -Fq -- "artifact=''" "$doctor_tmp/item12.sh" || { echo "doctor item 12 has no artifact slot" >&2; exit 1; }
+grep -F -- 'どちらのパスも `'"'"'` を含むときは実行せず' "$doctor"
 run_item12() {  # run_item12 <plugin root> <config>
   sed "s|<path>|$2|" "$doctor_tmp/item12.sh" > "$doctor_tmp/item12-run.sh"
   (cd "$doctor_tmp" && env -u PLUGIN_ROOT CLAUDE_PLUGIN_ROOT="$1" bash "$doctor_tmp/item12-run.sh" 2>&1)
@@ -548,6 +550,12 @@ done
 if grep -Fq -- '"state": "適合"' <<<"$out"; then echo "doctor item 12 reported 適合 without evidence: $out" >&2; exit 1; fi
 cmp -s "$doctor_tmp/qualification.json" "$repo_root/examples/assurance/qualification/qualification.json" \
   || { echo "doctor item 12 changed the configuration" >&2; exit 1; }
+# The artifact slot reaches qualify.py: an artifact that is not the target digest is reported.
+printf 'other artifact\n' > "$doctor_tmp/other.tar.gz"
+sed -e "s|<path>|$doctor_tmp/qualification.json|" -e "s|^artifact=''|artifact='$doctor_tmp/other.tar.gz'|" \
+  "$doctor_tmp/item12.sh" > "$doctor_tmp/item12-art.sh"
+out=$(cd "$doctor_tmp" && env -u PLUGIN_ROOT CLAUDE_PLUGIN_ROOT="$repo_root" bash "$doctor_tmp/item12-art.sh" 2>&1)
+grep -Fq -- 'artifact-digest-mismatch' <<<"$out" || { echo "doctor item 12 did not pass --artifact: $out" >&2; exit 1; }
 # Without qualify.py the result is a WARN, not a verdict.
 mkdir -p "$doctor_tmp/h12-empty"
 out=$(run_item12 "$doctor_tmp/h12-empty" "$doctor_tmp/qualification.json")
