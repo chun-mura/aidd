@@ -39,6 +39,7 @@
 | 新しい dispatch を止める | | | |
 | 進行中の run を止める | | | |
 | container・volume・network を掃除する | | teardown の残数 (containers / volumes / networks) | |
+| 停止の前に push された branch を確かめる | | 停止の出力の `runs[].branch` が remote に残っていないか (残っていれば削除した日時) | |
 | 資格情報を失効させる (runner token / controller token / model token) | | 失効後の拒否 (値は書かない) | |
 | 無効な入力での公開の拒否 (gate.py・verify_evidence.py) | | 出力された reasons | |
 | 正しい入力への復帰と再検証 | | 判定者の判定 | |
