@@ -1,8 +1,8 @@
 ---
 name: doctor
-description: aidd/superpowers の導入状態・バージョン整合・hooks 実行可否・Codex custom agents の導入・利用側の sandbox 設定を診断する
+description: aidd/superpowers の導入状態・バージョン整合・hooks 実行可否・Codex custom agents の導入・利用側の sandbox 設定と、明示選択した保証構成の適合判定を診断する
 disable-model-invocation: true
-argument-hint: "[--hooks]"
+argument-hint: "[--hooks] [--assurance <qualification.json>]"
 ---
 
 **パスと引数と質問の扱い**: この文書の相対パスは、この SKILL.md があるディレクトリを起点にする。`$ARGUMENTS` が文字のまま残っている場合（Codex・Cursor など）は、この skill を呼び出したメッセージのうち skill 名以外の部分を `$ARGUMENTS` とみなす。`AskUserQuestion` と書かれた箇所は、ユーザーに質問するツールがあればそれを使い、無ければ質問を書いて作業を止め、回答を待つ。回答が無いまま推測で進めない。
@@ -45,6 +45,11 @@ aidd プラグインの動作環境を診断してください。各チェック
    - **Claude Code**: 保護される操作は、Bash の作業を失う git 操作・名前を指定しないステージ・既定ブランチへの force push の拒否と `gh issue create` 前の検索 (`tool-reminder.sh`)、まだ無いファイルの Write・Edit・NotebookEdit のうち sandbox が読めない名前と重複資産の拒否 (`write-guard.sh`)、モデルによる autonomous-review の起動の確認 (`skill-gate.sh`)、使用回数の記録 (`usage-log.sh`)。残る限界は、hook はツールの呼び出しにしか効かない (Bash の中で動くスクリプトが行う操作や、利用者が手で打つコマンドは見ない)、plugin の無効化・`disableAllHooks`・python3 が無いと止まらない、`AIDD_*` で判定を切れる、Write の判定は新規ファイルだけ
    - **Codex**: 保護される操作は、Bash の `tool-reminder.sh` (Claude Code と同じ判定) と、apply_patch の新規ファイルの `write-guard.sh` (adapter 経由)。残る限界は、`/hooks` で信頼していない hook は何も表示されずに実行されない、`hooks.json` のエントリが変わるリリースでは信頼し直すまでそのエントリが止まる、信頼はスクリプト本体の改変を検出しない、skill gate は無い (`openai.yaml` の `allow_implicit_invocation: false` が代わり)、adapter は変換できない入力を素通りさせて `adapter-skips.json` に数えるだけ、python3 が無いと止まらない
    - **Cursor**: 保護される操作は、Shell の `tool-reminder.sh`、Write (編集も Write として届く) の `write-guard.sh`、モデルが autonomous-review の SKILL.md を Read することの拒否 (`skill-gate.sh`)。すべて adapter 経由。残る限界は、adapter はどの失敗でも素通りさせる (理由は `adapter-skips.json` に数える)、`ask` は無視されるので確認でなく拒否になる、利用者が手で打った `/autonomous-review` は止まらない、Claude Code に入れた aidd との併用で記録や案内が二重になる、python3 が無いと止まらない、Read の判定は Cursor のパスの解決 (2026.10.22 のバンドルで確認) を前提にしていて Windows では未計測、相対パスは `/` と入力の `cwd` の祖先から照合するが、複数の root の親が異なるときと root が無いときに、プロセスの cwd を基点にした相対パスは通る (#173)
+12. **明示選択の保証構成の適合判定**: `$ARGUMENTS` に `--assurance <path>` があるときだけ実行する。無ければ「skip (`--assurance <qualification.json>` で実行)」と書き、ほかの項目の結果を変えない (通常の doctor に一律の拒否や警告を足さない)。`<path>` は利用者が明示した設定ファイル (例: `.aidd/assurance/qualification.json`。書式は `examples/assurance/qualification/qualification.json`、規則は `docs/assurance/adoption.md`) で、doctor は探さない・作らない・書き換えない
+   - 下の `# Item 12:` でプラグインの `examples/assurance/qualification/qualify.py` を実行し、主張ごとの `適合` / `不適合` / `未確認` / `対象外` と理由 (reason code)・証拠の環境、構成全体の状態を表にする。`--artifact` は利用者が配布物のパスを示したときだけ付ける
+   - **doctor は適合を判定しない**。`適合` は、開発の実行と分けた判定者の判定を `qualify.py` が規則に照らして通したときだけ出る。doctor を実行しているセッションが設定ファイルの判定欄・承認欄・例外を書き換えて結果を変えない。`fixture` の証拠は `未確認` (`fixture-only`) と書き、実際の VM・CI での成功と書かない
+   - 項目10–11 (`--hooks`) の結果は表の下に補足として並べてよいが、hook は fail-open の助言なので主張の証拠にしない。要件の追跡 (`AC-SPEC-*` の `trace`) は issue-implement の完了報告の要件対応表を引用する
+   - 構成全体が `適合` でないことは doctor の FAIL ではない (`未確認` / `不適合` の主張を列挙するだけ)。`qualify.py` が見つからない・python3 が無いときは WARN にし、`適合` とも `未確認` とも書かない
 
 各項目を実行するには Bash tool で以下相当のコマンドを使う:
 
@@ -381,4 +386,22 @@ case "$d" in
 esac
 ```
 
-**出力**: 項目ごとに `OK` / `WARN` / `FAIL` と、`WARN`・`FAIL` には具体的な対処手順を1行で付ける。項目1–2と9を Claude Code 以外でスキップしたときは `Claude Code のみ` と書く。最後に総合サマリ (問題数) を1行で出す。
+`--assurance <path>` のときだけ、項目12を次のコマンドで実行する (`<path>` は利用者が示したパスをリテラルで書く):
+
+```bash
+# Item 12: qualification report of the explicitly selected assurance configuration. Read-only.
+AIDD_PLUGIN_ROOT=""
+for r in "${CLAUDE_PLUGIN_ROOT:-}" "${PLUGIN_ROOT:-}" .; do
+  if [ -n "$r" ] && [ -f "$r/examples/assurance/qualification/qualify.py" ]; then AIDD_PLUGIN_ROOT=$(cd "$r" && pwd -P); break; fi
+done
+if ! command -v python3 >/dev/null 2>&1; then
+  echo "assurance: WARN python3 not found; no qualification was reported"
+elif [ -z "$AIDD_PLUGIN_ROOT" ]; then
+  echo "assurance: WARN qualify.py not found in the plugin; no qualification was reported"
+else
+  python3 -I -B "$AIDD_PLUGIN_ROOT/examples/assurance/qualification/qualify.py" --config '<path>'
+  echo "assurance: exit $? (0 only when the whole configuration is 適合)"
+fi
+```
+
+**出力**: 項目ごとに `OK` / `WARN` / `FAIL` と、`WARN`・`FAIL` には具体的な対処手順を1行で付ける。項目1–2と9を Claude Code 以外でスキップしたときは `Claude Code のみ` と書く。最後に総合サマリ (問題数) を1行で出す。項目12の主張の状態は問題数に数えず、構成全体の状態を別の1行で出す。
