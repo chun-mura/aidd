@@ -394,7 +394,7 @@ fi
 # doctor --hooks (#123): item 10 replays fixtures through the plugin's own hook scripts with a
 # throwaway HOME and state, and reports deny / pass / ask / record per harness. A fixture OK is
 # not a real-wiring OK: the wiring is probed only in the harness running doctor, others stay 未確認.
-grep -F -- 'argument-hint: "[--hooks]"' "$doctor"
+grep -F -- 'argument-hint: "[--hooks] [--assurance <qualification.json>]"' "$doctor"
 grep -F -- 'fixture の再生が OK でも、実配線を OK にしない' "$doctor"
 grep -F -- '実配線を確かめていないハーネスは「未確認」と書く' "$doctor"
 grep -F -- '利用者の実際の設定ファイルや認証情報は読まない' "$doctor"
@@ -525,6 +525,34 @@ other="$doctor_tmp/not-a-probe"
 mkdir -p "$other"
 out=$(run_cleanup "$other")
 [ -d "$other" ] || { echo "probe cleanup removed a directory that is not a probe: $out" >&2; exit 1; }
+# doctor --assurance (#161): item 12 runs only on an explicitly given configuration, reports each
+# claim through qualify.py, and never judges 適合 itself; fixture evidence is never a real VM/CI success.
+grep -F -- '`$ARGUMENTS` に `--assurance <path>` があるときだけ実行する' "$doctor"
+grep -F -- '通常の doctor に一律の拒否や警告を足さない' "$doctor"
+grep -F -- '**doctor は適合を判定しない**' "$doctor"
+grep -F -- '実際の VM・CI での成功と書かない' "$doctor"
+grep -F -- 'hook は fail-open の助言なので主張の証拠にしない' "$doctor"
+grep -F -- '構成全体が `適合` でないことは doctor の FAIL ではない' "$doctor"
+sed -n '/^# Item 12:/,/^fi$/p' "$doctor" > "$doctor_tmp/item12.sh"
+grep -Fq -- "--config '<path>'" "$doctor_tmp/item12.sh" || { echo "doctor item 12 snippet not found" >&2; exit 1; }
+run_item12() {  # run_item12 <plugin root> <config>
+  sed "s|<path>|$2|" "$doctor_tmp/item12.sh" > "$doctor_tmp/item12-run.sh"
+  (cd "$doctor_tmp" && env -u PLUGIN_ROOT CLAUDE_PLUGIN_ROOT="$1" bash "$doctor_tmp/item12-run.sh" 2>&1)
+}
+# The sample's evidence files are not in the plugin, so every adopted claim is 未確認, never 適合.
+cp "$repo_root/examples/assurance/qualification/qualification.json" "$doctor_tmp/qualification.json"
+out=$(run_item12 "$repo_root" "$doctor_tmp/qualification.json")
+for want in '"overall": "未確認"' 'evidence-missing:release-gate' '"state": "対象外"' 'assurance: exit 1'; do
+  grep -Fq -- "$want" <<<"$out" || { echo "doctor item 12 missing '$want': $out" >&2; exit 1; }
+done
+if grep -Fq -- '"state": "適合"' <<<"$out"; then echo "doctor item 12 reported 適合 without evidence: $out" >&2; exit 1; fi
+cmp -s "$doctor_tmp/qualification.json" "$repo_root/examples/assurance/qualification/qualification.json" \
+  || { echo "doctor item 12 changed the configuration" >&2; exit 1; }
+# Without qualify.py the result is a WARN, not a verdict.
+mkdir -p "$doctor_tmp/h12-empty"
+out=$(run_item12 "$doctor_tmp/h12-empty" "$doctor_tmp/qualification.json")
+grep -Fq -- 'assurance: WARN qualify.py not found' <<<"$out" || { echo "doctor item 12 without qualify.py: $out" >&2; exit 1; }
+if grep -Eq -- '適合|未確認' <<<"$out"; then echo "doctor item 12 gave a verdict without qualify.py: $out" >&2; exit 1; fi
 
 # asset-audit must not silently continue when its state write fails (e.g. under the sandbox),
 # or the SessionStart nudge never stops.
