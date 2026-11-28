@@ -104,7 +104,7 @@ code, out = run_gate("gate-changed", [check_run(T)], gate_report(), changed_dir)
 record("gate refuses a report against changed criteria",
        code == 1 and out["reasons"] == ["report-criteria-mismatch"], (code, out))
 
-# Expiry event 3: the report is gone (forged or missing evidence is refused the same way).
+# Expiry event 3: the report is gone (missing evidence is refused).
 code, out = run_gate("gate-noreport", [check_run(T)], None, good_dir)
 record("gate refuses when the report is missing",
        code == 1 and out["reasons"] == ["missing-report"], (code, out))

@@ -22,7 +22,7 @@
 
 | 主張ID ([contract.md](contract.md)) | この文書が示すこと | 証拠 (演習・試験の所在) | 判定に足りないもの |
 |---|---|---|---|
-| `AC-PROC-004` | 失効条件が起きたときに、影響する主張を `未検証` に戻し、無効な証跡で公開を再開しないための再検証の範囲・責任者・手順 ([再検証のマトリクス](#再検証のマトリクス))、緊急停止と資格失効の手順 ([緊急停止と資格失効](#緊急停止と資格失効の手順))、rollback の検証 ([rollback](#rollback)) | 架空の入力で、失効の後に gate と evidence の検査が拒否し、正しい入力に戻すと通ることを確かめる [`tests/assurance/recovery-test.sh`](../../tests/assurance/recovery-test.sh)。演習の記録の雛形 [`examples/assurance/operations/drill-record.md`](../../examples/assurance/operations/drill-record.md) | 実際の環境での緊急停止・資格失効の演習 (所有者の承認後、使い捨て環境で行う)。判定者による判定と所有者の承認 |
+| `AC-PROC-004` | 失効条件が起きたときに、影響する主張を `未検証` に戻し、無効な証跡で公開を再開しないための再検証の範囲・責任者・手順 ([再検証のマトリクス](#再検証のマトリクス))、緊急停止と資格失効の手順 ([緊急停止と資格失効](#緊急停止と資格失効の手順))、rollback の検証 ([rollback](#rollback)) | 架空の入力で、失効の後に gate と evidence の検査が拒否し、正しい入力に戻すと通ることを確かめる [`tests/assurance/recovery-test.sh`](../../tests/assurance/recovery-test.sh)。使い捨て環境の実 Docker での停止・失効の試験 (aidd-autopilot の `tests/docker/ops-stop.test.ts`・`ops-stop-two-process.test.ts`・`ops-revoke.test.ts`・`ops-verify-images.test.ts`、chun-mura/aidd-autopilot#10。記録は同 PR の `docs/verification/2026-11-28-assurance-operations-drill.md`)。演習の記録の雛形 [`examples/assurance/operations/drill-record.md`](../../examples/assurance/operations/drill-record.md) | 実際の GitHub での token の revoke (#230)、実モデル token での演習、所有者の承認後の実環境での演習。判定者による判定と所有者の承認 |
 
 `AC-PROC-004` の証拠は次の2つで構成する。
 
@@ -41,9 +41,9 @@
 
 | 変更 (対象版の項目) | 未検証に戻る主張 | 再実行する試験・記録 | 責任者 | 証拠の期限 |
 |---|---|---|---|---|
-| **OS** (ホストの macOS、VM の Linux カーネル) | `AC-PROC-003`、`AC-PRIV-001`〜`AC-PRIV-005` (実 Docker で測った主張のすべて) | aidd-autopilot の `npm run test:docker` (`AIDD_DOCKER_TESTS=1`、イメージを再ビルドしてから)。実行記録を `docs/verification/` の新しい日付の文書に残す。`bash tests/assurance/recovery-test.sh` | 開発の実行 (記録)、判定者 (判定)、所有者 (承認) | 90日 |
+| **OS** (ホストの macOS、VM の Linux カーネル) | `AC-PROC-003`、`AC-PRIV-001`〜`AC-PRIV-007` (実 Docker で測った主張のすべて。`AC-PRIV-006`・`AC-PRIV-007` は `host-exposure.test.ts`・`publish.test.ts` の主張) | aidd-autopilot の `npm run test:docker` (`AIDD_DOCKER_TESTS=1`、イメージを再ビルドしてから)。実行記録を `docs/verification/` の新しい日付の文書に残す。`bash tests/assurance/recovery-test.sh` | 開発の実行 (記録)、判定者 (判定)、所有者 (承認) | 90日 |
 | **OrbStack / 実行基盤** (版・設定・資源配分) | 同上。加えて `AC-PRIV-003` (VM の資源 = tmpfs の合計の前提) | 同上。`limits.json` の実 run の記録を `check_run_record.py --limits <run>/limits.json` で検査 (実 run の記録は現在の証拠に無い: 未確認) | 同上 | 90日 |
-| **Docker Engine** (版) | `AC-PROC-003`、`AC-PRIV-001`〜`AC-PRIV-005`、`AC-PRIV-006` (実 Docker の試験の主張) | `npm run test:docker`。`check_run_record.py` で `limits.json` を検査 | 同上 | 90日 |
+| **Docker Engine** (版) | `AC-PROC-003`、`AC-PRIV-001`〜`AC-PRIV-007` (実 Docker の試験の主張) | `npm run test:docker`。`check_run_record.py` で `limits.json` を検査 | 同上 | 90日 |
 | **squid / proxy image** (digest) | `AC-PRIV-005`、`AC-PRIV-006` (通信の既定拒否) | `npm run test:docker` (`network.test.ts`)。`check_run_record.py --squid-conf <stage>/squid.conf` (`runtime-record-test.sh` の squid 規則)。proxy image の digest を新しい値で記録 | 同上 | 90日 |
 | **runner image / harness の Claude Code 版** (digest、`@anthropic-ai/claude-code` の版) | `AC-PROC-003`、`AC-PRIV-002`、`AC-PRIV-006`、`AC-PRIV-007`、`AC-SPEC-001` (成果物を作った harness の版が変わるため) | `npm run test:docker` (`host-exposure.test.ts`、`publish.test.ts`)。`AC-SPEC-001` は [acceptance.md](acceptance.md) の試験を新しい成果物に対して再実行 (`bash tests/assurance/acceptance-test.sh` は fixture だけ) | 開発の実行、判定者 | 90日 |
 | **モデル** (モデル名・版、認証方式) | `AC-SPEC-001`、`AC-PRIV-006` (モデル token の扱い)、model data policy の承認 (記録の承認日が古くなる) | 受け入れ試験の再実行。[access-separation.md](access-separation.md) の資格情報の試験。モデルへ送るデータの分類と承認 (`repository_model_data_policies`) の再承認 | 所有者 (承認)、判定者 | 90日 |
@@ -83,7 +83,7 @@
 | 手順 | 操作 | 確かめること |
 |---|---|---|
 | 1 | 新しい dispatch を止める。aidd-autopilot の dispatch gate を閉じる (設定を変えるか、gate を止める) | `bin/aidd-autopilot controller status` で新しい run が始まっていないこと |
-| 2 | 進行中の run を止める | `bin/aidd-autopilot controller stop --reason "<理由>"` (chun-mura/aidd-autopilot#10)。先に停止の marker を書き、進行中の run を後始末してから理由つきで blocked にする。公開はしない。停止の間は dispatch しない。解除は `controller resume` で、終わっていない run や label の付いたリソースが残っていれば拒否される |
+| 2 | 進行中の run を止める | `bin/aidd-autopilot controller stop --reason "<理由>"` (chun-mura/aidd-autopilot#10)。先に停止の marker を書き、進行中の run を後始末してから理由つきで blocked にする。各段階の container を起動する前と公開の前に marker を確かめ、停止の後は公開しない。ただし、marker の確認と publish 段階の起動が競合した run は、停止の前に branch を push していることがある。停止の出力の `runs[].branch` を remote で確かめ、あれば削除する。停止の間は dispatch しない。待ち時間 (30秒) を過ぎても終わらない run が残ると `pending_runs` を出して終了コード 1 で戻る。marker を書けなかったときも終了コード 1 である。どちらも停止の完了ではないので、`controller status` で残りを確かめる。解除は `controller resume` で、終わっていない run や label の付いたリソースが残っていれば拒否される |
 | 3 | 残った container・volume・network を掃除する | run の label で数える。`teardown` の残数が 0 になること (`check_run_record.py` の `teardown:clean`) |
 | 4 | 止めた run の記録を残す | `limits.json`、各段階の終了コード・`timed_out`・`oom_killed`、teardown の残数 |
 
@@ -201,15 +201,25 @@ rollback は、前の版の**digest**を検証してから戻す。版の名前 
 | 主張 | `AC-PROC-004`: 失効条件のどれかが起きたら、再検証が済むまで該当する主張を「適合」と報告せず、無効な証跡で公開を再開しない |
 | 証拠を作る issue | #160 (S11)。この文書がその手順 |
 | 証拠の種類 | (1) 演習の記録 (雛形 [drill-record.md](../../examples/assurance/operations/drill-record.md))。(2) gate と evidence の検査の fixture 試験 ([`recovery-test.sh`](../../tests/assurance/recovery-test.sh)、`release-gate-test.sh`、`evidence-test.sh`) |
-| 現在の状態 | `未検証`。fixture の試験は実環境の演習ではない。実環境の緊急停止・資格失効の演習は所有者の承認の後に行う (未確認) |
-| 限界 | 試験は架空の入力で、gate と evidence の**入力の出どころ**は検証しない。rollback 先の digest の確認は、aidd-autopilot の `controller verify-images` (chun-mura/aidd-autopilot#10) に依存する。`check_run_record.py` は image digest を扱わないため、rolled-back digest の拒否は試験していない (未確認) |
+| 現在の状態 | `未検証`。fixture の試験は実環境の演習ではない。使い捨て環境の実 Docker での停止・失効の試験は合格している (下の完了条件の表)。実 GitHub・実モデル token・実環境での演習は所有者の承認の後に行う (未確認) |
+| 限界 | 試験は架空の入力で、gate と evidence の**入力の出どころ**は検証しない。rollback 先の digest の確認は、aidd-autopilot の `controller verify-images` (chun-mura/aidd-autopilot#10) に依存する。架空の digest の拒否と、dispatch が controller の作業の前に拒否することは aidd-autopilot の `ops-verify-images.test.ts` で試験済み。aidd 側の `check_run_record.py` は image digest を扱わないため、aidd の fixture では試験していない |
 | 責任者 | 所有者 (手順の承認、演習の指示、例外の承認)、判定者 (演習の判定)、開発の実行 (試験の実行と記録) |
+
+#160 の完了条件ごとの充足は次のとおり (判定者の判定ではなく、開発の実行が揃えた証拠の一覧)。
+
+| 完了条件 | 充足 | 証拠と足りないもの |
+|---|---|---|
+| OS・runtime・harness・model・policy・依存・受け入れ条件の変更ごとに再検証の範囲と責任者を定める | 充足 (手順) | [再検証のマトリクス](#再検証のマトリクス) |
+| 使い捨て環境で進行中の実行停止と資格失効を演習し、無効な証拠で公開が再開しない | 一部 | 使い捨て環境の実 Docker の試験 (`ops-stop`・`ops-stop-two-process`・`ops-revoke`、架空 token) は合格。無効な証拠での公開の拒否は [`recovery-test.sh`](../../tests/assurance/recovery-test.sh) の10件 (fixture)。実 GitHub での revoke (#230)、実モデル token、所有者の承認後の実環境での演習は未確認 |
+| rollback 先 digest の検証と、利用先が別途担うデータ復旧・復元試験・復旧目標を記録する | 一部 | digest の検証は aidd-autopilot の `verify-images` と `ops-verify-images.test.ts`。aidd の fixture では未試験。データ復旧・復元試験・RPO/RTO は記録の欄だけを用意し、値は利用先が記入する |
+| 監査記録の秘密除外・閲覧権・保持期間・削除と例外の期限を定める | 充足 (手順) | [監査記録](#監査記録) と [期限付き例外](#期限付き例外) の節、`controller prune --older-than`。保持期間の数値は導入先の所有者が定める |
 
 ## 限界と未確認
 
 - aidd-autopilot 側の運用コマンド (`controller stop`・`resume`・`verify-images`・`prune`) と演習は `chun-mura/aidd-autopilot#10` にある。記録は同 PR の `docs/verification/2026-11-28-assurance-operations-drill.md`
-- 実環境での緊急停止・資格失効・rollback の演習は、未実施 (未確認)
-- `check_run_record.py` が rolled-back image digest を検出する機能は無い。(c) の検査は未実施 (未確認)
+- 実環境 (実 GitHub・実モデル token) での緊急停止・資格失効・rollback の演習は、未実施 (未確認)。使い捨て環境の実 Docker の試験は合格
+- 停止と公開の競合: marker の確認と publish 段階の起動の間に停止が来ると、branch が remote に残ることがある。停止の出力の `runs[].branch` で確かめて削除する。resume と停止の marker の書き直しの間にも、最大で待ち間隔ぶんの dispatch の窓がある (停止中に別のプロセスが resume した場合だけ)
+- `check_run_record.py` は rolled-back image digest を検出しない。rollback 先の digest の確認は aidd-autopilot の `verify-images` に依存する
 - GitHub の attestation の削除の可否 (未確認)。Actions の artifact の保持期間の実際の挙動 (未確認)
 - 利用先のデータ復旧の RPO/RTO と復元試験は、aidd の範囲外 (利用先が担う)
 - 本文の保持期間の数値・RPO/RTO は、確定していない (導入先の所有者が定める)
