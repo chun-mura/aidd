@@ -1,0 +1,96 @@
+{
+  "schema": "aidd-qualification/v1",
+  "_note": "Fictional sample. tests/assurance/qualification-test.sh fills the digests and sha256 values (zeros here) from its disposable-repo demo. Not a declaration of assurance.",
+  "configuration_id": "poc-orbstack-arm64",
+  "supported_versions": {
+    "model": "not measured (the boundary tests used a fake claude; no real model was called)",
+    "os": "macOS 26.7.3 arm64 host, OrbStack 2.2.5 Linux VM (kernel 7.2.12-orbstack)",
+    "platform": "Docker Engine 29.8.2 per-task containers, squid 5.7 per-stage proxy (aidd-autopilot)",
+    "harness": "Claude Code 2.1.216 in the runner image",
+    "policy": "sha256:0000000000000000000000000000000000000000000000000000000000000000 (the adopter records its policy digest)"
+  },
+  "target": {
+    "versions": {
+      "model": "not measured (the boundary tests used a fake claude; no real model was called)",
+      "os": "macOS 26.7.3 arm64 host, OrbStack 2.2.5 Linux VM (kernel 7.2.12-orbstack)",
+      "platform": "Docker Engine 29.8.2 per-task containers, squid 5.7 per-stage proxy (aidd-autopilot)",
+      "harness": "Claude Code 2.1.216 in the runner image",
+      "policy": "sha256:0000000000000000000000000000000000000000000000000000000000000000 (the adopter records its policy digest)"
+    },
+    "artifact_digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "settings": {
+    "egress": "allowlist",
+    "auto_merge": false,
+    "push_to_default_branch": false
+  },
+  "development_executor": "agent:aidd-autopilot-runner",
+  "adopter_approval": {
+    "owner": "owner-a (fictional)",
+    "approver": "owner-a (fictional)",
+    "approved_at": "2026-11-27T00:00:00Z",
+    "review_by": "2027-02-25T00:00:00Z",
+    "claims": ["AC-PROC-001", "AC-PROC-002", "AC-PROC-003", "AC-PRIV-005", "AC-SPEC-001", "AC-SPEC-002"]
+  },
+  "claims": [
+    {
+      "id": "AC-PROC-001",
+      "limits": "Only the required checks in gate-policy.json are judged; a check missing from the policy is not.",
+      "evidence": [
+        {"kind": "release-gate", "checker_output": "evidence/release-gate.json", "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+         "subject_digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000", "environment": "fixture",
+         "collected_at": "2026-11-27T12:00:00Z", "expires_at": "2027-02-25T12:00:00Z"}
+      ],
+      "verdict": {"state": "適合", "evaluator": "ci:example-org/assurance-policy verify job", "evaluated_at": "2026-11-27T13:00:00Z"}
+    },
+    {
+      "id": "AC-PROC-002",
+      "limits": "verify_evidence.py runs after gh attestation verify; it does not check signatures itself.",
+      "evidence": [
+        {"kind": "distribution-evidence", "checker_output": "evidence/distribution-evidence.json", "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+         "subject_digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000", "environment": "fixture",
+         "collected_at": "2026-11-27T12:00:00Z", "expires_at": "2027-02-25T12:00:00Z"}
+      ],
+      "verdict": {"state": "適合", "evaluator": "ci:example-org/assurance-policy verify job", "evaluated_at": "2026-11-27T13:00:00Z"}
+    },
+    {
+      "id": "AC-PROC-003",
+      "limits": "The run record shows the recorded HostConfig and leftover counts; a resource created outside the run label is not counted.",
+      "evidence": [
+        {"kind": "run-record", "checker_output": "evidence/run-record.json", "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+         "subject_digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000", "environment": "fixture",
+         "collected_at": "2026-11-27T12:00:00Z", "expires_at": "2027-02-25T12:00:00Z"}
+      ],
+      "verdict": {"state": "適合", "evaluator": "ci:example-org/assurance-policy verify job", "evaluated_at": "2026-11-27T13:00:00Z"}
+    },
+    {
+      "id": "AC-PRIV-005",
+      "limits": "Exfiltration to an allowed domain is not prevented by domain filtering.",
+      "evidence": [
+        {"kind": "run-record", "checker_output": "evidence/run-record.json", "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+         "subject_digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000", "environment": "fixture",
+         "collected_at": "2026-11-27T12:00:00Z", "expires_at": "2027-02-25T12:00:00Z"}
+      ],
+      "verdict": {"state": "適合", "evaluator": "ci:example-org/assurance-policy verify job", "evaluated_at": "2026-11-27T13:00:00Z"}
+    },
+    {
+      "id": "AC-SPEC-001",
+      "limits": "Only the behavior written in the approved criteria is claimed.",
+      "trace": "issue-implement completion report: requirement -> perspective -> test -> result table",
+      "evidence": [
+        {"kind": "release-gate", "checker_output": "evidence/release-gate.json", "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+         "subject_digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000", "environment": "fixture",
+         "collected_at": "2026-11-27T12:00:00Z", "expires_at": "2027-02-25T12:00:00Z"}
+      ],
+      "verdict": {"state": "適合", "evaluator": "ci:example-org/assurance-policy verify job", "evaluated_at": "2026-11-27T13:00:00Z"}
+    },
+    {
+      "id": "AC-SPEC-002",
+      "applicable": false,
+      "not_applicable": {
+        "reason": "This configuration states no model-checked property. The aidd formal-methods sample (#158) checks its own example, not this adopter's business logic.",
+        "approver": "owner-a (fictional)"
+      }
+    }
+  ]
+}

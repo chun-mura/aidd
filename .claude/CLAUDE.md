@@ -31,8 +31,8 @@ after the shebang, and the `commands`/`skills`/`agents`/`hooks` declarations in 
 — including just editing an existing command's `description` — requires `python3 scripts/generate-asset-index.py`
 in the same commit, or CI fails.
 
-The separate `contract-tests` job runs all sixteen scripts below on both `ubuntu-latest` and `macos-latest`
-with Python 3.12. Its OS × script matrix reports 32 independent results, has a 10-minute limit per job,
+The separate `contract-tests` job runs all seventeen scripts below on both `ubuntu-latest` and `macos-latest`
+with Python 3.12. Its OS × script matrix reports 34 independent results, has a 10-minute limit per job,
 and uses `fail-fast: false` so a failed test does not cancel the other combinations. A script's nonzero
 exit fails its job. Each job uses a fresh temporary root for HOME, TMPDIR, CLAUDE_CONFIG_DIR and
 AIDD_TEST_STATE_DIR, unsets CLAUDE_PROJECT_DIR, ignores global/system Git configuration, and removes
@@ -60,6 +60,7 @@ bash tests/assurance/release-gate-test.sh  # examples/assurance/github: gate.py 
 bash tests/assurance/runtime-record-test.sh  # examples/assurance/runtime: check_run_record.py verdicts and reason codes on fixture run records (limits.json, teardown leftovers) and squid.conf rules on a captured stage config; fail-closed on unreadable input
 bash tests/assurance/evidence-test.sh   # examples/assurance/evidence: verify_evidence.py verdicts on fake gh attestation verify output; provenance.yml signs only in a job that runs no project code
 bash tests/assurance/recovery-test.sh   # docs/assurance/operations.md drill: after an expiry event (stale SHA, changed criteria, missing report, evidence past max_age_days, tampered artifact) gate.py and verify_evidence.py refuse; restoring valid inputs passes. Image digest rollback is not drilled (check_run_record.py has no digest input)
+bash tests/assurance/qualification-test.sh  # disposable git repo through gate.py, verify_evidence.py and check_run_record.py to qualify.py: fixture evidence leaves every claim 未確認; 適合 only with a separate evaluator, same digest, valid evidence, required fields and no forbidden setting; each missing condition is checked
 ```
 
 For local runs, isolate HOME, CLAUDE_CONFIG_DIR and AIDD_TEST_STATE_DIR as CI does; unset
@@ -74,8 +75,8 @@ prompt files; `hook-contract`, `hook-log` and `session-start` execute the script
 `hook-log-test.sh`), `skills/review-loop/SKILL.md`, `templates/design-perspectives.md.template`,
 `templates/CLAUDE.md.template`, `templates/aidd-hook-log.sh`, `hooks/hooks.json`, `hooks/scripts/*.sh`,
 `scripts/generate-asset-index.py`, `scripts/generate-codex-agents.py`, `scripts/install-codex-agents.sh`, `scripts/learnings.py`, `scripts/issue-outcome.py`,
-`.codex/agents/*.toml`, `examples/assurance/acceptance/*`, `examples/assurance/github/*`, `examples/assurance/evidence/*`, `examples/assurance/runtime/*`, `examples/assurance/operations/*`, `tests/assurance/fixtures/runtime-*`, `tests/assurance/boundary-cases/*`, `tests/assurance/boundary-suite.sh`, `tests/assurance/workflow_lint.py`, or any command/skill/agent frontmatter, run the matching test script — a wording
-change can silently break the contract. CI runs these sixteen scripts automatically; still run the matching
+`.codex/agents/*.toml`, `examples/assurance/acceptance/*`, `examples/assurance/github/*`, `examples/assurance/evidence/*`, `examples/assurance/runtime/*`, `examples/assurance/operations/*`, `examples/assurance/qualification/*`, `tests/assurance/qualification-test.sh`, `tests/assurance/fixtures/runtime-*`, `tests/assurance/boundary-cases/*`, `tests/assurance/boundary-suite.sh`, `tests/assurance/workflow_lint.py`, or any command/skill/agent frontmatter, run the matching test script — a wording
+change can silently break the contract. CI runs these seventeen scripts automatically; still run the matching
 tests locally before committing. When adding a test script, update the workflow matrix and this list together.
 After editing `agents/*.md`, run `python3 scripts/generate-codex-agents.py`.
 
