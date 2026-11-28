@@ -362,8 +362,40 @@ def egress_not_applicable(c):
 expect("rule: a forbidden setting makes the claim 不適合, not 対象外", variant(egress_not_applicable),
        "AC-PRIV-005", "不適合", "forbidden-config:egress")
 
+# A claim ID with a trailing newline is not the same claim: it fails closed instead of escaping the
+# forbidden-setting rule as 対象外.
+def newline_id(c):
+    egress_not_applicable(c)
+    claim(c, "AC-PRIV-005")["id"] = "AC-PRIV-005\n"
+    c["adopter_approval"]["claims"].remove("AC-PRIV-005")
+    c["adopter_approval"]["claims"].append("AC-PRIV-005\n")
+
+
+code, report = qualify_with(variant(newline_id))
+record("rule: a claim id with a trailing newline fails closed",
+       code == 1 and report["overall"] == "未確認" and report["reasons"][0].startswith("invalid-input:"), (code, report))
+
+# 対象外 needs the settings and the adopter approval to be complete and current.
+def na_without_settings(c):
+    claim(c, "AC-SPEC-002")
+    del c["settings"]["egress"]
+
+
+expect("rule: 対象外 while a setting is missing", variant(na_without_settings),
+       "AC-SPEC-002", "未確認", "missing-field:settings.egress")
+expect("rule: 対象外 after the approval review date",
+       variant(lambda c: c["adopter_approval"].update(review_by="2026-11-01T00:00:00Z")),
+       "AC-SPEC-002", "未確認", "approval-review-overdue")
+
+# Identities match after Unicode normalization: full-width and zero-width variants are the executor.
+for name, spoof in (("full-width", lambda ex: "\uff41" + ex[1:]), ("zero-width", lambda ex: ex[:3] + "\u200b" + ex[3:])):
+    expect("rule: evaluator spoofs the executor with a %s character" % name,
+           variant(lambda c, spoof=spoof: claim(c, "AC-PROC-001")["verdict"].update(evaluator=spoof(c["development_executor"]))),
+           "AC-PROC-001", "未確認", "evaluator-is-executor")
+
 # mid5: a version that says it was not measured cannot support 適合.
-for value in ("not measured", "未確認", "unknown"):
+for value in ("not measured", "未確認", "unknown", "NOT  MEASURED", "not_measured", "n/a", "TBD", "-", "??",
+              "未実施", "不明", "\uff55\uff4e\uff4b\uff4e\uff4f\uff57\uff4e", "unk\u200bnown"):
     def unmeasured(c, value=value):
         c["supported_versions"]["os"] = c["target"]["versions"]["os"] = value
     expect("rule: a %r version" % value, variant(unmeasured), "AC-PROC-001", "未確認", "version-not-measured:os")
