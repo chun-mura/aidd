@@ -1,6 +1,6 @@
 {
   "schema": "aidd-qualification/v1",
-  "_note": "Fictional sample. tests/assurance/qualification-test.sh fills the digests and sha256 values (zeros here) from its disposable-repo demo. Not a declaration of assurance.",
+  "_note": "Fictional sample. tests/assurance/qualification-test.sh fills the commit SHA, digests and sha256 values (zeros here) from its disposable-repo demo. Not a declaration of assurance.",
   "configuration_id": "poc-orbstack-arm64",
   "supported_versions": {
     "model": "not measured (the boundary tests used a fake claude; no real model was called)",
@@ -17,6 +17,7 @@
       "harness": "Claude Code 2.1.216 in the runner image",
       "policy": "sha256:0000000000000000000000000000000000000000000000000000000000000000 (the adopter records its policy digest)"
     },
+    "source_sha": "0000000000000000000000000000000000000000",
     "artifact_digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000"
   },
   "settings": {
