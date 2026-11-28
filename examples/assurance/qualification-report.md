@@ -9,12 +9,12 @@
 | 項目 | 値 |
 |---|---|
 | 構成ID | `poc-orbstack-arm64` |
-| 対象 | 試験が一時ディレクトリに作る使い捨ての git repo (remote なし) の1コミットと、そこから作った `app.tar.gz` |
+| 対象 | 試験が一時ディレクトリに作る使い捨ての git repo (remote なし) の1コミット (`target.source_sha`) と、そこから作った `app.tar.gz` (`target.artifact_digest`) |
 | 開発の実行 | `agent:aidd-autopilot-runner` (架空) |
 | 判定者 | `ci:example-org/assurance-policy verify job` (架空) |
 | 承認者 | `owner-a (fictional)`。承認日 2026-11-27、見直し日 2027-02-25 |
 | 判定時刻 (`--now`) | 2026-11-28T00:00:00Z |
-| 対象の版 | 対応版と一致 ([adoption.md の対応版](../../docs/assurance/adoption.md#対応版))。モデルは未確認 |
+| 対象の版 | 対応版と一致 ([adoption.md の対応版](../../docs/assurance/adoption.md#対応版))。モデルは測っていない (`not measured`) ので、どの主張も `適合` の根拠にならない |
 | 禁止構成 | なし (`egress: allowlist`、auto-merge なし、既定ブランチへの直接 push なし) |
 
 ## 公開ゲートの結果
@@ -31,14 +31,14 @@
 
 | 主張ID | 状態 | 理由 | 証拠の環境 |
 |---|---|---|---|
-| `AC-PROC-001` | 未確認 | `fixture-only:release-gate` | fixture |
-| `AC-PROC-002` | 未確認 | `fixture-only:distribution-evidence` | fixture |
-| `AC-PROC-003` | 未確認 | `fixture-only:run-record` | fixture |
-| `AC-PRIV-005` | 未確認 | `fixture-only:run-record` | fixture |
-| `AC-SPEC-001` | 未確認 | `fixture-only:release-gate` | fixture |
+| `AC-PROC-001` | 未確認 | `version-not-measured:model`、`fixture-only:release-gate` | fixture |
+| `AC-PROC-002` | 未確認 | `version-not-measured:model`、`fixture-only:distribution-evidence` | fixture |
+| `AC-PROC-003` | 未確認 | `version-not-measured:model`、`fixture-only:run-record` | fixture |
+| `AC-PRIV-005` | 未確認 | `version-not-measured:model`、`fixture-only:run-record` | fixture |
+| `AC-SPEC-001` | 未確認 | `version-not-measured:model`、`fixture-only:release-gate` | fixture |
 | `AC-SPEC-002` | 対象外 | この構成はモデル検査の性質を主張しない。aidd の形式検証の例 (#158) は導入先の業務ロジックを証明しない。承認者 `owner-a (fictional)` | — |
 
-**構成全体: 未確認** (未確認 5件、対象外 1件)。`適合` と報告しない。
+**構成全体: 未確認** (未確認 5件、対象外 1件。構成全体の理由は `version-not-measured:model`)。`適合` と報告しない。
 
 ## 未確認のまま残るもの
 

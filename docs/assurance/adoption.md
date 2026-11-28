@@ -25,7 +25,7 @@
 | `適合` | `適合` | 下の [適合の条件](#適合の条件) をすべて満たすときだけ |
 | `不適合` | `不適合` | 証拠が失敗した、判定者が不適合と判定した、主張に反する禁止構成がある |
 | `未確認` | `未検証` | 上のどれでもないすべて。証拠が無い・fixture だけ・期限切れ・digest 不一致・判定者が開発の実行と同じ、など |
-| `対象外` | `対象外` | 理由と承認者 (開発の実行ではない) があるときだけ。無ければ `未確認` |
+| `対象外` | `対象外` | 理由があり、導入先の所有者か承認者が承認した主張だけ。無ければ `未確認`。禁止構成が反する主張は `不適合` |
 
 `期限付き例外` は例外の下の状態 (`未確認` か `不適合`) で報告する。例外は `適合` にならない。例外の記録は [主張の記録の雛形](../../templates/assurance-claims.md.template) に書き、この報告は例外を数えない。
 
@@ -37,14 +37,34 @@
 
 | 条件 | 満たさないときの reason |
 |---|---|
-| 判定者が `適合` と判定し、判定者が開発の実行 (`development_executor`) と違う | `not-judged-suitable`、`evaluator-is-executor`、`missing-field:verdict` |
-| 導入先の承認 (所有者・承認者・承認日・見直し日) が揃い、承認者が開発の実行でなく、主張が承認の一覧にあり、見直し日を過ぎていない | `missing-field:adopter_approval.*`、`approver-is-executor`、`not-approved`、`approval-review-overdue` |
-| 対象の版 (モデル・OS・基盤・ハーネス・policy) が対応版と一致する | `version-mismatch:<項目>`、`missing-field:supported_versions.<項目>` |
-| 証拠がすべて、記録した sha256 と一致し、検査の結果が `pass` で、対象の成果物と同じ digest に対するもの。`--artifact` を渡したときは、その成果物の digest も対象と一致する | `evidence-missing`、`evidence-tampered`、`evidence-invalid`、`digest-mismatch`、`artifact-digest-mismatch` (`evidence-failed` は `不適合`) |
+| 判定者が `適合` と判定し、判定者が開発の実行 (`development_executor`) と違う。判定日時は未来でなく、証拠の取得日時より後 | `not-judged-suitable`、`evaluator-is-executor`、`missing-field:verdict`、`evaluated-in-future`、`evaluated-before-evidence` |
+| 導入先の承認 (所有者・承認者・承認日・見直し日・主張の一覧) が揃い、承認者が開発の実行でなく、主張が承認の一覧にあり、承認日が未来でなく、見直し日を過ぎていない | `missing-field:adopter_approval.*`、`approver-is-executor`、`not-approved`、`approval-in-future`、`approval-review-overdue` |
+| 対象の版 (モデル・OS・基盤・ハーネス・policy) が対応版と一致し、どれも「測っていない」と書いていない (`not measured`・`unknown`・`未確認` などを含まない) | `version-mismatch:<項目>`、`version-not-measured:<項目>`、`missing-field:supported_versions.<項目>` |
+| 証拠が既知の種類で、その種類が裏付けられる主張に使われている (下の [証拠の種類](#証拠の種類)) | `evidence-invalid:<種類>`、`evidence-not-for-claim:<種類>` |
+| 証拠のファイルが設定ファイルのディレクトリの中にあり (絶対パス・`..`・外を指すリンクは不可)、記録した sha256 と一致し、その検査の出力の形 (キーの組・`verdict` と `reasons` の整合) を持ち、`pass` で、対象に対するもの。`--artifact` を渡したときは、その成果物の digest も対象と一致する | `evidence-path-outside`、`evidence-missing`、`evidence-tampered`、`evidence-invalid`、`digest-mismatch`、`missing-field:target.source_sha`、`artifact-digest-mismatch` (`evidence-failed` は `不適合`) |
 | 証拠が有効期間内で、有効期間が90日以下 | `expired`、`collected-in-future`、`validity-too-long` |
 | 証拠が実際の環境 (`real-vm` / `real-ci`) で取ったもの | `fixture-only`、`unknown-environment` |
 | 必須項目 (主張の限界、`AC-SPEC-*` は要件の追跡) がある | `missing-field:limits`、`missing-field:trace` |
 | 構成に禁止された設定が無い (外向き通信が `allowlist` でない、auto-merge、既定ブランチへの直接 push) | `forbidden-config:<設定>` (その設定が反する主張は `不適合`、ほかの主張も `適合` にしない)。設定の欠落は `missing-field:settings.<設定>` |
+
+判定者・承認者・開発の実行の名前は、前後の空白を除き大文字・小文字を区別せずに比べる。
+
+`対象外` は、理由があり、`not_applicable.approver` が導入先の所有者か承認者 (開発の実行ではない) で、主張が承認の一覧にあるときだけ出す。満たさなければ `未確認` (`missing-field:not_applicable`、`approver-is-executor`、`not-applicable-not-by-adopter`、`not-approved`)。禁止構成が反する主張は `対象外` にせず `不適合` にする (例: 外向き通信が `open` の構成の `AC-PRIV-005`)。
+
+### 証拠の種類
+
+| 種類 (`kind`) | 検査の出力 | 対象との照合 | 裏付けられる主張 |
+|---|---|---|---|
+| `release-gate` | [gate.py](../../examples/assurance/github/gate.py) の `{verdict, target_sha, reasons}` | `target_sha` が設定の `target.source_sha` と一致 | `AC-PROC-001`、`AC-SPEC-001` |
+| `distribution-evidence` | [verify_evidence.py](../../examples/assurance/evidence/verify_evidence.py) の `{verdict, reasons, artifact_digest, run}` | `artifact_digest` が `target.artifact_digest` と一致。`pass` なら `run` がある | `AC-PROC-002` |
+| `run-record` | [check_run_record.py](../../examples/assurance/runtime/check_run_record.py) の `{verdict, reasons, info}` | 出力に対象の識別子が無いので、判定者が記録した `subject_digest` だけで結ぶ | `AC-PROC-003`、`AC-PRIV-001`〜`005` (検査の docstring が示す範囲) |
+
+これ以外の種類は `evidence-invalid` にする。残る限界:
+
+- `qualify.py` は出力の形と値を見るだけで、その検査が実際に実行されたかは確かめない。出力を書けた人は `pass` の出力を作れる。出力の出どころ (信頼する CI の artifact・証跡) は判定者が確かめる
+- `run-record` は実行の記録 (HostConfig・後片付け・squid の規則) で、`AC-PRIV-*` について contract.md が求める「外側から直接試して拒否された実測」([証拠の要件](contract.md#証拠の要件)) ではない。`qualify.py` は probe の結果を種類として持たないので、`AC-PRIV-*` の probe は判定者が [境界試験の結果](boundary-results.md) などで別に確かめる。`run-record` の出力には対象の SHA・digest が無く、対象との結び付きは判定者の記録による
+- `AC-PROC-004`・`AC-PRIV-006`〜`009`・`AC-SPEC-002` と、導入先が足した `AC-*-L*` を裏付ける種類はまだ無い。これらは `対象外` にしない限り `未確認` のままである
+- `version-not-measured` は決まった語を探すだけで、書かれた版が本当に測った値かは確かめない
 
 読めない入力・重複した主張・承認の一覧にあるのに記録が無い主張は、構成全体を `未確認` にし (`invalid-input:`)、`適合` を出さない。
 
@@ -95,7 +115,7 @@ aidd の参照構成で実測した版 ([runtime-selection.md](runtime-selection
 
 1. 一時ディレクトリに `git init` し、変更を1つコミットして、その commit から配布物 (`app.tar.gz`) を作る (remote は無い)
 2. その commit の SHA で gate.py (架空の check run と受け入れ試験の報告)、その配布物の digest で verify_evidence.py (gh が検証した後の形の架空の attestation)、fixture の limits.json と squid.conf で check_run_record.py を実行する。3つとも `pass`
-3. 出力の sha256 と配布物の digest を [設定の例](../../examples/assurance/qualification/qualification.json) に入れて `qualify.py` を実行する。証拠がすべて `fixture` なので、採用した主張はすべて `未確認` (`fixture-only`)、`AC-SPEC-002` は `対象外`、構成全体は `未確認` になる。結果は [報告の例](../../examples/assurance/qualification-report.md)
-4. 規則の試験として、環境の欄だけを `real-ci` に書き換えた合成の入力で `適合` になること、そこから判定者 = 開発の実行・必須項目の欠落・期限切れ・禁止構成・digest 不一致・証拠の改ざん・証拠の失敗・版の不一致などのどれか1つを入れると `適合` にならないことを確かめる。この `real-ci` は規則を試すための合成の値で、実際の CI で取った証拠ではない
+3. 出力の sha256 と配布物の digest を [設定の例](../../examples/assurance/qualification/qualification.json) に入れて `qualify.py` を実行する。証拠がすべて `fixture` で、モデルの版を測っていないので、採用した主張はすべて `未確認` (`fixture-only` と `version-not-measured:model`)、`AC-SPEC-002` は `対象外`、構成全体は `未確認` になる。結果は [報告の例](../../examples/assurance/qualification-report.md)
+4. 規則の試験として、環境の欄を `real-ci` に、モデルの版を架空の測った値に書き換えた合成の入力で `適合` になること、そこから判定者 = 開発の実行 (大文字・小文字や空白の違いを含む)・必須項目の欠落・期限切れ・禁止構成・digest 不一致・別の commit の gate の出力・証拠の改ざん・証拠の失敗・形の違う出力・主張に合わない種類・測っていない版・未来の日時・設定のディレクトリの外の証拠などのどれか1つを入れると `適合` にならないことを確かめる。この `real-ci` とモデルの版は規則を試すための合成の値で、実際の CI で取った証拠や実測した版ではない
 
 この実証は公開ゲートを通す手順と規則が動くことを示すだけで、実際の VM・CI・GitHub での成功を示さない。
