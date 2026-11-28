@@ -23,7 +23,7 @@ development executor, judged it 適合 and every rule below holds; any doubt lea
     is one with a failed evidence or an evaluator's 不適合; the other claims stay 未確認).
 対象外 needs a reason, an approver who is the adopter's owner or approver (not the development
 executor), the claim in the adopter approval, and no forbidden setting against the claim.
-Identities are compared after strip() and casefold().
+Identities are compared after NFKC normalization, removal of invisible format characters, and casefold().
 
 Prints one JSON object. Exits 0 only when the overall result is 適合; everything else, including
 input it cannot read (reported as 未確認 with an invalid-input reason), exits 1. Stdlib only.
@@ -36,6 +36,7 @@ import json
 import os
 import re
 import sys
+import unicodedata
 
 SCHEMA = "aidd-qualification/v1"
 REPORT_SCHEMA = "aidd-qualification-report/v1"
@@ -45,7 +46,8 @@ HEX_RE = re.compile(r"^[0-9a-f]{64}$")
 SHA_RE = re.compile(r"^[0-9a-f]{40}([0-9a-f]{24})?$")
 VERSION_KEYS = ("model", "os", "platform", "harness", "policy")
 # A version that says it was not measured cannot support 適合, whatever it equals.
-NOT_MEASURED_RE = re.compile(r"not measured|unmeasured|unknown|未確認|未測定|未計測", re.IGNORECASE)
+NOT_MEASURED_RE = re.compile(
+    r"not measured|unmeasured|unknown|untested|pending|tbd|n/a|none|no data|未確認|未測定|未計測|未実施|不明")
 REAL_ENVIRONMENTS = ("real-vm", "real-ci")
 ENVIRONMENTS = REAL_ENVIRONMENTS + ("fixture",)
 MAX_VALIDITY = datetime.timedelta(days=90)
@@ -83,8 +85,20 @@ def text(value):
     return isinstance(value, str) and value.strip() != ""
 
 
+def canonical(value):
+    """NFKC, without invisible format characters, whitespace runs, '-' and '_' made one space, casefolded."""
+    value = "".join(c for c in unicodedata.normalize("NFKC", value) if unicodedata.category(c) != "Cf")
+    return re.sub(r"[\s_-]+", " ", value).strip().casefold()
+
+
 def same(a, b):
-    return text(a) and text(b) and a.strip().casefold() == b.strip().casefold()
+    return text(a) and text(b) and canonical(a) == canonical(b)
+
+
+def not_measured(value):
+    """A version that names no measured value: a not-measured word, or no letter or digit at all."""
+    value = canonical(value)
+    return NOT_MEASURED_RE.search(value) is not None or not any(c.isalnum() for c in value)
 
 
 def sha256_file(path):
@@ -134,10 +148,10 @@ def global_blockers(config, artifact, now):
             reasons.append("missing-field:supported_versions.%s" % key)
         elif got != want:
             reasons.append("version-mismatch:%s" % key)
-        elif NOT_MEASURED_RE.search(want):
+        elif not_measured(want):
             reasons.append("version-not-measured:%s" % key)
     digest = target.get("artifact_digest") if isinstance(target, dict) else None
-    if not isinstance(digest, str) or not DIGEST_RE.match(digest):
+    if not isinstance(digest, str) or not DIGEST_RE.fullmatch(digest):
         reasons.append("missing-field:target.artifact_digest")
     elif artifact is not None and "sha256:" + sha256_file(artifact) != digest:
         reasons.append("artifact-digest-mismatch")
@@ -173,7 +187,7 @@ def check_output(kind, output, target):
     if verdict not in ("pass", "fail") or not isinstance(reasons, list) or (verdict == "pass") != (reasons == []):
         return "evidence-invalid:%s" % kind
     if kind == "release-gate":
-        if not isinstance(target.get("source_sha"), str) or not SHA_RE.match(target["source_sha"]):
+        if not isinstance(target.get("source_sha"), str) or not SHA_RE.fullmatch(target["source_sha"]):
             return "missing-field:target.source_sha"
         if output["target_sha"] != target["source_sha"]:
             return "digest-mismatch:%s" % kind
@@ -226,7 +240,7 @@ def judge_evidence(item, claim_id, base_dir, target, evaluated, now):
     except FileNotFoundError:
         blocking.append("evidence-missing:%s" % kind)
         return blocking, failing, env
-    if not isinstance(item["sha256"], str) or not HEX_RE.match(item["sha256"]) or actual != item["sha256"]:
+    if not isinstance(item["sha256"], str) or not HEX_RE.fullmatch(item["sha256"]) or actual != item["sha256"]:
         # A changed output is not the evidence the evaluator saw: neither its pass nor its fail counts.
         blocking.append("evidence-tampered:%s" % kind)
         return blocking, failing, env
@@ -247,7 +261,7 @@ def judge_claim(claim, config, blockers, base_dir, now):
     executor = config.get("development_executor")
     approval = config.get("adopter_approval") if isinstance(config.get("adopter_approval"), dict) else {}
     claim_id = claim.get("id") if isinstance(claim, dict) else None
-    if not isinstance(claim_id, str) or not CLAIM_RE.match(claim_id):
+    if not isinstance(claim_id, str) or not CLAIM_RE.fullmatch(claim_id):
         raise InvalidInput("claim without a valid id")
     result = {"id": claim_id, "environments": [], "reasons": []}
     failing = forbidden_for(config, claim_id)
@@ -264,6 +278,7 @@ def judge_claim(claim, config, blockers, base_dir, now):
             reasons.append("not-applicable-not-by-adopter")
         if claim_id not in approved_claims(config):
             reasons.append("not-approved")
+        reasons += [r for r in blockers if r.startswith(("missing-field:settings.", "missing-field:adopter_approval", "approval-"))]
         result["reasons"] = reasons
         result["state"] = UNSUITABLE if failing else (UNCONFIRMED if reasons else NOT_APPLICABLE)
         return result

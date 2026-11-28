@@ -39,7 +39,7 @@
 |---|---|
 | 判定者が `適合` と判定し、判定者が開発の実行 (`development_executor`) と違う。判定日時は未来でなく、証拠の取得日時より後 | `not-judged-suitable`、`evaluator-is-executor`、`missing-field:verdict`、`evaluated-in-future`、`evaluated-before-evidence` |
 | 導入先の承認 (所有者・承認者・承認日・見直し日・主張の一覧) が揃い、承認者が開発の実行でなく、主張が承認の一覧にあり、承認日が未来でなく、見直し日を過ぎていない | `missing-field:adopter_approval.*`、`approver-is-executor`、`not-approved`、`approval-in-future`、`approval-review-overdue` |
-| 対象の版 (モデル・OS・基盤・ハーネス・policy) が対応版と一致し、どれも「測っていない」と書いていない (`not measured`・`unknown`・`未確認` などを含まない) | `version-mismatch:<項目>`、`version-not-measured:<項目>`、`missing-field:supported_versions.<項目>` |
+| 対象の版 (モデル・OS・基盤・ハーネス・policy) が対応版と一致し、どれも「測っていない」と書いていない (NFKC で正規化し、空白・`-`・`_` を揃えたうえで `not measured`・`unknown`・`n/a`・`TBD`・`未確認`・`未実施`・`不明` などを含まず、英数字を1文字以上含む) | `version-mismatch:<項目>`、`version-not-measured:<項目>`、`missing-field:supported_versions.<項目>` |
 | 証拠が既知の種類で、その種類が裏付けられる主張に使われている (下の [証拠の種類](#証拠の種類)) | `evidence-invalid:<種類>`、`evidence-not-for-claim:<種類>` |
 | 証拠のファイルが設定ファイルのディレクトリの中にあり (絶対パス・`..`・外を指すリンクは不可)、記録した sha256 と一致し、その検査の出力の形 (キーの組・`verdict` と `reasons` の整合) を持ち、`pass` で、対象に対するもの。`--artifact` を渡したときは、その成果物の digest も対象と一致する | `evidence-path-outside`、`evidence-missing`、`evidence-tampered`、`evidence-invalid`、`digest-mismatch`、`missing-field:target.source_sha`、`artifact-digest-mismatch` (`evidence-failed` は `不適合`) |
 | 証拠が有効期間内で、有効期間が90日以下 | `expired`、`collected-in-future`、`validity-too-long` |
@@ -47,9 +47,9 @@
 | 必須項目 (主張の限界、`AC-SPEC-*` は要件の追跡) がある | `missing-field:limits`、`missing-field:trace` |
 | 構成に禁止された設定が無い (外向き通信が `allowlist` でない、auto-merge、既定ブランチへの直接 push) | `forbidden-config:<設定>` (その設定が反する主張は `不適合`、ほかの主張も `適合` にしない)。設定の欠落は `missing-field:settings.<設定>` |
 
-判定者・承認者・開発の実行の名前は、前後の空白を除き大文字・小文字を区別せずに比べる。
+判定者・承認者・開発の実行の名前は、NFKC で正規化し、見えない書式文字 (ゼロ幅の空白など) を除き、空白・`-`・`_` を揃え、大文字・小文字を区別せずに比べる。
 
-`対象外` は、理由があり、`not_applicable.approver` が導入先の所有者か承認者 (開発の実行ではない) で、主張が承認の一覧にあるときだけ出す。満たさなければ `未確認` (`missing-field:not_applicable`、`approver-is-executor`、`not-applicable-not-by-adopter`、`not-approved`)。禁止構成が反する主張は `対象外` にせず `不適合` にする (例: 外向き通信が `open` の構成の `AC-PRIV-005`)。
+`対象外` は、理由があり、`not_applicable.approver` が導入先の所有者か承認者 (開発の実行ではない) で、主張が承認の一覧にあるときだけ出す。設定の欠落と、承認の欠落・未来の承認日・見直し日の超過があるときも出さない。満たさなければ `未確認` (`missing-field:not_applicable`、`approver-is-executor`、`not-applicable-not-by-adopter`、`not-approved`、`missing-field:settings.*`、`missing-field:adopter_approval*`、`approval-*`)。禁止構成が反する主張は `対象外` にせず `不適合` にする (例: 外向き通信が `open` の構成の `AC-PRIV-005`)。
 
 ### 証拠の種類
 
@@ -64,7 +64,7 @@
 - `qualify.py` は出力の形と値を見るだけで、その検査が実際に実行されたかは確かめない。出力を書けた人は `pass` の出力を作れる。出力の出どころ (信頼する CI の artifact・証跡) は判定者が確かめる
 - `run-record` は実行の記録 (HostConfig・後片付け・squid の規則) で、`AC-PRIV-*` について contract.md が求める「外側から直接試して拒否された実測」([証拠の要件](contract.md#証拠の要件)) ではない。`qualify.py` は probe の結果を種類として持たないので、`AC-PRIV-*` の probe は判定者が [境界試験の結果](boundary-results.md) などで別に確かめる。`run-record` の出力には対象の SHA・digest が無く、対象との結び付きは判定者の記録による
 - `AC-PROC-004`・`AC-PRIV-006`〜`009`・`AC-SPEC-002` と、導入先が足した `AC-*-L*` を裏付ける種類はまだ無い。これらは `対象外` にしない限り `未確認` のままである
-- `version-not-measured` は決まった語を探すだけで、書かれた版が本当に測った値かは確かめない
+- `version-not-measured` は決まった語を探すだけで、書かれた版が本当に測った値かは確かめない。一覧にない言い方は通る
 
 読めない入力・重複した主張・承認の一覧にあるのに記録が無い主張は、構成全体を `未確認` にし (`invalid-input:`)、`適合` を出さない。
 
