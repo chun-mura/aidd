@@ -146,6 +146,7 @@ record("demo: run record passes", code == 0 and json.loads(out)["verdict"] == "p
 with open(os.path.join(ex, "qualification/qualification.json"), encoding="utf-8") as fh:
     sample = json.load(fh)
 sample["target"]["artifact_digest"] = DIGEST
+sample["target"]["source_sha"] = T
 for claim in sample["claims"]:
     for item in claim.get("evidence", []):
         item["sha256"] = sha256_file(os.path.join(work, "qual", item["checker_output"]))
@@ -167,22 +168,27 @@ def states(report):
     return {c["id"]: (c["state"], c["reasons"]) for c in report["claims"]}
 
 
-# 3. The demo itself: every piece of evidence is a fixture, so nothing is 適合 and each claim says why.
+# 3. The demo itself: every piece of evidence is a fixture and the model was not measured, so nothing
+# is 適合 and each claim says why.
 code, report = qualify_with(sample)
-want = {"AC-PROC-001": ("未確認", ["fixture-only:release-gate"]),
-        "AC-PROC-002": ("未確認", ["fixture-only:distribution-evidence"]),
-        "AC-PROC-003": ("未確認", ["fixture-only:run-record"]),
-        "AC-PRIV-005": ("未確認", ["fixture-only:run-record"]),
-        "AC-SPEC-001": ("未確認", ["fixture-only:release-gate"]),
+NM = "version-not-measured:model"
+want = {"AC-PROC-001": ("未確認", [NM, "fixture-only:release-gate"]),
+        "AC-PROC-002": ("未確認", [NM, "fixture-only:distribution-evidence"]),
+        "AC-PROC-003": ("未確認", [NM, "fixture-only:run-record"]),
+        "AC-PRIV-005": ("未確認", [NM, "fixture-only:run-record"]),
+        "AC-SPEC-001": ("未確認", [NM, "fixture-only:release-gate"]),
         "AC-SPEC-002": ("対象外", [])}
 record("demo: fixture evidence leaves every claim 未確認, never 適合",
-       code == 1 and report["overall"] == "未確認" and report["reasons"] == [] and states(report) == want, (code, report))
+       code == 1 and report["overall"] == "未確認" and report["reasons"] == [NM] and states(report) == want, (code, report))
 record("demo: the report names the fixture environment",
        all(c["environments"] == ["fixture"] for c in report["claims"] if c["id"] != "AC-SPEC-002"), report)
 print("demo report: " + json.dumps(report, ensure_ascii=False, sort_keys=True))
 
 # 4. The rules. "real" below is a synthetic label to exercise the rule, not a run in a real VM or CI.
 real = copy.deepcopy(sample)
+# A fictional measured model version, in this synthetic input only.
+for versions in (real["supported_versions"], real["target"]["versions"]):
+    versions["model"] = "fictional-model-1 (synthetic measured value)"
 for claim in real["claims"]:
     for item in claim.get("evidence", []):
         item["environment"] = "real-ci"
@@ -281,6 +287,113 @@ expect("rule: failed evidence is 不適合", stale, "AC-PROC-001", "不適合", 
 expect("rule: missing evidence file",
        variant(lambda c: claim(c, "AC-PROC-001")["evidence"][0].update(checker_output="evidence/none.json")),
        "AC-PROC-001", "未確認", "evidence-missing:release-gate")
+
+# mid1: evidence must be a known kind, may back only its own claims, and must have its checker's shape.
+expect("rule: unknown evidence kind",
+       variant(lambda c: claim(c, "AC-PROC-001")["evidence"][0].update(kind="made-up")),
+       "AC-PROC-001", "未確認", "evidence-invalid:made-up")
+expect("rule: a run record does not back AC-PROC-001",
+       variant(lambda c: claim(c, "AC-PROC-001")["evidence"].__setitem__(0, copy.deepcopy(claim(c, "AC-PROC-003")["evidence"][0]))),
+       "AC-PROC-001", "未確認", "evidence-not-for-claim:run-record")
+
+
+def bare_output(name, content):
+    path = os.path.join(evidence_dir, name)
+    with open(path, "w", encoding="utf-8") as fh:
+        fh.write(content)
+    return {"checker_output": "evidence/" + name, "sha256": sha256_file(path)}
+
+
+bare = bare_output("bare.json", '{"verdict": "pass", "reasons": []}')
+for cid in ("AC-PROC-001", "AC-PROC-002", "AC-PROC-003"):
+    kind = claim(real, cid)["evidence"][0]["kind"]
+    expect("rule: a bare pass is not %s output" % kind,
+           variant(lambda c, cid=cid: claim(c, cid)["evidence"][0].update(bare)), cid, "未確認", "evidence-invalid:" + kind)
+gate_other = bare_output("gate-other.json", json.dumps({"verdict": "pass", "target_sha": "4" * 40, "reasons": []}))
+expect("rule: a gate pass about another commit",
+       variant(lambda c: claim(c, "AC-PROC-001")["evidence"][0].update(gate_other)),
+       "AC-PROC-001", "未確認", "digest-mismatch:release-gate")
+expect("rule: release-gate evidence needs the target commit SHA",
+       variant(lambda c: c["target"].pop("source_sha")), "AC-PROC-001", "未確認", "missing-field:target.source_sha")
+with open(os.path.join(evidence_dir, "distribution-evidence.json"), encoding="utf-8") as fh:
+    dist = json.load(fh)
+dist_other = bare_output("dist-other.json", json.dumps(dict(dist, artifact_digest="sha256:" + "5" * 64)))
+expect("rule: a distribution pass about another artifact",
+       variant(lambda c: claim(c, "AC-PROC-002")["evidence"][0].update(dist_other)),
+       "AC-PROC-002", "未確認", "digest-mismatch:distribution-evidence")
+inconsistent = bare_output("record-inconsistent.json", json.dumps({"verdict": "pass", "reasons": ["x"], "info": []}))
+expect("rule: a pass with reasons is not a checker output",
+       variant(lambda c: claim(c, "AC-PROC-003")["evidence"][0].update(inconsistent)),
+       "AC-PROC-003", "未確認", "evidence-invalid:run-record")
+
+# mid2: the approved claims must be a list of ids; a string would approve by substring.
+code, report = qualify_with(variant(lambda c: c["adopter_approval"].update(claims=" ".join(c["adopter_approval"]["claims"]))))
+record("rule: adopter_approval.claims as a string fails closed",
+       code == 1 and report["overall"] == "未確認" and report["reasons"][0].startswith("invalid-input:"), (code, report))
+
+# mid3: identities match regardless of case and surrounding spaces.
+expect("rule: evaluator differs from the executor only in case and spaces",
+       variant(lambda c: claim(c, "AC-PROC-001")["verdict"].update(evaluator="  " + c["development_executor"].upper() + " ")),
+       "AC-PROC-001", "未確認", "evaluator-is-executor")
+expect("rule: approver differs from the executor only in case",
+       variant(lambda c: c["adopter_approval"].update(approver=c["development_executor"].upper())),
+       "AC-PROC-001", "未確認", "approver-is-executor")
+
+# mid4: 対象外 only from the adopter, for an approved claim, and never against a forbidden setting.
+expect("rule: 対象外 approved by someone other than the adopter",
+       variant(lambda c: claim(c, "AC-SPEC-002")["not_applicable"].update(approver="someone-else")),
+       "AC-SPEC-002", "未確認", "not-applicable-not-by-adopter")
+code, report = qualify_with(variant(lambda c: claim(c, "AC-SPEC-002")["not_applicable"].update(approver=" OWNER-A (FICTIONAL) ")))
+record("rule: 対象外 approver matches the adopter regardless of case",
+       code == 0 and states(report)["AC-SPEC-002"] == ("対象外", []), (code, report))
+expect("rule: 対象外 for a claim the adopter did not approve",
+       variant(lambda c: c["adopter_approval"]["claims"].remove("AC-SPEC-002")),
+       "AC-SPEC-002", "未確認", "not-approved")
+
+
+def egress_not_applicable(c):
+    c["settings"]["egress"] = "open"
+    entry = claim(c, "AC-PRIV-005")
+    entry.clear()
+    entry.update(id="AC-PRIV-005", applicable=False,
+                 not_applicable={"reason": "no egress claim", "approver": "owner-a (fictional)"})
+
+
+expect("rule: a forbidden setting makes the claim 不適合, not 対象外", variant(egress_not_applicable),
+       "AC-PRIV-005", "不適合", "forbidden-config:egress")
+
+# mid5: a version that says it was not measured cannot support 適合.
+for value in ("not measured", "未確認", "unknown"):
+    def unmeasured(c, value=value):
+        c["supported_versions"]["os"] = c["target"]["versions"]["os"] = value
+    expect("rule: a %r version" % value, variant(unmeasured), "AC-PROC-001", "未確認", "version-not-measured:os")
+
+# low: timestamps and evidence paths.
+expect("rule: evaluated in the future",
+       variant(lambda c: claim(c, "AC-PROC-001")["verdict"].update(evaluated_at="2026-12-01T00:00:00Z")),
+       "AC-PROC-001", "未確認", "evaluated-in-future")
+expect("rule: evaluated before the evidence was collected",
+       variant(lambda c: claim(c, "AC-PROC-001")["verdict"].update(evaluated_at="2026-11-27T11:00:00Z")),
+       "AC-PROC-001", "未確認", "evaluated-before-evidence:release-gate")
+expect("rule: approval dated in the future",
+       variant(lambda c: c["adopter_approval"].update(approved_at="2026-12-01T00:00:00Z")),
+       "AC-PROC-001", "未確認", "approval-in-future")
+for value in ("yesterday", "yesterdayZ"):
+    code, report = qualify_with(variant(lambda c, value=value: claim(c, "AC-PROC-001")["verdict"].update(evaluated_at=value)))
+    record("rule: a non-ISO evaluated_at %r fails closed" % value,
+           code == 1 and report["reasons"][0].startswith("invalid-input:"), (code, report))
+outside = os.path.join(work, "outside.json")
+shutil.copy(os.path.join(evidence_dir, "release-gate.json"), outside)
+# The last two stay inside the directory once resolved, but are refused as written.
+for path in (outside, "../outside.json", "evidence/../../outside.json",
+             "evidence/../evidence/release-gate.json", os.path.join(evidence_dir, "release-gate.json")):
+    expect("rule: evidence path %s leaves the configuration's directory" % path,
+           variant(lambda c, path=path: claim(c, "AC-PROC-001")["evidence"][0].update(checker_output=path)),
+           "AC-PROC-001", "未確認", "evidence-path-outside:release-gate")
+os.symlink(outside, os.path.join(evidence_dir, "link.json"))
+expect("rule: evidence symlinked out of the configuration's directory",
+       variant(lambda c: claim(c, "AC-PROC-001")["evidence"][0].update(checker_output="evidence/link.json")),
+       "AC-PROC-001", "未確認", "evidence-path-outside:release-gate")
 
 # Unreadable input fails closed: 未確認 with an invalid-input reason, never a traceback or 適合.
 with open(config_path, "w", encoding="utf-8") as fh:
