@@ -14,10 +14,11 @@ and add a `CHANGELOG.md` entry (operating rule 3, see README "運用ルール").
 
 ## Commands (verified against `.github/workflows/validate.yml`)
 
-CI keeps the following five checks in the Ubuntu-only `validate` job, in order (after checkout):
+CI keeps the following six checks in the Ubuntu-only `validate` job, in order (after checkout):
 
 ```bash
-shellcheck hooks/scripts/*.sh templates/*.sh scripts/install-codex-agents.sh
+bash scripts/check-local-paths.sh                # fail if a tracked file holds a local home path (/Users/<name>/, -Users-<name>-)
+shellcheck hooks/scripts/*.sh templates/*.sh scripts/install-codex-agents.sh scripts/check-local-paths.sh
 python3 scripts/generate-asset-index.py --check # fail if hooks/asset-index.json / the prompt-hook template are stale
 python3 scripts/generate-codex-agents.py --check
 npm install -g @anthropic-ai/claude-code       # install the claude CLI
