@@ -1,3 +1,8 @@
 .claude/settings.local.json
 .DS_Store
 .worktrees/
+# superpowers working files (subagent-driven-development, brainstorming)
+/.superpowers/
+# aidd run records (raw tool output with absolute paths); .aidd/ settings and decisions stay tracked
+/.aidd/autonomous-review/
+/.aidd/issue-implement/
