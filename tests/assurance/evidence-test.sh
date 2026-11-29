@@ -24,10 +24,11 @@ ARTIFACT_BYTES = b"fictional release artifact\n"
 ARTIFACT = hashlib.sha256(ARTIFACT_BYTES).hexdigest()
 OTHER = "5" * 64
 CRITERIA = policy["criteria_digest"].split(":", 1)[1]
+# Called as `uses: ...provenance.yml@<sha>`, the certificate names the signer at that SHA (measured in #230).
 cert = {
     "issuer": "https://token.actions.githubusercontent.com",
-    "subjectAlternativeName": "https://github.com/example-org/assurance-policy/.github/workflows/provenance.yml@refs/heads/main",
-    "buildSignerURI": "https://github.com/example-org/assurance-policy/.github/workflows/provenance.yml@refs/heads/main",
+    "subjectAlternativeName": "https://github.com/example-org/assurance-policy/.github/workflows/provenance.yml@" + policy["signer_digest"],
+    "buildSignerURI": "https://github.com/example-org/assurance-policy/.github/workflows/provenance.yml@" + policy["signer_digest"],
     "buildSignerDigest": policy["signer_digest"],
     "buildConfigURI": "https://github.com/example-org/example-app/.github/workflows/release.yml@refs/tags/v1.2.3",
     "runnerEnvironment": "github-hosted",
@@ -177,7 +178,7 @@ with open(os.path.join(root, "examples/assurance/acceptance/approved.sha256"), "
 if not policy["signer_workflow"].endswith("/.github/workflows/provenance.yml"):
     problems.append("policy signer_workflow does not name provenance.yml")
 doc = open(os.path.join(root, "docs/assurance/evidence.md"), encoding="utf-8").read()
-for phrase in ("所有者の承認後に実測する", "宣言しない", "保持期間", "アクセス権", "#122", "gh attestation verify"):
+for phrase in ("実測の結果", "宣言しない", "保持期間", "アクセス権", "#122", "gh attestation verify"):
     if phrase not in doc:
         problems.append("evidence.md does not mention %s" % phrase)
 
@@ -220,6 +221,46 @@ for label, (old, new) in mutations.items():
 if missed:
     sys.exit("not caught: %s" % missed)
 print("provenance static checks: ok, %d mutations caught" % len(mutations))
+PY
+
+# 3. verify_evidence.py on `gh attestation verify --format json` output measured on real GitHub (#230,
+#    aidd-assurance-lab/gate-target). v0.0.1 is on main (run attempts 1 and 2); v0.0.2 tags a commit off main.
+python3 -B - "$repo_root" "$work" <<'PY' || fail "verify_evidence.py on the measured attestations"
+import json, os, subprocess, sys
+root, work = sys.argv[1], sys.argv[2]
+m = os.path.join(root, "tests/assurance/fixtures/measured")
+script = os.path.join(root, "examples/assurance/evidence/verify_evidence.py")
+policy = os.path.join(m, "evidence-policy.json")
+V1 = ("v0.0.1", "91c9b562674944024362795e33792d19a6d3e682")
+V2 = ("v0.0.2", "2bac6648da768694e14434f713309eca9c557ced")
+unapproved = os.path.join(work, "policy-unapproved-signer.json")
+with open(unapproved, "w", encoding="utf-8") as fh:
+    json.dump(dict(json.load(open(policy, encoding="utf-8")), signer_digest="67a0cabbb5a7885680699a00a921b22e79beac60"), fh)
+
+def run(release, artifact_of=None, now="2026-11-30T00:00:00Z", policy_path=policy):
+    tag, sha = release
+    f = lambda name: os.path.join(m, "%s-%s" % (tag, name))
+    art = os.path.join(m, "%s-app.tar.gz" % (artifact_of or tag))
+    proc = subprocess.run([sys.executable, "-I", "-B", script, "--policy", policy_path, "--artifact", art,
+                           "--source-digest", sha, "--source-ref", "refs/tags/" + tag, "--now", now,
+                           "--default-branch-compare", f("compare.json"),
+                           "--attestations", f("provenance.json"), f("test-result.json")], capture_output=True, text=True)
+    out = json.loads(proc.stdout)
+    return proc.returncode, out["verdict"], sorted(out["reasons"])
+
+cases = [
+    ("v0.0.1 on main", run(V1), (0, "pass", [])),
+    ("v0.0.2 tags a commit off main", run(V2), (1, "fail", ["not-on-default-branch"])),
+    ("v0.0.1 evidence for another artifact", run(V1, artifact_of="v0.0.2"),
+     (1, "fail", ["digest-mismatch:provenance", "digest-mismatch:test-result", "input-mismatch"])),
+    ("v0.0.1 evidence after max_age_days", run(V1, now="2027-01-15T00:00:00Z"), (1, "fail", ["stale-evidence"])),
+    ("v0.0.1 signed at a policy commit the policy does not approve", run(V1, policy_path=unapproved),
+     (1, "fail", ["signer-mismatch"])),
+]
+for label, got, want in cases:
+    if got != want:
+        sys.exit("%s: got %s, want %s" % (label, got, want))
+print("measured attestations: %d cases ok" % len(cases))
 PY
 
 if command -v actionlint >/dev/null 2>&1; then

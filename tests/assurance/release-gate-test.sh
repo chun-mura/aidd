@@ -199,7 +199,7 @@ need(mq.get("merge_method", "").lower() in pr.get("allowed_merge_methods", []), 
 
 # The doc lists every placeholder the owner must replace before applying anything.
 doc = open(os.path.join(root, "docs/assurance/release-gate.md"), encoding="utf-8").read()
-for placeholder in ("POLICY_REPO", "POLICY_SHA", "repository_id", "reviewer.id", "CRITERIA_DIR", "所有者の承認後に実測する"):
+for placeholder in ("POLICY_REPO", "POLICY_SHA", "repository_id", "reviewer.id", "CRITERIA_DIR", "実測の結果"):
     need(placeholder in doc, "release-gate.md does not mention %s" % placeholder)
 if problems:
     sys.exit("\n".join(problems))
@@ -236,7 +236,35 @@ if missed:
 print("mutations: %d caught" % len(mutations))
 PY
 
-# 4. actionlint, when installed (it is not required; the checks above stand without it).
+# 4. gate.py on check runs measured on real GitHub (#230, aidd-assurance-lab/gate-target): the verdicts must
+#    equal what the gate printed in those runs.
+python3 -B - "$repo_root" <<'PY' || fail "gate.py on the measured check runs"
+import json, os, subprocess, sys
+root = sys.argv[1]
+m = os.path.join(root, "tests/assurance/fixtures/measured")
+gate = os.path.join(root, "examples/assurance/github/gate.py")
+cases = [  # PR, verify report (None: the skipped verify uploaded none), verdict and reasons the real gate printed
+    (1, "pr1-verify-report.json", "pass", []),
+    (4, None, "fail", ["missing-report", "not-success:aidd-verify:skipped"]),
+    (6, "pr6-verify-report.json", "fail", ["not-success:aidd-verify:failure", "report-failed", "report-incomplete"]),
+]
+for pr, report, verdict, reasons in cases:
+    runs_path = os.path.join(m, "pr%d-check-runs.json" % pr)
+    runs = json.load(open(runs_path, encoding="utf-8"))["check_runs"]
+    gate_run = [r for r in runs if r["name"] == "aidd-release-gate"][0]
+    cmd = [sys.executable, "-I", "-B", gate, "--policy", os.path.join(root, "examples/assurance/github/gate-policy.json"),
+           "--target-sha", gate_run["head_sha"], "--check-runs", runs_path, "--suite-id", str(gate_run["check_suite"]["id"]),
+           "--report", os.path.join(m, report) if report else os.path.join(m, "absent-report.json"),
+           "--approved", os.path.join(root, "examples/assurance/acceptance/approved.sha256")]
+    proc = subprocess.run(cmd, capture_output=True, text=True)
+    out = json.loads(proc.stdout)
+    want = (0 if verdict == "pass" else 1, verdict, sorted(reasons))
+    if (proc.returncode, out["verdict"], sorted(out["reasons"])) != want:
+        sys.exit("PR #%d: got %s, want %s" % (pr, (proc.returncode, out["verdict"], out["reasons"]), want))
+print("measured check runs: %d PRs ok" % len(cases))
+PY
+
+# 5. actionlint, when installed (it is not required; the checks above stand without it).
 if command -v actionlint >/dev/null 2>&1; then
   actionlint "$repo_root/examples/assurance/github/verification-gate.yml" || fail "actionlint"
 else

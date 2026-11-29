@@ -93,7 +93,7 @@ with open(os.path.join(ex, "evidence/policy.json"), encoding="utf-8") as fh:
     policy = json.load(fh)
 REF = "refs/tags/v1.2.3"
 cert = {"issuer": policy["oidc_issuer"],
-        "buildSignerURI": "https://github.com/%s@refs/heads/main" % policy["signer_workflow"],
+        "buildSignerURI": "https://github.com/%s@%s" % (policy["signer_workflow"], policy["signer_digest"]),
         "buildSignerDigest": policy["signer_digest"], "runnerEnvironment": policy["runner_environment"],
         "sourceRepositoryURI": "https://github.com/%s" % policy["source_repository"],
         "sourceRepositoryDigest": T, "sourceRepositoryRef": REF,
