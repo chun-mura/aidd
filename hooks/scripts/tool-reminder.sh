@@ -63,12 +63,15 @@ WRAPPER_VALUE_OPTIONS = {
     "timeout": {"-s", "--signal", "-k", "--kill-after"},
     "nice": {"-n", "--adjustment"},
     "stdbuf": {"-i", "-o", "-e", "--input", "--output", "--error"},
+    "env": {"-u", "--unset", "-C", "--chdir", "-S", "--split-string"},
     # GNU and BSD; -i / -l / -e take only an attached value.
     "xargs": {"-I", "-n", "-L", "-P", "-d", "-E", "-s", "-a", "-J", "-R", "-S", "--max-args", "--max-lines",
               "--max-procs", "--delimiter", "--max-chars", "--arg-file", "--process-slot-var"},
 }
 WRAPPER_OPERANDS = {"timeout": 1}
 HIDING_WRAPPERS = {"xargs"}
+# env -C changes the directory and env -S splits a string into the command: the hook sees neither.
+HIDING_OPTIONS = {"env": ("-C", "--chdir", "-S", "--split-string")}
 SEPARATOR_CHARS = set(";&|()\n")
 ASSIGNMENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
 HEREDOC = re.compile(r"(?<!<)<<(?!<)-?[ \t]*(['\"]?)([A-Za-z_][A-Za-z0-9_]*)\1")
@@ -184,6 +187,9 @@ def unwrap(argv):
                 while argv and (argv[0].startswith("-") or ASSIGNMENT.match(argv[0])):
                     if ASSIGNMENT.match(argv[0]):
                         assigned.add(argv[0].split("=", 1)[0])
+                    elif argv[0].split("=", 1)[0] in HIDING_OPTIONS.get(name, ()) or \
+                            any(argv[0].startswith(o) and not o.startswith("--") for o in HIDING_OPTIONS.get(name, ())):
+                        hidden = name
                     argv = argv[2:] if argv[0] in takes_value else argv[1:]
                 argv = argv[WRAPPER_OPERANDS.get(name, 0):]
                 if name in HIDING_WRAPPERS:
@@ -1229,7 +1235,7 @@ COMMIT_CHECKS = "コミットに入るファイルの検査 (ホームディレ�
 UNRESOLVED_DIR = ("aidd: git add / git commit を実行するディレクトリ (git -C の値か cd の先) に変数・コマンド置換・~名前・ワイルドカード・ブレース展開"
                   " ($・バッククォート・~user・*・{a,b}) があり、hook はそれを展開できないため、" + COMMIT_CHECKS + "ができず git commit を拒否した"
                   " (検査せずに通さない)。パスを書き下すか、別のコマンドで先にそのディレクトリへ cd してから、変数を使わずに git commit を実行すること。")
-UNRESOLVED_PATH = ("aidd: git add / git commit / git am に渡したパスに変数・コマンド置換・~名前・ブレース展開 ($・バッククォート・~user・{a,b}) があり、"
+UNRESOLVED_PATH = ("aidd: git add / git commit / git am に渡したパスに変数・コマンド置換・~名前・ブレース展開 ($・バッククォート・~user・{a,b}、git am ではワイルドカードも) があり、"
                    "hook はそれを展開できないため、" + COMMIT_CHECKS + "ができず git commit を拒否した (検査せずに通さない)。パスを書き下して実行すること。")
 COMMIT_REDIRECTED = ("aidd: GIT_DIR・GIT_WORK_TREE・GIT_INDEX_FILE などの環境変数か --git-dir / --work-tree で、コミットするリポジトリかインデックスを"
                      "ディレクトリとは別に指定しているため、" + COMMIT_CHECKS + "ができず git commit を拒否した (検査せずに通さない)。"
@@ -1239,6 +1245,8 @@ COMMIT_HIDDEN = {
               + "ができず git commit を拒否した (検査せずに通さない)。パスを名指しした git add と git commit に書き直すこと。"),
     "nested": ("aidd: 入れ子が深すぎる sh -c / eval / git のエイリアスの中の git add / git commit は、hook が読み切れないため、" + COMMIT_CHECKS
                + "ができず git commit を拒否した (検査せずに通さない)。入れ子を減らして実行すること。"),
+    "env": ("aidd: env -C / -S の後ろの git add / git commit は、実行するディレクトリかコマンドが hook から見えないため、" + COMMIT_CHECKS
+            + "ができず git commit を拒否した (検査せずに通さない)。env -C / -S を使わずに書き直すこと。"),
     "stdin": ("aidd: パッチを標準入力から読む git am は、パッチの中身が hook から見えないため、" + COMMIT_CHECKS
               + "ができず拒否した (検査せずに通さない)。パッチのファイルを名指しして git am <file> を実行すること。"),
 }
@@ -1324,12 +1332,13 @@ def commit_call(argv, parsed):
         problem = UNRESOLVED_DIR
     elif argv.hidden:
         problem = COMMIT_HIDDEN[argv.hidden]
-    elif any(PATH_UNEXPANDED.search(p) or os.path.expanduser(p).startswith("~") for p in specs):
-        problem = UNRESOLVED_PATH
-    elif sub == "am" and not specs:
+    elif any((UNEXPANDED if sub == "am" else PATH_UNEXPANDED).search(p) or os.path.expanduser(p).startswith("~")
+             for p in specs):
+        problem = UNRESOLVED_PATH  # git add / commit match globs themselves; for git am the shell expands them
+    elif sub == "am" and (not specs or "-" in specs):
         problem = COMMIT_HIDDEN["stdin"]
-    elif sub != "am" and (UNLISTED_LONG & longs or (sub == "add" and UNLISTED_ADD & shorts)
-                          or (sub == "commit" and UNLISTED_COMMIT & shorts)):
+    elif sub != "am" and (UNLISTED_LONG & longs - ({"--edit"} if sub == "commit" else set())
+                          or (sub == "add" and UNLISTED_ADD & shorts) or (sub == "commit" and UNLISTED_COMMIT & shorts)):
         problem = COMMIT_INTERACTIVE
     return {"dir": parsed["dir"], "sub": sub, "args": specs if sub == "am" else args, "problem": problem}
 
@@ -1810,7 +1819,11 @@ def git_alias(parsed):
         name, _, given = options[i + 1].partition("=")
         if option == "-c" and name.lower() == f"alias.{sub.lower()}":
             value = given
-    return value if value is not None else git(parsed["dir"], "config", "--get", f"alias.{sub}")
+    if value is not None:
+        return value
+    # A directory that does not exist (yet, or unexpanded) still sees the global aliases from here.
+    where = parsed["dir"] if os.path.isdir(parsed["dir"]) else base_dir
+    return git(where, "config", "--get", f"alias.{sub}")
 
 
 def dispatch_git(argv, directory, unresolved, depth):
@@ -1837,6 +1850,11 @@ def dispatch_git(argv, directory, unresolved, depth):
         dispatch_git(expanded, directory, unresolved, depth + 1)
         return
     sub, args = parsed["sub"], parsed["args"]
+    if hook_event == "PreToolUse" and sub not in GIT_BUILTINS and (
+            parsed["unresolved"] is not None or not os.path.isdir(parsed["dir"])):
+        # A repository alias there is unknown: it may commit. (Not a builtin, not a global alias.)
+        problem = UNRESOLVED_DIR if parsed["unresolved"] is not None else COMMIT_NO_REPO
+        commit_calls.append({"dir": parsed["dir"], "sub": "commit", "args": [], "problem": problem})
     if hook_event == "PreToolUse":
         deny_unsafe_git(sub, args, parsed["dir"])
         warn_shared_main_tree(parsed["dir"])

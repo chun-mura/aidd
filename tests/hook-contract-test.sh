@@ -3212,3 +3212,21 @@ reason=$(gap_reason 'git add docs/design/d.md && git commit -m x')
 printf '%s\n' "$reason" | grep -Fq "$gap_home" || { echo "home reason missing" >&2; exit 1; }
 printf '%s\n' "$reason" | grep -Fq "$gap_local" || { echo "local reason missing" >&2; exit 1; }
 rm -rf "$gap_repo/docs"
+
+# Review of this change: git am - reads stdin and git am globs are the shell's; an alias that cannot
+# be looked up in the directory still resolves globally or is denied; env -u takes a value and env -C
+# hides the directory; git commit --edit only edits the message.
+gap_leak notes.md
+git -C "$gap_repo" add notes.md
+gap_reason 'git am - < x.patch' | grep -Fq '標準入力' || { echo "git am - passed" >&2; exit 1; }
+gap_reason 'git am *.patch' | grep -Fq 'ワイルドカードも' || { echo "git am glob passed" >&2; exit 1; }
+gap_reason 'env -u FOO git commit -m x' | grep -Fq "$gap_home" || { echo "env -u hid git" >&2; exit 1; }
+gap_reason 'env -C sub git commit -m x' | grep -Fq 'env -C / -S' || { echo "env -C passed" >&2; exit 1; }
+gap_reason 'git -C "$W" ci -m x' | grep -Fq "$unresolved_dir" || { echo "unknown alias under an unexpanded dir passed" >&2; exit 1; }
+# A global alias is found from here when the directory does not exist yet.
+git config --file "$tmp_dir/gap-gitconfig" alias.gci commit
+GIT_CONFIG_GLOBAL="$tmp_dir/gap-gitconfig" gap_reason "git clone -q . $tmp_dir/gap-clone && git -C $tmp_dir/gap-clone gci -m x" \
+  | grep -Fq 'リポジトリとして特定できない' || { echo "an alias in a directory that does not exist yet passed" >&2; exit 1; }
+if gap_reason 'git commit --edit -m x' | grep -Fq 'hook から列挙できず'; then echo "git commit --edit denied as interactive" >&2; exit 1; fi
+git -C "$gap_repo" reset -q
+rm -f "$gap_repo/notes.md"
