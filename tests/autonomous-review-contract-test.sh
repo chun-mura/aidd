@@ -1449,9 +1449,11 @@ with open(".aidd-review-diff.txt", "rb") as src, open(log + ".diff", "wb") as f:
 if mode == "exit1":
     sys.exit(1)
 print("fake stderr", file=sys.stderr)
-init = {"type": "system", "subtype": "init", "session_id": "S-237", "cwd": snap, "model": "model-x",
-        "claude_code_version": "9.9.9", "permissionMode": "dontAsk", "tools": ["Read", "Grep", "Glob"],
-        "plugins": [], "mcp_servers": []}
+# shapes as measured with Claude Code 2.1.332 on 2026-11-29 (design doc "実測")
+builtin = [{"name": n, "path": "builtin", "source": n + "@builtin"} for n in ("cc-plugin-sec-default", "cc-plugin-privacy")]
+init = {"type": "system", "subtype": "init", "session_id": "S-237", "cwd": snap, "original_cwd": snap, "model": "model-x",
+        "claude_code_version": "9.9.9", "permissionMode": "dontAsk", "tools": ["Glob", "Grep", "Read"],
+        "plugins": builtin, "mcp_servers": [], "slash_commands": [], "skills": [], "agents": ["Explore", "Plan"]}
 outside, main = os.environ["CR_OUTSIDE"], os.environ["CR_MAIN"]
 uses = [{"type": "tool_use", "id": "t1", "name": "Read", "input": {"file_path": "app.py"}},
         {"type": "tool_use", "id": "t2", "name": "Grep", "input": {"pattern": "def ", "path": snap, "glob": "*.py"}},
@@ -1481,6 +1483,10 @@ if mode == "cwd":
     init["cwd"] = outside
 if mode == "plugins":
     init["plugins"] = [{"name": "p", "path": "/x"}]
+if mode == "host-plugin":  # a plugin a host adds through CLAUDE_CODE_PLUGIN_DIRS (measured)
+    init["plugins"].append({"name": "host-view", "path": "/Applications/host/plugin", "source": "host-view@inline"})
+if mode == "builtin-path-only":
+    init["plugins"].append({"name": "x", "path": "builtin", "source": "x@inline"})
 if mode == "noplugins":
     del init["plugins"]
 if mode == "perm":
@@ -1509,7 +1515,13 @@ if mode == "unknown-event":
     extra.append({"type": "attachment", "file": main + "/.aidd/x/report.md"})
 if mode == "assistant-doc":
     uses.append({"type": "document", "source": {}})
-events = [init, *extra, {"type": "assistant", "message": {"content": uses}}, {"type": "user", "message": {"content": user}}]
+if mode == "permission-denied-event":
+    extra.append({"type": "system", "subtype": "permission_denied", "tool_name": "Read", "tool_use_id": "t1"})
+counts = [{"type": "rate_limit_event", "rate_limit_info": {"status": "allowed"}},
+          {"type": "system", "subtype": "thinking_tokens", "estimated_tokens": 50, "session_id": "S-237"}]
+thinking = {"type": "thinking", "thinking": "", "signature": "sig"}
+events = [init, *extra, *counts, {"type": "assistant", "message": {"content": [thinking, *uses]}},
+          {"type": "user", "message": {"content": user}, "tool_use_result": {"type": "text"}}]
 if mode != "noresult":
     events.append(result)
 for e in events:
@@ -1538,6 +1550,7 @@ cr_exec() { # <mode>: run the documented block with the fake claude; prints its 
   block=${block//"<workdir>"/$cr_tmp/work}
   (cd "$cr_tmp/work" && CR_MODE=$1 CR_LOG="$cr_tmp/log$cr_n" CR_OUTSIDE="$cr_tmp/work" CR_MAIN="$cr_tmp/main" \
     CLAUDE_CONFIG_DIR="$cr_tmp/cfg" GIT_DIR=/nonexistent CLAUDE_PROJECT_DIR="$cr_tmp/work" PATH="$cr_tmp/bin:$PATH" \
+    CLAUDE_CODE_PLUGIN_DIRS=/x CLAUDECODE=1 CLAUDE_CODE_SESSION_ID=s CLAUDE_CODE_MESSAGING_SOCKET=/x CLAUDE_PLUGIN_DATA=/x \
     bash -c "$block" 2>&1)
 }
 cr_setup
@@ -1568,7 +1581,7 @@ if grep -F -- '@' "$cr_tmp/log$cr_n.stdin"; then echo "the prompt carries @" >&2
 if grep -Ex -- '--(resume|continue|fork-session|session-id)|-[rc]' "$args"; then echo "not a new session" >&2; exit 1; fi
 [ "$(cat "$cr_tmp/log$cr_n.cwd")" = "$cr_snap" ]
 cmp "$cr_tmp/log$cr_n.stdin" "$cr_run/reviewer-round1-prompt.txt"
-if grep -E -- '^(GIT_|CLAUDE_PROJECT_DIR$|CLAUDE_ENV_FILE$|OLDPWD$)' "$cr_tmp/log$cr_n.env"; then
+if grep -E -- '^(GIT_|CLAUDE_PROJECT_DIR$|CLAUDE_ENV_FILE$|OLDPWD$|CLAUDECODE$|CLAUDE_CODE_PLUGIN_DIRS$|CLAUDE_PLUGIN_|CLAUDE_CODE_SESSION|CLAUDE_CODE_MESSAGING_)' "$cr_tmp/log$cr_n.env"; then
   echo "the session inherited the judge's git or project variables" >&2
   exit 1
 fi
@@ -1584,7 +1597,8 @@ done
 # a run whose records cannot show a read-only, snapshot-only, successful review never prints ok
 for mode in exit1 abs-outside rel-escape home glob-abs grep-path upper bash tools cwd plugins noplugins perm \
   budget noresult notjson main-checkout glob-brace grep-brace input-list server-tool attachment image-result \
-  orphan-result user-text other-system unknown-event assistant-doc; do
+  orphan-result user-text other-system unknown-event assistant-doc host-plugin builtin-path-only \
+  permission-denied-event; do
   cr_setup
   if out=$(cr_exec "$mode"); then
     echo "the claude review passed with $mode: $out" >&2
