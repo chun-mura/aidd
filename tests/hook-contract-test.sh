@@ -619,8 +619,9 @@ expect_allow 'git stash list' 'git stash show -p' 'git reset --soft HEAD~1' 'git
   'echo "git stash"' 'grep -r "git reset --hard" docs' \
   "$(printf 'git commit -F - <<EOF\ngit stash\nEOF')" \
   "$(printf "git commit -m \"\$(cat <<'EOF'\nfeat: x\n\ndon't git add -A\nEOF\n)\"")"
-# Known misses (not a shell parser): a nested shell, and a wrapper not on the list.
-expect_allow "bash -c 'git stash'" 'chronic git stash'
+# A nested shell string is parsed as commands (#254); a wrapper not on the list stays a known miss.
+expect_deny "bash -c 'git stash'" "sh -ec 'git status; git stash'" 'eval git stash' "echo x | xargs git stash"
+expect_allow 'chronic git stash' "bash -c 'echo git stash'" 'bash script.sh'
 AIDD_COMMAND_WRAPPERS='chronic,sudo -E' expect_deny 'chronic git stash' 'sudo -E git stash'
 AIDD_DISABLE_GIT_SAFETY=1 expect_allow 'git stash' 'git commit -am msg'
 # Two denials and an injected reminder in one command come back as one JSON reply.
@@ -2943,7 +2944,7 @@ git -C "$home_repo" rm -q notes.md
 # When git cannot list the files, the commit is denied rather than passed unchecked.
 out=$(HOME="$fake_home" failing_hook diff "$home_repo" 'git commit -m x')
 [ "$(printf '%s\n' "$out" | decision_of)" = deny ]
-printf '%s\n' "$out" | grep -F 'ホームディレクトリのパスを検査できず'
+printf '%s\n' "$out" | grep -F 'git で列挙できなかった'
 
 # Review round 1 (autonomous-review): what the commit can take is all read.
 home_reset
@@ -2973,7 +2974,7 @@ printf 'see %s\n' "$fake_home/x" > "$home_repo/new.md"
 printf 'new.md\n' > "$tmp_dir/home-list"
 for command in "git add --pathspec-from-file=$tmp_dir/home-list && git commit -m x" "git add -p && git commit -m x" \
   "git commit --pathspec-from-file=$tmp_dir/home-list -m x"; do
-  home_hook PreToolUse "$home_repo" "$command" | grep -Fq 'ホームディレクトリのパスを検査できず' || { echo "not denied as unlisted: $command" >&2; exit 1; }
+  home_hook PreToolUse "$home_repo" "$command" | grep -Fq 'hook から列挙できず' || { echo "not denied as unlisted: $command" >&2; exit 1; }
 done
 home_reset
 # A git add after the commit stages nothing it takes.
@@ -2985,7 +2986,7 @@ fi
 home_reset
 # A commit in a directory that is not a repository cannot be checked: denied.
 mkdir -p "$tmp_dir/not-a-repo"
-home_hook PreToolUse "$tmp_dir/not-a-repo" 'git commit -m x' | grep -Fq 'ホームディレクトリのパスを検査できず' || { echo "unresolved repository passed" >&2; exit 1; }
+home_hook PreToolUse "$tmp_dir/not-a-repo" 'git commit -m x' | grep -Fq 'リポジトリとして特定できない' || { echo "unresolved repository passed" >&2; exit 1; }
 # A staged submodule is skipped, not failed.
 sub_src="$tmp_dir/home-sub-src"
 git init -q --template= -b main "$sub_src"
@@ -3004,7 +3005,7 @@ home_denied PreToolUse "$home_repo" 'git add kind && git commit -m x' || { echo 
 # Review round 2 (autonomous-review).
 home_reset
 # git commit -p stages interactively: it cannot be listed, so it is denied.
-home_hook PreToolUse "$home_repo" 'git commit -p -m x' | grep -Fq 'ホームディレクトリのパスを検査できず' || { echo "git commit -p passed" >&2; exit 1; }
+home_hook PreToolUse "$home_repo" 'git commit -p -m x' | grep -Fq 'hook から列挙できず' || { echo "git commit -p passed" >&2; exit 1; }
 # A match that ends exactly at a chunk end waits for the next byte: a longer name is not denied,
 # and the real home path is still found there.
 chunk_file() {  # chunk_file TEXT AFTER: TEXT ends at byte 1 MiB, AFTER follows
@@ -3037,7 +3038,7 @@ home_reset
 home_reset
 # A repository or index named apart from the directory cannot be checked here: denied.
 for command in 'git --git-dir=.git --work-tree=. commit -m x' 'GIT_INDEX_FILE=alt git commit -m x'; do
-  home_hook PreToolUse "$home_repo" "$command" | grep -Fq 'ホームディレクトリのパスを検査できず' || { echo "not denied as unlisted: $command" >&2; exit 1; }
+  home_hook PreToolUse "$home_repo" "$command" | grep -Fq 'GIT_DIR・GIT_WORK_TREE' || { echo "not denied as redirected: $command" >&2; exit 1; }
 done
 # Another user's home that starts with this one's name and goes on with any non-separator byte passes.
 printf '%s\n' "${fake_home}@other/x" "${fake_home}あ/x" "${fake_home}+x" > "$home_repo/notes.md"
@@ -3077,3 +3078,92 @@ done
 for command in 'cd sub && git commit -m x' "cd $gap_repo && git commit -m x" "cd \"\$X\"; cd $gap_repo && git commit -m x"; do
   [ "$(gap_decision "$command")" = none ] || { echo "denied: $command" >&2; exit 1; }
 done
+
+# --- #254 (a): other ways to make a commit are seen. The strings of sh -c / bash -c / eval are
+# parsed as commands (a cd inside does not carry over), git aliases are expanded, and the
+# --continue of cherry-pick / revert / merge / rebase / am commits the index. Arguments the hook
+# cannot see (xargs, a patch read from stdin) are denied with a reason that names the cause.
+gap_home='ホームディレクトリのパス (ユーザー名を含む)'
+gap_leak() { printf 'see %s\n' "$fake_home/x" > "$gap_repo/$1"; }
+gap_leak new.md
+for command in "bash -c 'git add new.md && git commit -m x'" "sh -c \"git add new.md; git commit -m x\"" \
+  "bash -lc 'git add new.md && git commit -m x'" "eval git add new.md '&&' git commit -m x" \
+  "bash -c \"bash -c 'git add new.md && git commit -m x'\"" "timeout 5 bash -e -c 'git commit -m x -- new.md'"; do
+  gap_reason "$command" | grep -Fq "$gap_home" || { echo "not seen: $command" >&2; exit 1; }
+done
+[ "$(gap_decision "bash -c 'cd /nonexistent-aidd-zz'; git commit -m x")" = none ] || { echo "a cd inside bash -c carried over" >&2; exit 1; }
+git -C "$gap_repo" config alias.ci commit
+git -C "$gap_repo" config alias.ci2 ci
+git -C "$gap_repo" config alias.save '!git add new.md && git commit -m wip'
+for command in 'git add new.md && git ci -m x' 'git add new.md && git ci2 -m x' 'git save' \
+  'git -c alias.cm=commit cm -m x -- new.md' 'git ci -m x -- new.md'; do
+  gap_reason "$command" | grep -Fq "$gap_home" || { echo "alias not seen: $command" >&2; exit 1; }
+done
+gap_leak notes.md
+git -C "$gap_repo" add notes.md
+for command in 'git cherry-pick --continue' 'git revert --continue' 'git merge --continue' 'git rebase --continue' \
+  'git am --continue' 'git am --resolved'; do
+  gap_reason "$command" | grep -Fq "$gap_home" || { echo "not seen: $command" >&2; exit 1; }
+done
+# Starting them takes no staged files (git refuses a dirty index), so they are not judged.
+for command in 'git cherry-pick abc' 'git rebase main' 'git merge feat' 'git revert HEAD' 'git am --abort'; do
+  if gap_reason "$command" | grep -Fq 'ホームディレクトリ'; then echo "judged: $command" >&2; exit 1; fi
+done
+git -C "$gap_repo" reset -q
+# git am reads the patch files it names; one read from stdin cannot be seen.
+printf 'Subject: x\n\n--- a/app.sh\n+++ b/app.sh\n+see %s\n' "$fake_home/x" > "$gap_repo/p.patch"
+gap_reason 'git am p.patch' | grep -Fq "$gap_home" || { echo "patch not read" >&2; exit 1; }
+gap_reason 'git am < p.patch' | grep -Fq '標準入力' || { echo "git am from stdin passed" >&2; exit 1; }
+printf 'Subject: x\n\n--- a/.aidd/learnings/x.json\n+++ b/.aidd/learnings/x.json\n+{}\n' > "$gap_repo/p.patch"
+gap_reason 'git am p.patch' / | grep -Fq '知見の台帳' || { echo "a ledger file in a patch passed" >&2; exit 1; }
+printf 'Subject: x\n\n--- a/app.sh\n+++ b/app.sh\n+clean\n' > "$gap_repo/p.patch"
+[ "$(gap_decision 'git am p.patch')" = none ] || { echo "a clean patch was denied" >&2; exit 1; }
+rm -f "$gap_repo/p.patch"
+gap_reason "printf 'new.md' | xargs git add && git commit -m x" | grep -Fq 'xargs' || { echo "xargs git add passed" >&2; exit 1; }
+gap_reason "printf 'new.md' | xargs git commit -m x" | grep -Fq 'xargs' || { echo "xargs git commit passed" >&2; exit 1; }
+
+# --- #254 (b): GIT_DIR / GIT_WORK_TREE / GIT_INDEX_FILE are read from the parsed command: in front
+# of it, after env, exported or assigned earlier, or before sh -c. Text that only mentions them
+# (a commit message) is not a redirect.
+gap_redirect='GIT_DIR・GIT_WORK_TREE'
+[ "$(gap_decision 'git commit -m "GIT_DIR=x is documented"')" = none ] || { echo "a message mentioning GIT_DIR= was denied" >&2; exit 1; }
+[ "$(gap_decision 'FOO=1 git commit -m x')" = none ]
+[ "$(gap_decision 'git commit -m x; export GIT_DIR=x')" = none ]
+for command in 'GIT_DIR=.git git commit -m x' 'env GIT_INDEX_FILE=alt git commit -m x' 'export GIT_WORK_TREE=. && git commit -m x' \
+  'GIT_DIR=.git; git commit -m x' 'git --git-dir=.git commit -m x' "GIT_DIR=.git bash -c 'git commit -m x'" \
+  'git --work-tree=. add app.sh && git commit -m x'; do
+  gap_reason "$command" | grep -Fq "$gap_redirect" || { echo "redirect not seen: $command" >&2; exit 1; }
+done
+
+# --- #254 (c): the ledger check (no home to match: HOME=/) lists files the same way as the home
+# check: --pathspec-from-file and git add -p / -i / -e are denied, a failed git rev-parse is
+# denied, a type change (T) and git commit -a are read.
+mkdir -p "$gap_repo/.aidd/learnings"
+gap_ledger() {
+  python3 -c '
+import json, sys
+json.dump({"schema_version": 1, "source": "incident-retro", "scope": "tool", "status": "observed",
+           "signature": "git stash", "fact": sys.argv[2], "evidence": ["#1"],
+           "session": "0123456789ab"}, open(sys.argv[1], "w"))
+' "$gap_repo/.aidd/learnings/$1" "$2"
+}
+gap_ledger "$bad_ledger" 'Reported by leaky-person@example.com today.'
+printf '.aidd/learnings/%s\n' "$bad_ledger" > "$tmp_dir/gap-list"
+for command in "git add --pathspec-from-file=$tmp_dir/gap-list && git commit -m x" 'git add -p && git commit -m x' \
+  'git add -i && git commit -m x' 'git add -e && git commit -m x' 'git commit -p -m x' 'git commit --interactive -m x'; do
+  gap_reason "$command" / | grep -Fq 'hook から列挙できず' || { echo "not denied as interactive: $command" >&2; exit 1; }
+done
+HOME=/ hook PreToolUse "$tmp_dir/not-a-repo" 'git commit -m x' | reason_of | grep -Fq 'リポジトリとして特定できない' \
+  || { echo "ledger check passed an unknown repository" >&2; exit 1; }
+rm "$gap_repo/.aidd/learnings/$bad_ledger"
+ln -s ../../app.sh "$gap_repo/.aidd/learnings/$good_ledger"
+git -C "$gap_repo" add ".aidd/learnings/$good_ledger"
+git -C "$gap_repo" commit -qm 'chore: link'
+rm "$gap_repo/.aidd/learnings/$good_ledger"
+gap_ledger "$good_ledger" 'Reported by leaky-person@example.com today.'
+gap_reason 'git commit -a -m x' / | grep -Fq 'email address' || { echo "git commit -a skipped the ledger" >&2; exit 1; }
+git -C "$gap_repo" add ".aidd/learnings/$good_ledger"
+gap_reason 'git commit -m x' / | grep -Fq 'email address' || { echo "a type change skipped the ledger" >&2; exit 1; }
+git -C "$gap_repo" reset -q
+rm -rf "$gap_repo/.aidd" "$gap_repo/new.md" "$gap_repo/notes.md"
+git -C "$gap_repo" checkout -q -- .
