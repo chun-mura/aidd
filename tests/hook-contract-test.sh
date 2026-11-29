@@ -3167,3 +3167,48 @@ gap_reason 'git commit -m x' / | grep -Fq 'email address' || { echo "a type chan
 git -C "$gap_repo" reset -q
 rm -rf "$gap_repo/.aidd" "$gap_repo/new.md" "$gap_repo/notes.md"
 git -C "$gap_repo" checkout -q -- .
+
+# --- #255 (3): in the files aidd writes (.aidd/, docs/design/, docs/adr/, docs/test-perspectives/,
+# docs/requirements/), local temp paths and any user's macOS / Windows home path are denied too,
+# with or without a home to match (HOME=/ here), in consumer repositories as well. Placeholders,
+# other absolute paths, and the same text in other files pass.
+gap_local='ローカルの一時ディレクトリかユーザーのホームの絶対パス'
+gap_local_denied() {  # gap_local_denied FILE TEXT [COMMAND]: TEXT on line 2 of FILE is denied
+  mkdir -p "$(dirname "$gap_repo/$1")"
+  printf 'line\nsee %s\n' "$2" > "$gap_repo/$1"
+  local command=${3-"git add $1 && git commit -m x"} reason
+  reason=$(gap_reason "$command" /)
+  rm -f "$gap_repo/$1"
+  printf '%s\n' "$reason" | grep -Fq "$gap_local" || { echo "not denied: $2 in $1" >&2; exit 1; }
+  printf '%s\n' "$reason" | grep -Fq "$1:2 (working tree)" || { echo "no file:line: $2 in $1" >&2; exit 1; }
+  if printf '%s\n' "$reason" | grep -Fq -e example -e claude-501; then echo "the reason echoed the text: $2" >&2; exit 1; fi
+}
+for leak in '/private/tmp/claude-501/x' '/private/var/folders/ab/T/x' '/var/folders/ab/cd/T/x' '/tmp/claude-501/x' \
+  '/Users/example/work' 'C:\Users\example\x' '"C:\\Users\\example\\x"' 'C:/Users/example/x' 'file:///private/tmp/x' '(/private/tmp/x)'; do
+  gap_local_denied docs/design/d.md "$leak"
+done
+for target in docs/adr/0001-x.md docs/test-perspectives/t.md docs/requirements/r.md .aidd/autonomous-review/r/state.json \
+  .aidd/review-dismissed.md; do
+  gap_local_denied "$target" '/private/tmp/claude-501/x'
+done
+# The index is read too.
+printf 'see /var/folders/ab/x\n' > "$gap_repo/docs/design/d.md"
+git -C "$gap_repo" add docs/design/d.md
+gap_reason 'git commit -m x' / | grep -Fq 'docs/design/d.md:1 (staged)' || { echo "a staged doc was not read" >&2; exit 1; }
+git -C "$gap_repo" reset -q
+# Placeholders and other absolute paths pass in those files; the same leak elsewhere passes.
+printf '%s\n' '~/work/x' '/Users/<USER>/x' '/Users/$USER/x' '/api/v1/users/1' '/usr/bin/env' '/tmp/foo' \
+  'src/private/tmp/x' '/home/user/app' 'C:\Users\<USER>\x' '<tmp>/x' > "$gap_repo/docs/design/d.md"
+[ "$(gap_decision 'git add docs/design/d.md && git commit -m x' /)" = none ] || { echo "a placeholder was denied" >&2; exit 1; }
+for other in src/notes.md docs/guide.md README.md; do
+  mkdir -p "$(dirname "$gap_repo/$other")"
+  printf 'see /private/tmp/claude-501/x\n' > "$gap_repo/$other"
+  [ "$(gap_decision "git add $other && git commit -m x" /)" = none ] || { echo "denied outside the aidd docs: $other" >&2; exit 1; }
+  rm -f "$gap_repo/$other"
+done
+# With a home to match, both reasons are given for a doc that holds both.
+printf 'see %s and /private/tmp/x\n' "$fake_home/x" > "$gap_repo/docs/design/d.md"
+reason=$(gap_reason 'git add docs/design/d.md && git commit -m x')
+printf '%s\n' "$reason" | grep -Fq "$gap_home" || { echo "home reason missing" >&2; exit 1; }
+printf '%s\n' "$reason" | grep -Fq "$gap_local" || { echo "local reason missing" >&2; exit 1; }
+rm -rf "$gap_repo/docs"

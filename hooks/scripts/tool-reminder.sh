@@ -1211,17 +1211,18 @@ def _mark_judged(data, sha):
     return True
 
 
-# --- files a commit takes: the learnings ledger and home paths -------------------------------
-# One listing of every file a commit in this command can take feeds both checks: the ledger
-# (docs/superpowers/specs/2026-11-22-learnings-ledger-design.md) and this machine's home path
-# (#254, #255). Whatever cannot be listed or read in time is denied, never passed.
+# --- files a commit takes: the learnings ledger, home paths and local temp paths -------------
+# One listing of every file a commit in this command can take feeds every check: the ledger
+# (docs/superpowers/specs/2026-11-22-learnings-ledger-design.md), this machine's home path in any
+# file (#254), and in the files aidd writes, local temp paths and any user's home (#255).
+# Whatever cannot be listed or read in time is denied, never passed.
 #
 # Commits are made by git commit, by the --continue of cherry-pick / revert / merge / rebase / am
 # (they commit the index), and by git am from patch files. Starting cherry-pick / revert / merge /
 # rebase is not judged: git refuses a dirty index, and the commits they replay were checked when
 # they were made. A git alias is expanded first, and sh -c / eval strings are parsed as commands.
 LEDGER_DIR = ".aidd/learnings"
-COMMIT_CHECKS = "コミットに入るファイルの検査 (ホームディレクトリのパス・知見の台帳)"
+COMMIT_CHECKS = "コミットに入るファイルの検査 (ホームディレクトリやローカルの一時ディレクトリのパス・知見の台帳)"
 # #260: the hook reads the command without running it, so a directory built from $VAR, $(...),
 # backquotes, ~user, globs or braces is not the one git will use; listing it would fail with a
 # reason that hides the cause. Fail-closed is kept: passing only these would open git -C "$HOME/..".
@@ -1260,6 +1261,20 @@ LEDGER_PATCH = ("aidd: git am のパッチが知見の台帳 (.aidd/learnings/) 
                 "台帳のファイルはパッチを使わずに書いてステージし、git commit すること。")
 HOME_DENY = ("aidd: コミットに入るファイルに、このマシンのホームディレクトリのパス (ユーザー名を含む) があるため git commit を拒否した。"
              "公開リポジトリではユーザー名が公開される。該当する行を ~・<USER>・リポジトリからの相対パスに書き換えてステージし直すこと。")
+# #255: aidd writes these into consumer repositories (design-doc, adr, test-perspectives, reqd's
+# requirements, run records). A local path there tells nothing to a reader and publishes the
+# machine's layout and user names. Not learnings.py's absolute-path rule: design docs cite routes
+# (/api/v1/users) and system paths (/usr/bin/env) that it rejects.
+LOCAL_TARGETS = (".aidd/", "docs/design/", "docs/adr/", "docs/test-perspectives/", "docs/requirements/")
+# macOS temp dirs, Claude Code's temp dir, and any user's macOS / Windows home (also with a JSON
+# escaped backslash). A name character must follow Users, so <USER>, $USER and ~ pass; case matters
+# (/users/1 is a route).
+LOCAL_PATH = (rb"(?<![A-Za-z0-9_.~-])(?:/private/(?:tmp|var)/|/var/folders/|/tmp/claude-|/Users/[A-Za-z0-9._-]"
+              rb"|[A-Za-z]:(?:\\{1,2}|/)Users(?:\\{1,2}|/)[A-Za-z0-9._-])")
+LOCAL_LONGEST = 24
+LOCAL_DENY = ("aidd: aidd が書く文書と記録 (.aidd/・docs/design/・docs/adr/・docs/test-perspectives/・docs/requirements/) に、ローカルの一時ディレクトリかユーザーのホームの絶対パス"
+              " (/private/tmp/・/private/var/・/var/folders/・/tmp/claude-・/Users/<名前>・C:\\Users\\<名前>) があるため git commit を拒否した。"
+              "公開すると手元の環境とユーザー名が分かる。リポジトリからの相対パスか、~・<USER>・<tmp> などの伏せ字に書き換えてステージし直すこと。")
 LIST_LIMIT = 20
 CHUNK = 1024 * 1024
 COMMIT_SECONDS = 20.0
@@ -1342,8 +1357,8 @@ def load_learnings():
 
 
 def home_pattern():
-    """(bytes regex, longest form length) for this user's home path forms, or None when HOME is
-    unset, / or one level deep (/root): such a home holds no personal name."""
+    """(bytes regex source, longest form length) for this user's home path forms, or None when
+    HOME is unset, / or one level deep (/root): such a home holds no personal name."""
     home = env.get("HOME", "")
     forms = {}
     for value in {home, os.path.realpath(home) if home else ""}:
@@ -1357,7 +1372,19 @@ def home_pattern():
         forms[re.escape(os.fsencode(encoded)) + HOME_TEMP_END] = len(os.fsencode(encoded))
     if not forms:
         return None
-    return re.compile(b"|".join(sorted(forms, key=len, reverse=True)), re.IGNORECASE), max(forms.values())
+    return b"|".join(sorted(forms, key=len, reverse=True)), max(forms.values())
+
+
+def path_pattern(home, local):
+    """(regex with the groups home / local, overlap) for the forms that apply, or None."""
+    parts, longest = [], 0
+    if home:
+        parts.append(b"(?P<home>(?i:" + home[0] + b"))")
+        longest = home[1]
+    if local:
+        parts.append(b"(?P<local>" + LOCAL_PATH + b")")
+        longest = max(longest, LOCAL_LONGEST)
+    return (re.compile(b"|".join(parts)), longest + 1) if parts else None
 
 
 def nul_names(out):
@@ -1465,10 +1492,10 @@ def in_time(deadline):
 
 
 def matching_lines(pattern, overlap, chunks, deadline):
-    """Line numbers of matches in a stream of byte chunks. A match may span two chunks, and one
-    that ends at a chunk end waits for the next chunk: the byte after it decides whether the name
-    goes on (overlap is longer than any match, so the next window holds it whole)."""
-    lines, carry, carry_line = set(), b"", 1
+    """{group: line numbers} of matches in a stream of byte chunks. A match may span two chunks,
+    and one that ends at a chunk end waits for the next chunk: the byte after it decides whether
+    the name goes on (overlap is longer than any match, so the next window holds it whole)."""
+    lines, carry, carry_line = {}, b"", 1
     chunks = iter(chunks)
     chunk = next(chunks, None)
     while chunk is not None:
@@ -1478,7 +1505,7 @@ def matching_lines(pattern, overlap, chunks, deadline):
         for m in pattern.finditer(data):
             if following is not None and m.end() == len(data):
                 continue
-            lines.add(carry_line + data.count(b"\n", 0, m.start()))
+            lines.setdefault(m.lastgroup, set()).add(carry_line + data.count(b"\n", 0, m.start()))
         keep = data[-overlap:] if len(data) > overlap else data
         carry_line += data.count(b"\n", 0, len(data) - len(keep))
         carry, chunk = keep, following
@@ -1552,12 +1579,13 @@ def check_paths(top, entries, blobs, deadline):
     """Every file the commit can take is read in full. A symbolic link is checked by its target
     text, which is what git stores; submodules and directories are skipped. Reasons name
     file:line only, never the matched text."""
-    found = home_pattern()
-    if found is None:
-        return
-    pattern, longest = found
-    hits = []
+    home = home_pattern()
+    patterns = {local: path_pattern(home, local) for local in (False, True)}
+    hits = {"home": [], "local": []}
     for name, where in entries:
+        found = patterns[name.startswith(LOCAL_TARGETS)]
+        if found is None:
+            continue
         if where == "staged":
             chunks = blob_chunks(staged_bytes(top, name, blobs, deadline))
         else:
@@ -1571,17 +1599,19 @@ def check_paths(top, entries, blobs, deadline):
             else:
                 chunks = file_chunks(path)
         in_time(deadline)
-        lines = matching_lines(pattern, longest + 1, chunks, deadline)
-        if lines:
-            hits.append(hit_line(name, lines, where))
+        for kind, lines in matching_lines(found[0], found[1], chunks, deadline).items():
+            hits[kind].append(hit_line(name, lines, where))
     in_time(deadline)
-    deny_hits(HOME_DENY, hits)
+    deny_hits(HOME_DENY, hits["home"])
+    deny_hits(LOCAL_DENY, hits["local"])
 
 
 def check_patches(call, deadline):
-    """git am takes its files from the patches it names: they are read whole."""
-    found = home_pattern()
-    hits = []
+    """git am takes its files from the patches it names: they are read whole. Local paths count
+    in a patch that changes a file aidd writes."""
+    home = home_pattern()
+    targets = b"|".join(re.escape(t.encode()) for t in LOCAL_TARGETS)
+    hits = {"home": [], "local": []}
     for name in call["args"]:
         path = os.path.join(call["dir"], os.path.expanduser(name))
         try:
@@ -1593,11 +1623,12 @@ def check_patches(call, deadline):
             raise CommitCheckFailed("unreadable patch")
         if re.search(rb"^(?:\+\+\+|---) (?:[ab]/)?" + re.escape(LEDGER_DIR.encode()) + rb"/", data, re.M):
             add(denials, LEDGER_PATCH)
+        found = path_pattern(home, re.search(rb"^\+\+\+ (?:b/)?(?:" + targets + rb")", data, re.M))
         if found:
-            lines = matching_lines(found[0], found[1] + 1, [data], deadline)
-            if lines:
-                hits.append(hit_line(name, lines, "patch"))
-    deny_hits(HOME_DENY, hits)
+            for kind, lines in matching_lines(found[0], found[1], [data], deadline).items():
+                hits[kind].append(hit_line(name, lines, "patch"))
+    deny_hits(HOME_DENY, hits["home"])
+    deny_hits(LOCAL_DENY, hits["local"])
 
 
 def check_commit_files(calls):
