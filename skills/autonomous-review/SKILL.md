@@ -162,16 +162,17 @@ echo "sandbox check: ok"
 
 `--reviewer claude` のラウンドごとに、レビュー担当を新しい `claude -p` のプロセスで動かすブロック (使い方はレビュー・ループの 2 の `--reviewer claude`)。設計と、見直した #134 の決定は `docs/superpowers/specs/2026-11-29-autonomous-review-fresh-claude-reviewer-design.md`。`<snapshot>` (そのラウンドのスナップショット)・`<rundir>` (実行IDディレクトリ)・`<round>` (ラウンド番号)・`<workdir>` (このセッションの作業ディレクトリ) を置き換えて実行IDディレクトリの `reviewer-round<N>-block.txt` に書き、`bash reviewer-round<N>-block.txt` で実行する。Bash ツールの `timeout` パラメータは 600000ms とする。
 
-ブロックを実行する前に、判定者は実行IDディレクトリに次の2つを書く。
+ブロックを実行する前に、判定者は実行IDディレクトリに次の3つを書く。
 
-- `reviewer-round<N>-prompt.txt`: レビュー担当に渡すプロンプトの全文 (2 の規則のまま)。ファイルはスナップショットの作業ディレクトリにあるので相対パスで読むこと、スナップショットの外を読まないことを書く。リポジトリ・作業ディレクトリ・実行IDディレクトリの絶対パスを書かない
+- `reviewer-round<N>-diff.txt`: そのラウンドでレビュー担当に渡す差分 (1 で読んだものと同じ)。プロンプトには埋め込まない。ブロックがこれをスナップショットの直下に `.aidd-review-diff.txt` として置き、レビュー担当は Read で読む
+- `reviewer-round<N>-prompt.txt`: レビュー担当に渡すプロンプトの全文。中身は 2 の規則のまま (変更目的・守る不変条件・具体的な懸念点) だが、差分の本文は入れず、差分は `.aidd-review-diff.txt` にあると書く。ファイルはスナップショットの作業ディレクトリにあるので相対パスで読むこと、スナップショットの外を読まないことを書く。リポジトリ・作業ディレクトリ・実行IDディレクトリの絶対パスを書かない。`@` の文字を1つも書かない (懸念点に差分の文を引用するときも。`claude -p` が stdin のプロンプトの `@<パス>` をファイルの添付として展開するかは確かめていない。展開されると `tool_use` に出ずにスナップショットの外を読めるため、ブロックは `@` を含むプロンプトでは起動しない)
 - `reviewer-round<N>-names.txt`: そのラウンドのスナップショットに入っている変更のファイル名。ブランチ比較では `git diff --no-ext-diff --no-relative --name-only -z <base>...<そのラウンドの対象コミット>`、作業ツリー差分では同じオプションの `--staged` と未ステージの出力をこの順に続けたもの
 
 ブロックがすること:
 
-- 起動の前: スナップショット・実行IDディレクトリ・作業ディレクトリが絶対パスの本物のディレクトリで、スナップショットが作業ディレクトリと実行IDディレクトリの外にあること、スナップショットの直下に `.git` と `.aidd` が無いこと (大文字小文字を区別しない)、スナップショットの中のシンボリックリンクがどれも `realpath` でスナップショットの中を指すこと (Read はリンクをたどるため)、プロンプトが空でなく作業ディレクトリ・実行IDディレクトリの絶対パスを含まないこと、出力のファイルがまだ無いことを確かめる。`reviewer-round<N>-names.txt` が空、または差分が新しいセッションの読み込むファイル (パスのどこかに `.claude` がある・`.mcp.json`・`CLAUDE.md`・`CLAUDE.local.md`。大文字小文字を区別しない) を変える場合は起動しない (下の `--safe-mode` が実測されていないため。下の「実装監査を別プロセスで実行する」と同じ防御)。git は動かさない
-- 起動: 固定の引数を `reviewer-round<N>-command.txt` に書いてから、スナップショットを作業ディレクトリにして `claude -p` を起動し、プロンプトのファイルを stdin に渡す。引数は `--safe-mode` (CLAUDE.md・skill・プラグイン・hooks・MCP を無効にする)、`--restricted` (コマンドを実行する道具を外し、user・project・local の設定ファイルを読まず、ファイルの道具を作業ディレクトリに閉じ込める)、`--tools Read,Grep,Glob`、`--disable-slash-commands`、`--strict-mcp-config`、`--permission-mode dontAsk`、`--no-session-persistence`、`--max-budget-usd 2`、作業ディレクトリの `Read` を拒否する `--settings` (どれも Claude Code 2.1.332 の `claude --help` に載っている。この組み合わせで本物の `claude -p` を動かしたことは無い)。`GIT_*`・`CLAUDE_PROJECT_DIR`・`CLAUDE_ENV_FILE`・`OLDPWD` は渡さない。stdout をパイプで受けて sha256 を取りながら `reviewer-round<N>-stream.txt` に書き、stderr は `reviewer-round<N>-stderr.txt` に書かせる。プロセスグループの先頭として起動し、終わったらグループの残りをまとめて止める
-- 起動の後: 受けながら取った sha256 を表示し、記録を検査する。init がちょうど1つ、init の `cwd` が `realpath` でスナップショット、`tools` が Read・Grep・Glob と同じ集合、`plugins` と `mcp_servers` が空のリスト、`permissionMode` が `dontAsk`、`session_id` が空でない文字列、最後のイベントが成功した result (予算の上限で止まったものは成功ではない)。すべての `tool_use` (拒否されたものも) が Read・Grep・Glob で、パスの引数 (Read の `file_path`、Grep と Glob の `path`、Glob の `pattern` と Grep の `glob` の絶対パスの部分) が `~` で始まらず `..` を含まず、`realpath` でスナップショットの中にある。どれかが通らなければ1で終わる。通れば、result の本文を `reviewer-round<N>.txt` に書き (判定者は書き写さない)、検査の結果を `reviewer-round<N>-check.txt` に、3つのファイルと stderr の sha256 を `reviewer-round<N>.sha256` に書いて読み取り専用にし、最後に `claude review: ok` を表示して0で終わる
+- 起動の前: スナップショット・実行IDディレクトリ・作業ディレクトリが絶対パスの本物のディレクトリで、スナップショットが作業ディレクトリと実行IDディレクトリの外にあること、スナップショットの直下に `.git` と `.aidd` が無いこと (大文字小文字を区別しない)、スナップショットの中のシンボリックリンクがどれも `realpath` でスナップショットの中を指すこと (Read はリンクをたどるため)、プロンプトが空でなく、`@` と作業ディレクトリ・実行IDディレクトリの絶対パスを含まず、`.aidd-review-diff.txt` を名指ししていること、差分のファイルが空でないこと、出力のファイルとスナップショットの `.aidd-review-diff.txt` がまだ無いことを確かめる。差分のファイルをスナップショットの直下に `.aidd-review-diff.txt` として新しく書く (リンクをたどらない)。`reviewer-round<N>-names.txt` が空、または差分が新しいセッションの読み込むファイル (パスのどこかに `.claude` がある・`.mcp.json`・`CLAUDE.md`・`CLAUDE.local.md`。大文字小文字を区別しない) を変える場合は起動しない (下の `--safe-mode` が実測されていないため。下の「実装監査を別プロセスで実行する」と同じ防御)。git は、作業ディレクトリの `git rev-parse --path-format=absolute --git-common-dir` (system と global の設定を読まない) だけを動かし、失敗したら起動しない
+- 起動: 固定の引数を `reviewer-round<N>-command.txt` に書いてから、スナップショットを作業ディレクトリにして `claude -p` を起動し、プロンプトのファイルを stdin に渡す。引数は `--safe-mode` (CLAUDE.md・skill・プラグイン・hooks・MCP を無効にする)、`--restricted` (コマンドを実行する道具を外し、user・project・local の設定ファイルを読まず、ファイルの道具を作業ディレクトリに閉じ込める)、`--tools Read,Grep,Glob`、`--disable-slash-commands`、`--strict-mcp-config`、`--permission-mode dontAsk`、`--no-session-persistence`、`--max-budget-usd 2`、`Read` を拒否する `--settings` (作業ディレクトリ、`--git-common-dir` とそれが `.git` ならその親 (worktree から動かしたときの元のチェックアウト)、Claude の設定ディレクトリ (`CLAUDE_CONFIG_DIR`、無ければ `~/.claude`。判定者の会話の記録 `projects/` を含む)。スナップショットがどれかの中にあれば起動しない) (どれも Claude Code 2.1.332 の `claude --help` に載っている。この組み合わせで本物の `claude -p` を動かしたことは無い)。`GIT_*`・`CLAUDE_PROJECT_DIR`・`CLAUDE_ENV_FILE`・`OLDPWD` は渡さない。stdout をパイプで受けて sha256 を取りながら `reviewer-round<N>-stream.txt` に書き、stderr は `reviewer-round<N>-stderr.txt` に書かせる。プロセスグループの先頭として起動し、終わったらグループの残りをまとめて止める
+- 起動の後: 受けながら取った sha256 を表示し、記録を検査する。init がちょうど1つ、init の `cwd` が `realpath` でスナップショット、`tools` が Read・Grep・Glob と同じ集合、`plugins` と `mcp_servers` が空のリスト、`permissionMode` が `dontAsk`、`session_id` が空でない文字列、最後のイベントが成功した result (予算の上限で止まったものは成功ではない)。イベントは検査が知るものだけ: `system` は init だけ、`assistant` の中身は `text`・`thinking`・`redacted_thinking`・`tool_use` だけ、`user` の中身は、それより前の `tool_use` に対応する `tool_result` (本文は文字列か `text` の要素だけ) だけ、`result` は最後の1つだけ。添付・画像・文書などほかのものが1つでもあれば通さない (検査の外でファイルの中身が入った可能性があるため)。すべての `tool_use` (拒否されたものも) が Read・Grep・Glob で、パスの引数 (Read の `file_path`、Grep と Glob の `path`、Glob の `pattern` と Grep の `glob` の絶対パスの部分) が `~` で始まらず `..` を含まず、`realpath` でスナップショットの中にある。`pattern` と `glob` は `{` を含めば通さない (`{/外の絶対パス/**,x}` のように、相対に見えて外を指せるため)。`input` が辞書でない `tool_use` も通さない。どれかが通らなければ1で終わる。通れば、result の本文を `reviewer-round<N>.txt` に書き (判定者は書き写さない)、検査の結果を `reviewer-round<N>-check.txt` に、3つのファイルと stderr の sha256 を `reviewer-round<N>.sha256` に書いて読み取り専用にし、最後に `claude review: ok` を表示して0で終わる
 - モデルの記録: 最後の result の `modelUsage` のモデルがちょうど1つで、その名前が init の `model` と同じときだけ、その名前と、`modelUsage` の `provider` の値 (文字列でなければ `null`) を表示して `reviewer-round<N>-check.txt` に書く。それ以外は `model null` とする。CLI が使ったと記録した値で、サーバー側で応答したモデルの確認ではない
 
 道具が Read・Grep・Glob だけなので、新しいセッションはファイルを書けず、自分の stdout にイベントを書き足せない。検査はこれを拠り所に、`tool_use` の記録からスナップショットの外を読まなかったことを確かめる。拠り所が崩れる場合 (init の道具がほかにもある、ほかの道具の `tool_use` がある) は、検査を通さない。
@@ -201,7 +202,8 @@ for other in (work, run_dir):
     if inside(snap, other) or inside(other, snap):
         fail("the snapshot must be outside the work dir and the run dir")
 stem = os.path.join(run_dir, f"reviewer-round{rnd}")
-prompt_path, names_path = stem + "-prompt.txt", stem + "-names.txt"
+prompt_path, names_path, diff_path = stem + "-prompt.txt", stem + "-names.txt", stem + "-diff.txt"
+DIFF_NAME = ".aidd-review-diff.txt"
 cmd_path, stream, err, final, check, sums = (stem + x for x in ("-command.txt", "-stream.txt", "-stderr.txt", ".txt", "-check.txt", ".sha256"))
 for p in (cmd_path, stream, err, final, check, sums):
     if os.path.lexists(p):
@@ -217,9 +219,17 @@ def read_regular(path):
 prompt = read_regular(prompt_path)
 if not prompt.strip():
     fail("the prompt is empty")
+# an @<path> mention in a -p prompt may be expanded into an attachment that no tool_use shows
+if b"@" in prompt:
+    fail("the prompt contains @")
 for p in {work, run_dir, os.path.abspath(workdir), os.path.abspath(rundir)}:
     if os.fsencode(p) in prompt:
         fail("the prompt contains the work dir or the run dir")
+if DIFF_NAME.encode() not in prompt:
+    fail(f"the prompt does not name {DIFF_NAME}")
+diff = read_regular(diff_path)
+if not diff.strip():
+    fail("the diff file is empty")
 names = [n for n in read_regular(names_path).split(b"\0") if n]
 if not names:
     fail("no changed files in the names file")
@@ -235,7 +245,26 @@ for root, dirs, files in os.walk(snap):
         p = os.path.join(root, n)
         if os.path.islink(p) and not inside(os.path.realpath(p), snap):
             fail("a symbolic link in the snapshot leads outside it")
-settings = json.dumps({"permissions": {"deny": [f"Read(/{work}/**)"]}})
+# where earlier verdicts live: the work dir, the main checkout of a worktree, the judge's transcripts
+git_env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+git_env.update(GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull)
+r = subprocess.run(["git", "-c", "core.fsmonitor=false", "rev-parse", "--path-format=absolute", "--git-common-dir"],
+                   cwd=work, env=git_env, capture_output=True)
+common = r.stdout.decode(errors="replace").strip()
+if r.returncode != 0 or not os.path.isabs(common):
+    fail("the work dir is not a git repository")
+common = os.path.realpath(common)
+config = os.path.realpath(os.environ.get("CLAUDE_CONFIG_DIR") or os.path.expanduser("~/.claude"))
+denied = [work, common] + ([os.path.dirname(common)] if os.path.basename(common) == ".git" else []) + [config]
+denied = list(dict.fromkeys(denied))
+if any(inside(snap, d) for d in denied):
+    fail("the snapshot is inside a directory the session must not read")
+if os.path.lexists(os.path.join(snap, DIFF_NAME)):
+    fail(f"the snapshot already has {DIFF_NAME}")
+fd = os.open(os.path.join(snap, DIFF_NAME), os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o444)
+with os.fdopen(fd, "wb") as fh:
+    fh.write(diff)
+settings = json.dumps({"permissions": {"deny": [f"Read(/{d}/**)" for d in denied]}})
 cmd = ["claude", "-p", "--output-format", "stream-json", "--verbose", "--safe-mode", "--restricted",
        "--tools", "Read,Grep,Glob", "--disable-slash-commands", "--strict-mcp-config", "--permission-mode", "dontAsk",
        "--no-session-persistence", "--max-budget-usd", "2", "--settings", settings]
@@ -306,7 +335,7 @@ try:
             return False
         return inside(os.path.realpath(value if os.path.isabs(value) else os.path.join(snap, value)), snap)
     def pattern_ok(value):
-        if not isinstance(value, str) or value.startswith("~") or ".." in value:
+        if not isinstance(value, str) or value.startswith("~") or ".." in value or "{" in value or "\0" in value:
             return False
         if not os.path.isabs(value):
             return True
@@ -314,14 +343,33 @@ try:
         for ch in "*?[{":
             fixed = fixed.split(ch, 1)[0]
         return within(os.path.dirname(fixed) if fixed != value else value)
-    uses = 0
-    for e in events:
-        content = (e.get("message") or {}).get("content") if isinstance(e.get("message"), dict) else None
-        for c in content if isinstance(content, list) else []:
-            if not isinstance(c, dict) or not str(c.get("type", "")).endswith("tool_use"):
+    # Only events the check knows: anything else (an attachment, an image, an unknown event) may carry
+    # file contents that no tool_use shows, so the records could not show what the session read.
+    uses, seen = 0, set()
+    for i, e in enumerate(events):
+        kind = e.get("type")
+        if kind == "system" and e.get("subtype") == "init" or kind == "result" and i == len(events) - 1:
+            continue
+        content = e["message"].get("content") if kind in ("assistant", "user") and isinstance(e.get("message"), dict) else None
+        if not isinstance(content, list) or not content:
+            fail(f"an event the check does not know: {kind!r}"[:200])
+        for c in content:
+            t = c.get("type") if isinstance(c, dict) else None
+            if kind == "user":
+                body = c.get("content") if t == "tool_result" else None
+                if t != "tool_result" or c.get("tool_use_id") not in seen or not (isinstance(body, str) or (
+                        isinstance(body, list) and all(isinstance(b, dict) and b.get("type") == "text" for b in body))):
+                    fail(f"user content the check does not know: {t!r}"[:200])
                 continue
+            if t in ("text", "thinking", "redacted_thinking"):
+                continue
+            if t != "tool_use":
+                fail(f"assistant content the check does not know: {t!r}"[:200])
             uses += 1
-            name, args = c.get("name"), c.get("input") if isinstance(c.get("input"), dict) else {}
+            seen.add(c.get("id"))
+            name, args = c.get("name"), c.get("input")
+            if not isinstance(args, dict):
+                fail("a tool_use without an input object")
             if name not in ALLOWED:
                 fail(f"the session used a tool other than Read, Grep and Glob: {name!r}"[:200])
             ok = within(args.get("file_path")) if name == "Read" else \
@@ -505,9 +553,9 @@ run はセッションの終了・時間の上限・利用者の中断などで�
    - `--reviewer claude`: 新しい文脈の独立したレビュー担当として、新しい `claude -p` のプロセスを、上の「新しい文脈の claude -p によるレビュー」のブロックで起動する。外部の `codex` は起動しない。次のどれかに当たったら、このセッションでの自己レビューに代えない。理由を状態とレポートに記録し、`human_required` (`human_required_reason` は `review_incomplete`) として終了する。
      - **起動前の確認**: `claude --version < /dev/null` を Bash ツールの `timeout` パラメータ 10000ms で実行し、版の文字列が返ることを確かめる。返った版は `reviewer_version` に記録する。存在しない、版を返さない場合。
      - **スナップショット**: `--reviewer codex` の「過去の結論を読ませない」と同じく、ラウンドごとにリポジトリ外の空の一時ディレクトリへ上の「スナップショットの作成」のブロックで書き出し、作業ツリー差分なら同じ `git apply` で差分を当て、`rounds[].snapshot` に記録し、そのラウンドの 5 の現物検証が終わった時点で削除する。作れない・当てられない場合。
-     - **ブロック**: ブロックが `claude review: ok` で終わらなかった場合 (1で終わった、表示しなかった、Bash ツールの上限で止まった)。差分が新しいセッションの読み込むファイル (`.claude/`・`.mcp.json`・`CLAUDE.md`・`CLAUDE.local.md`) を変える場合も、ブロックは起動しない。
+     - **ブロック**: ブロックが `claude review: ok` で終わらなかった場合 (1で終わった、表示しなかった、Bash ツールの上限で止まった)。差分はプロンプトに埋め込まず `reviewer-round<N>-diff.txt` に書き、プロンプトには `@` を書かない (上の節)。差分が新しいセッションの読み込むファイル (`.claude/`・`.mcp.json`・`CLAUDE.md`・`CLAUDE.local.md`) を変える場合も、ブロックは起動しない。
      - **モデルの記録**: ブロックが表示した `model` と `provider` を `review_independence.reviewer` の `model` / `provider` に、`source` を `claude -p stream-json modelUsage` として記録する。`null` が表示されたら `null` にする。ラウンドごとに値が違う場合も `null` にして理由を `report.md` に書く。
-     - `residual_risks` に記録すること: ブロックの引数 (`--safe-mode`・`--restricted`・`--permission-mode dontAsk`・`--settings` の deny) の効き目は `claude --help` の記述だけで実測していないこと、検査は CLI が stream-json に記録した `tool_use` を信じるので CLI 自身が記録せずに読むもの (起動時の設定など) は見えないこと、managed settings と managed plugin の hook は外せないこと、#131 の評価の起動 (`claude -p --tools Read,Grep,Glob`、既定の権限、プラグインあり) とフラグが違うこと。
+     - `residual_risks` に記録すること: ブロックの引数 (`--safe-mode`・`--restricted`・`--permission-mode dontAsk`・`--settings` の deny) の効き目は `claude --help` の記述だけで実測していないこと、検査は CLI が stream-json に記録した `tool_use` を信じるので CLI 自身が記録せずに読むもの (起動時の設定など) は見えないこと、managed settings と managed plugin の hook は外せないこと、`-p` が stdin のプロンプトの `@<パス>` を添付として展開するかを確かめていないこと (プロンプトに `@` を入れず、差分はファイルで渡して塞いでいる)、#131 の評価の起動 (`claude -p --tools Read,Grep,Glob`、既定の権限、プラグインあり) とフラグが違うこと。
 3. レビュー担当に次のJSONオブジェクトだけ（Markdownコードフェンス・前後説明なし）を要求する。JSON以外の出力、パース不能なJSON、存在しないファイル・行を根拠とする指摘、根拠のない blocker / major は修正対象にしない。ファイル・行の存在は変更前ではなく変更後の内容で確かめる (そのラウンドのスナップショット)。これらは `false_positive` または `deferred` として根拠を記録する。
 
 ```json
@@ -822,7 +870,7 @@ PY
 |---|---|---|---|
 | 新しい文脈 | `fresh_context` | `reviewer-round<N>-command.txt` が、ラウンドごとに新しい `codex exec` のプロセスを起動した (`resume`・`fork` を使わない) ことを示す | `reviewer-round<N>-command.txt` がブロックの固定の引数 (`--resume`・`--continue`・`--fork-session`・`--session-id` を含まず、`--no-session-persistence` を含む) で、`reviewer-round<N>-check.txt` の `session_id` が前のラウンドとも判定者のセッション (`${CLAUDE_SESSION_ID}`。得られなければ比べられないので `null`) とも違う |
 | 対象 SHA の固定 | `target_pinned` | そのラウンドの `rounds[].snapshot.commit` が対象コミットの完全な SHA で、`created: true`、`diff_applied` が作業ツリー差分の run で `true` | 同じ |
-| 過去の判定を渡さない | `prior_verdicts_withheld` | `reviewer-round<N>-prompt.txt` が 2 で決めたもの (対象差分・変更目的・不変条件・懸念点) だけで、懸念点に前のラウンドの verdict・指摘の判定・finding ID を含まず、スナップショットに `.aidd/` と `.git` が無い | 同じプロンプトとスナップショットの規則に加え、ブロックが `claude review: ok` で終わった (すべての `tool_use` がスナップショットの中、外を指すリンクが無い、プロンプトに作業ディレクトリ・実行IDディレクトリの絶対パスが無い) |
+| 過去の判定を渡さない | `prior_verdicts_withheld` | `reviewer-round<N>-prompt.txt` が 2 で決めたもの (対象差分・変更目的・不変条件・懸念点) だけで、懸念点に前のラウンドの verdict・指摘の判定・finding ID を含まず、スナップショットに `.aidd/` と `.git` が無い | 同じプロンプトとスナップショットの規則に加え、ブロックが `claude review: ok` で終わった (すべての `tool_use` がスナップショットの中、stream に検査が知らないイベント (添付など) が無い、外を指すリンクが無い、差分はスナップショットの中のファイルで渡し、プロンプトに `@` と作業ディレクトリ・実行IDディレクトリの絶対パスが無い) |
 | 読み取り専用のスナップショット | `read_only_snapshot` | `reviewer-round<N>-command.txt` が `--sandbox read-only --skip-git-repo-check -C <snapshot-dir>` を含み、そのラウンドの「サンドボックスの事前確認」が `sandbox check: ok` で終わった | `reviewer-round<N>-command.txt` が `--restricted` と `--tools Read,Grep,Glob` を含み `cwd:` がスナップショットで、ブロックが `claude review: ok` で終わった (init の `tools` が Read・Grep・Glob と同じ集合、ほかの道具の `tool_use` が無い) |
 
 - 確かめた記録 (`reviewer-round<N>-command.txt`・`reviewer-round<N>-prompt.txt`・`rounds[].snapshot`、`--reviewer claude` ではさらに `reviewer-round<N>-check.txt` とブロックの表示) が無い・読めない条件は `null` にする。`null` も `false` と同じく `established` を `false` にする。**`established` が `true` でない run は、レビュー担当に関わらず `human_required` (`human_required_reason` は `review_incomplete`) とし、`auto_merge_eligible` にしない**
