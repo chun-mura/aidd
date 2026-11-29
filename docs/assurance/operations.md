@@ -95,7 +95,7 @@
 
 | 資格情報 | 持ち主と失効させる場所 | 失効の確かめ方 |
 |---|---|---|
-| runner の GitHub token (publish 段階、fine-grained PAT) | GitHub の Settings で、その PAT を revoke する | 同じ token で `git push` と GitHub API が 401 になること 。revoke の前後で publish が止まり、別の token に切り替えないことは、aidd-autopilot の `tests/docker/ops-revoke.test.ts` (chun-mura/aidd-autopilot#10) で、架空の token の期限切れと remote の拒否を使って確かめた。実際の GitHub での revoke は #230 まで未確認 |
+| runner の GitHub token (publish 段階、fine-grained PAT) | GitHub の Settings で、その PAT を revoke する | 同じ token で `git push` と GitHub API が 401 になること 。revoke の前後で publish が止まり、別の token に切り替えないことは、aidd-autopilot の `tests/docker/ops-revoke.test.ts` (chun-mura/aidd-autopilot#10) で、架空の token の期限切れと remote の拒否を使って確かめた。実際の GitHub での revoke は未確認 (#230 では測っていない) |
 | controller の GitHub token (Issue・PR の操作、ruleset の読み取り) | 同上。controller 用の PAT は runner 用と別 | 同上 |
 | model token (OAuth token または API キー、agent 段階) | Anthropic の Console で、その API キーを無効化する、または OAuth の認可を取り消す | API 呼び出しが拒否されること |
 | 署名 (Sigstore の keyless) | 保存する鍵は無い。発行の停止 (release の tag を作らない、`provenance.yml` の呼び出しを止める) で足りる | tag の push と `attest` job が動かないこと |
@@ -210,7 +210,7 @@ rollback は、前の版の**digest**を検証してから戻す。版の名前 
 | 完了条件 | 充足 | 証拠と足りないもの |
 |---|---|---|
 | OS・runtime・harness・model・policy・依存・受け入れ条件の変更ごとに再検証の範囲と責任者を定める | 充足 (手順) | [再検証のマトリクス](#再検証のマトリクス) |
-| 使い捨て環境で進行中の実行停止と資格失効を演習し、無効な証拠で公開が再開しない | 一部 | 使い捨て環境の実 Docker の試験 (`ops-stop`・`ops-stop-two-process`・`ops-revoke`、架空 token) は合格。無効な証拠での公開の拒否は [`recovery-test.sh`](../../tests/assurance/recovery-test.sh) の10件 (fixture)。実 GitHub での revoke (#230)、実モデル token、所有者の承認後の実環境での演習は未確認 |
+| 使い捨て環境で進行中の実行停止と資格失効を演習し、無効な証拠で公開が再開しない | 一部 | 使い捨て環境の実 Docker の試験 (`ops-stop`・`ops-stop-two-process`・`ops-revoke`、架空 token) は合格。無効な証拠での公開の拒否は [`recovery-test.sh`](../../tests/assurance/recovery-test.sh) の10件 (fixture)。実 GitHub での revoke (#230 では測っていない)、実モデル token、所有者の承認後の実環境での演習は未確認 |
 | rollback 先 digest の検証と、利用先が別途担うデータ復旧・復元試験・復旧目標を記録する | 一部 | digest の検証は aidd-autopilot の `verify-images` と `ops-verify-images.test.ts`。aidd の fixture では未試験。データ復旧・復元試験・RPO/RTO は記録の欄だけを用意し、値は利用先が記入する |
 | 監査記録の秘密除外・閲覧権・保持期間・削除と例外の期限を定める | 充足 (手順) | [監査記録](#監査記録) と [期限付き例外](#期限付き例外) の節、`controller prune --older-than`。保持期間の数値は導入先の所有者が定める |
 
