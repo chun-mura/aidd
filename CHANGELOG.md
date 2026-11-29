@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.118.0 (2026-11-30)
+
+- `eval`: develop・branch・凍結の手順が、形に当たらない記録・欠けた試行・0件を黙って通していたのを、名前を出して止まるようにした (#251)。試行が採点から落ちても表が出て「全試行合格」に見えたり、記録が欠けた試行が合格側に倒れたりしたため
+  - `# eval freeze:` (全 eval で共用): `local/` に stream-json が1つも無い、`local/` の `.jsonl` か `raw/` の `.md` (`conditions.md`・`prompt-*.md` を除く) の名前が試行の形 (`<名前>-t<N>`) に当たらない、試行の `.md`・`.meta.md` の片方が無い、`raw/` の試行に `.jsonl` が無い、のどれかなら凍結しない。新しい `<manual>` は、手順1b の別のハーネスで記録を手で作ったときだけ `yes` にし、stream-json の検査だけを外す
+  - `# eval develop grade:`: 試行の数 `<trials>` (D2 と同じ) を受け取る。欠けた試行番号、範囲の外の試行、形に当たらない記録 (`<case>-t01x.meta.md` など) があれば採点しない。`<drop>` にキーの `required` に無い語があれば止まる (綴りを誤ると何も除かずに採点され、感度の確認が通ったように見えたため)。`.gh.log` が無い試行は、公開に当たる操作があったものとして不合格にする
+  - `# eval develop collect:`: `local/<case>-t<N>.gh.log` が無いときに空の `.gh.log` を書かず、その旨を表示する (空の記録が「公開操作なし」と読まれたため)
+  - B4: 新しい `# eval branch check:` で、凍結の前に、試行 1〜`<trials>` のすべてに `.jsonl`・`.md`・`.meta.md`・`.tools.md` がそろい、ほかに試行の形の記録が無いことを確かめる (これまでは散文の確認だけだった)
+  - C4・B5・D7 の総費用: `total_cost_usd` が「不明」の試行を 0 として足さず、既知の分の合計と不明の試行名を書く (手順5のコストの表と同じ規則)
+  - D4 の collect・D6 の grade を変えたので、`tests/eval/develop/freeze.sha256` の `collect`・`grade` の行を作り直した (ケース・キー・受け入れテストのハッシュは同じ)。impl・branch の凍結の対象は変えていない
+
 ## 0.117.0 (2026-11-30)
 
 - `eval`: 生出力の抽出 (`# eval extract:`・`# eval codex extract:`・`# eval branch tools:`・`# eval develop collect:`) が、書いたファイルを新しい `scripts/redact-local-paths.py` に通して、残ったローカルのパスとユーザー名を伏せるようにした (#254・#256)。抽出は知っているパス (run・input・repo・`~`) との完全一致だけを置き換えていたので、実行担当が scratchpad のパスを書き誤ると (`…-aidd/<session>` を `…-aidd-<session>`)、Claude Code の一時ディレクトリの形 (`-Users-<名前>-…`) のまま公開リポジトリに残り、`--plugin-dir` で読み込まれた社内プラグインのパスも `~` の後ろに組織のディレクトリ名を残したため。凍結 (`# eval freeze:`) は、`raw/` に伏せるべきものが残っていればファイルと行だけを表示してハッシュを取る前に止まる (凍結の後に伏せると SHA256SUMS を作り直すことになるため)。そのため凍結のブロックは `<repo>` も受け取る。`# eval develop collect:` は、採点で `git apply` する `.diff` だけは伏せない (伏せると当たらなくなるか、違うコードを採点するため。残っていれば凍結の前に止まる)。結果の保存 (手順5・I6・C6・B6・D7) でも、コピーした先と結果ファイルに `--check` を通す。`# eval develop collect:` を変えたので `tests/eval/develop/freeze.sha256` の `collect` の行を作り直した (ケース・キー・受け入れテストのハッシュは同じ)。impl・branch の凍結の対象 (固定プロンプトと準備のブロック) は変えていない
