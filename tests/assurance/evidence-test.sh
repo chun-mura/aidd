@@ -237,16 +237,30 @@ unapproved = os.path.join(work, "policy-unapproved-signer.json")
 with open(unapproved, "w", encoding="utf-8") as fh:
     json.dump(dict(json.load(open(policy, encoding="utf-8")), signer_digest="67a0cabbb5a7885680699a00a921b22e79beac60"), fh)
 
-def run(release, artifact_of=None, now="2026-11-30T00:00:00Z", policy_path=policy):
+def attestations(tag, edit=None):
+    paths = [os.path.join(m, "%s-%s.json" % (tag, kind)) for kind in ("provenance", "test-result")]
+    if edit is None:
+        return paths
+    edited = []
+    for path in paths:
+        out = os.path.join(work, "edited-" + os.path.basename(path))
+        with open(out, "w", encoding="utf-8") as fh:
+            json.dump(edit(json.load(open(path, encoding="utf-8"))), fh)
+        edited.append(out)
+    return edited
+
+def run_full(release, artifact_of=None, now="2026-11-30T00:00:00Z", policy_path=policy, edit=None):
     tag, sha = release
-    f = lambda name: os.path.join(m, "%s-%s" % (tag, name))
     art = os.path.join(m, "%s-app.tar.gz" % (artifact_of or tag))
     proc = subprocess.run([sys.executable, "-I", "-B", script, "--policy", policy_path, "--artifact", art,
                            "--source-digest", sha, "--source-ref", "refs/tags/" + tag, "--now", now,
-                           "--default-branch-compare", f("compare.json"),
-                           "--attestations", f("provenance.json"), f("test-result.json")], capture_output=True, text=True)
-    out = json.loads(proc.stdout)
-    return proc.returncode, out["verdict"], sorted(out["reasons"])
+                           "--default-branch-compare", os.path.join(m, "%s-compare.json" % tag),
+                           "--attestations", *attestations(tag, edit)], capture_output=True, text=True)
+    return proc.returncode, json.loads(proc.stdout)
+
+def run(*args, **kwargs):
+    code, out = run_full(*args, **kwargs)
+    return code, out["verdict"], sorted(out["reasons"])
 
 cases = [
     ("v0.0.1 on main", run(V1), (0, "pass", [])),
@@ -260,7 +274,22 @@ cases = [
 for label, got, want in cases:
     if got != want:
         sys.exit("%s: got %s, want %s" % (label, got, want))
-print("measured attestations: %d cases ok" % len(cases))
+
+# After `gh run rerun`, the recorded run is the newest attempt whatever order gh lists the entries in (#248).
+ATTEMPT_2 = "https://github.com/aidd-assurance-lab/gate-target/actions/runs/46208885349/attempts/2"
+for label, edit in (("as gh listed them (newest first)", None), ("in reversed order", lambda e: e[::-1])):
+    code, out = run_full(V1, edit=edit)
+    if (code, out["verdict"], out.get("run")) != (0, "pass", ATTEMPT_2):
+        sys.exit("v0.0.1 rerun %s: recorded %s %s, want attempt 2" % (label, code, out))
+
+def malformed(entries):
+    for e in entries:
+        e["verificationResult"]["signature"]["certificate"]["runInvocationURI"] += "/../../1"
+    return entries
+code, out = run_full(V1, edit=malformed)
+if code != 1 or not out["reasons"][0].startswith("invalid-input:"):
+    sys.exit("v0.0.1 with a malformed runInvocationURI: expected invalid-input, got %s %s" % (code, out))
+print("measured attestations: %d cases ok, rerun records the newest attempt" % len(cases))
 PY
 
 if command -v actionlint >/dev/null 2>&1; then

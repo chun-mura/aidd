@@ -133,6 +133,14 @@ def judge_default_branch(compare_path, source_digest):
     return [] if on_branch else ["not-on-default-branch"]
 
 
+def run_order(run):
+    """(run id, attempt) of a runInvocationURI, so a rerun's attempt sorts after the attempt it repeats."""
+    match = re.fullmatch(r"https://github\.com/[^/]+/[^/]+/actions/runs/([0-9]+)/attempts/([0-9]+)", str(run))
+    if not match:
+        raise InvalidInput("runInvocationURI is not a GitHub Actions run attempt")
+    return int(match.group(1)), int(match.group(2))
+
+
 def main(argv):
     parser = argparse.ArgumentParser()
     parser.add_argument("--policy", required=True)
@@ -173,7 +181,9 @@ def main(argv):
             verdicts.append((latest or datetime.datetime.min.replace(tzinfo=datetime.timezone.utc), run, reasons))
         passing = [v for v in verdicts if not v[2]]
         if passing:
-            result.update(verdict="pass", run=passing[-1][1])
+            # gh lists the newest attestation first, so input order is no clue to the newest run.
+            newest = max(passing, key=lambda v: run_order(v[1]) + (v[0], v[1]))
+            result.update(verdict="pass", run=newest[1])
         else:
             # Report the newest run: provenance and test results from different runs never combine,
             # so a fresh provenance next to an old test result fails both runs (missing-attestation).
