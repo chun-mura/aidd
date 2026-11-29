@@ -122,7 +122,7 @@ Claude Code に入れた aidd と、この Cursor 用プラグインは併用し
 | [`asset-audit/`](skills/asset-audit/SKILL.md) | 利用側の `.claude/`・`CLAUDE.md`・auto memory を棚卸しし、削除・改訂・修正の候補を出す | `/aidd:asset-audit` | `$aidd:asset-audit` | `/asset-audit` |
 | [`incident-retro/`](skills/incident-retro/SKILL.md) | セッションの事故を棚卸しし、再発防止の置き場を決める (知見の台帳・還流は既定で無効) | `/aidd:incident-retro` | `$aidd:incident-retro` | `/incident-retro` |
 | [`adr/`](skills/adr/SKILL.md) | アーキテクチャ決定記録を `docs/adr/NNNN-<slug>.md` に作成する (1 ADR = 1 決定) | `/aidd:adr` | `$aidd:adr` | `/adr` |
-| [`design-doc/`](skills/design-doc/SKILL.md) | 要件から design-review の6観点に対応した設計書を生成し `docs/design/` に保存する | `/aidd:design-doc` | `$aidd:design-doc` | `/design-doc` |
+| [`design-doc/`](skills/design-doc/SKILL.md) | 要件から design-review の6観点に対応した設計書を生成し `docs/design/` に保存する。採否の判断が残る変更では、構造の違う候補を比べた「検討した案」も書く | `/aidd:design-doc` | `$aidd:design-doc` | `/design-doc` |
 | [`design-sync/`](skills/design-sync/SKILL.md) | 設計書と実装の乖離を検知し、status を最新化する | `/aidd:design-sync` | `$aidd:design-sync` | `/design-sync` |
 | [`doctor/`](skills/doctor/SKILL.md) | aidd/superpowers の導入状態・版の整合・hooks・Codex custom agents・利用側の sandbox 設定を診断する (`--hooks` で hook の動作も確かめる。`--assurance <qualification.json>` で明示選択した保証構成の主張ごとの状態を報告する) | `/aidd:doctor` | `$aidd:doctor` | `/doctor` |
 | [`infra-audit/`](skills/infra-audit/SKILL.md) | 利用側プロジェクトの静的解析・重複コード検出・多OS CI の導入状況を診断する | `/aidd:infra-audit` | `$aidd:infra-audit` | `/infra-audit` |
