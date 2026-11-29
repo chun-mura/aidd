@@ -11,7 +11,7 @@
 ## この文書が宣言しないこと
 
 - 証拠の所在と限界を示すだけで、どの主張も判定しない。すべての主張は `未検証` である。判定は開発の実行と分けた判定者が行い、所有者が承認する ([採用の条件](contract.md#採用の条件))
-- GitHub 側の権限 (ruleset・fine-grained PAT の範囲・branch protection) は実測していない。#230 で、所有者の承認を待っている
+- GitHub 側の権限のうち、ruleset は #230 で一部を実測した ([release-gate.md](release-gate.md#実測の結果-230))。fine-grained PAT の範囲 (エージェントの token で拒否されること) は実測していない (別のアカウント待ち)
 - 新しい secret broker は作らない。GitHub の fine-grained PAT と、モデルの OAuth token または API キーという既存の仕組みだけを使う
 
 ## 1. 参照構成の所在

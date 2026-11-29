@@ -88,7 +88,7 @@ aidd の参照構成で実測した版 ([runtime-selection.md](runtime-selection
 | OS・CPU | macOS 26.7.3 (arm64) のホスト、OrbStack 2.2.5 の Linux VM (カーネル 7.2.12-orbstack) | Docker Desktop・Linux ホスト・x86_64 は未確認 |
 | 実行基盤 | Docker Engine 29.8.2、作業ごとのコンテナ、段階ごとの squid 5.7 (aidd-autopilot) | VM の root はコンテナの root と同じ。hypervisor の侵害は前提の外 |
 | ハーネス | runner image の Claude Code 2.1.216 | ほかのハーネスでは未確認 |
-| policy | 導入先の `gate-policy.json`・`policy.json`・ruleset の digest | GitHub 側の実際の設定は #230 で実測する (所有者の承認待ち) |
+| policy | 導入先の `gate-policy.json`・`policy.json`・ruleset の digest | GitHub 側の実際の設定は #230 で一部を実測した ([release-gate.md](release-gate.md#実測の結果-230)、[evidence.md](evidence.md#実測の結果-230))。承認者を要する項目は未確認 |
 
 ## 主張ごとの限界
 

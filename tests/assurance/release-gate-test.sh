@@ -199,7 +199,7 @@ need(mq.get("merge_method", "").lower() in pr.get("allowed_merge_methods", []), 
 
 # The doc lists every placeholder the owner must replace before applying anything.
 doc = open(os.path.join(root, "docs/assurance/release-gate.md"), encoding="utf-8").read()
-for placeholder in ("POLICY_REPO", "POLICY_SHA", "repository_id", "reviewer.id", "CRITERIA_DIR", "所有者の承認後に実測する"):
+for placeholder in ("POLICY_REPO", "POLICY_SHA", "repository_id", "reviewer.id", "CRITERIA_DIR", "実測の結果"):
     need(placeholder in doc, "release-gate.md does not mention %s" % placeholder)
 if problems:
     sys.exit("\n".join(problems))
