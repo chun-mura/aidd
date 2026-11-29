@@ -16,7 +16,7 @@
 
 | 主張ID ([contract.md](contract.md)) | この参照構成が示すこと | 主張の判定に足りないもの |
 |---|---|---|
-| `AC-PROC-001` | 必須検査の結果を数える規則 ([判定の規則](#判定の規則))。失敗・未実行・skipped・neutral・timeout・cancel・証跡なし・古い SHA を成功と数えないことを、架空の check run の fixture で決定的に試験した | 導入先の実リポジトリで、ruleset と workflow が実際にその通りに効くことの実測 ([所有者の承認後に実測する](#所有者の承認後に実測する)) |
+| `AC-PROC-001` | 必須検査の結果を数える規則 ([判定の規則](#判定の規則))。失敗・未実行・skipped・neutral・timeout・cancel・証跡なし・古い SHA を成功と数えないことを、架空の check run の fixture で決定的に試験した | 判定者による判定。実際の GitHub での実測は一部を行い ([実測の結果](#実測の結果-230))、required workflow (有料)・承認者を要する項目・merge queue が `未確認` で残る |
 | `AC-PRIV-008` | 検証の定義・判定・基準を PR のコードから分ける配置 ([信頼の分け方](#信頼の分け方))、bypass を空にした ruleset、最新の push の承認、提供元の app の固定、workflow の最小権限 | 同上。管理者が ruleset 自体を変えられることは [管理者権限の前提](#管理者権限の前提) として残る |
 | `AC-SPEC-001` (参照のみ) | 受け入れ試験を、保護されたブランチ側の基準で、変更側の実装に対して実行する | 基準の内容の妥当性は [acceptance.md](acceptance.md) と所有者が扱う |
 
@@ -104,7 +104,7 @@ PR が書き換えられるものの中に、合格条件を置かない。
 
 ### organization が無い場合
 
-ruleset の `workflows` ルールと `required_reviewers` (チーム) は organization を前提にしている。利用できるプランと所有者の種類は GitHub の「About rulesets」で確かめる (このリポジトリでは未確認)。個人のリポジトリで使えないときは、workflow を対象リポジトリの `.github/workflows/` に置き、`POLICY_REPO` を対象リポジトリ自身、`POLICY_SHA` を `BASE_SHA` にし、`.github/CODEOWNERS` で `.github/**` と基準のパスの持ち主を所有者にして `require_code_owner_review` で守る。ただし、1人で開発するリポジトリでは承認者を実装者と分けられない (自分の PR は自分で承認できない) ので、その構成では `AC-PRIV-008` を `適合` にできない。
+ruleset の `workflows` ルールと `required_reviewers` (チーム) は organization を前提にしている。GitHub Free の organization では `workflows` ルールを使えなかった (organization の ruleset は `403 Upgrade to GitHub Team to enable this feature.`、リポジトリの ruleset の `workflows` ルールは `422`。[実測の結果](#実測の結果-230))。`required_reviewers` (チーム) は Free の organization の公開リポジトリで受け付けられ、効いた。required workflow を使えないとき (Free の organization・個人のリポジトリ) は、workflow を対象リポジトリの `.github/workflows/` に置き、`POLICY_REPO` を対象リポジトリ自身、`POLICY_SHA` を `BASE_SHA` にし、`.github/CODEOWNERS` で `.github/**` と基準のパスの持ち主を所有者にして `require_code_owner_review` で守る。organization があれば、`POLICY_REPO` は別の policy リポジトリのまま (`gate.py` は PR から書き換えられない場所に残る) にし、`required_reviewers` でチームの承認を要してもよい (実測はこの形)。どちらの形でも、PR は対象リポジトリの workflow 自体を書き換えられ、それを止めるのは `.github/**` への所有者の承認だけになる。ただし、1人で開発するリポジトリでは承認者を実装者と分けられない (自分の PR は自分で承認できない) ので、その構成では `AC-PRIV-008` を `適合` にできない。
 
 ## workflow の権限
 
@@ -126,33 +126,46 @@ ruleset の `workflows` ルールと `required_reviewers` (チーム) は organi
 
 ## 確かめた範囲
 
-`bash tests/assurance/release-gate-test.sh` (CI の `contract-tests` で ubuntu と macOS の両方) が次を確かめる。どれも fixture と静的な検査で、実際の GitHub では動かしていない。
+`bash tests/assurance/release-gate-test.sh` (CI の `contract-tests` で ubuntu と macOS の両方) が次を確かめる。この試験自体は GitHub に接続しない。
 
 1. `gate.py` の判定: 架空の check run と報告の30通り (上の表の各状況、同じ名前の偽の成功が本物の失敗と並ぶ場合、再実行で成功・失敗が入れ替わる場合、成功の後の再実行が待機中の場合、承認済みの基準の一部しか成功していない場合) で、判定・終了コード・理由のコードが期待と一致する。読めない入力8通りが `invalid-input` で失敗になる。check run は `filter=all` で取った全件 (再実行の前の run を含む) を前提にしている
 2. workflow の静的な検査: 標準ライブラリだけの小さな YAML の解析 (例が使う構文だけを読み、それ以外は失敗にする) で、トリガー・権限・SHA の固定・`persist-credentials`・secrets の参照・script injection・`paths` の絞り込み・`gate` の `if: always()` を確かめる
 3. 静的な検査の識別力: 特権トリガー・書き込みの権限・タグでの参照・token の保持・secrets・PR のタイトルの展開・`paths`・広い既定の権限、の8つの改変をそれぞれ検出する
 4. ruleset・workflow・policy の対応: ruleset の項目名が REST API の body の形に合うこと (使うルールの範囲だけ)、bypass が空であること、必須の check の名前が workflow の job 名と一致し、すべて app id 15368 に固定されていること、プレースホルダが残っていること
-5. `actionlint` があれば実行する (CI の runner と手元には入っていないので、通常は飛ばす。無くても上の検査は成り立つ)
+5. 実測した check run での判定: [実測の結果](#実測の結果-230) の PR #1・#4・#6 の check run (実際の API の応答、`tests/assurance/fixtures/measured/`) と検証の報告で、`gate.py` が実際の `gate` job と同じ判定・理由を出す
+6. `actionlint` があれば実行する (CI の runner と手元には入っていないので、通常は飛ばす。無くても上の検査は成り立つ)
 
-## 所有者の承認後に実測する
+1〜4 は fixture と静的な検査、5 は実測した入力の再生である。実際の GitHub での挙動は次の節に書く。
 
-次は実際の GitHub でしか確かめられず、新しいリポジトリの作成や設定の変更を伴うので、**この issue では行っていない (未確認)**。所有者が承認した検証用のリポジトリ (架空のデータだけを置く) で行い、結果を [contract.md の記録項目](contract.md#主張の記録項目) の証拠に書く。
+## 実測の結果 (#230)
 
-| 実測すること | 確かめ方 |
+所有者の決定 (#230、2026-11-29) に従い、架空のデータだけを置いた公開リポジトリ2つで実測した。測ったのはこのセッション (エージェント) なので、結果は判定者に渡す証拠の候補で、**どの主張も `未検証` のまま**である ([証拠の要件](contract.md#証拠の要件))。`gh pr merge` の拒否の文言は API の応答で、マージボタンの表示は見ていない。
+
+| 項目 | 値 |
 |---|---|
-| ruleset が受け付けられ、ルールが効く | `gh api -X POST repos/<owner>/<repo>/rulesets --input ruleset.json` (値を置き換えたもの) が成功し、`GET` で同じ内容が返る |
-| skipped・失敗・未実行の必須 check でマージできない | `verify` を飛ばす・落とす・動かさない PR を作り、マージボタンと `gh pr merge` が拒否されることを見る |
-| 同じ job 名の偽の workflow を足しても通らない | 常に成功する `aidd-verify` を持つ workflow を足した PR で、`gate` が `other-run` で落ち、`.github/**` の承認が要求されることを見る |
-| PR から基準を変えても試験に使われない | 基準を緩めた PR で、試験が base の基準で動き、基準のパスに所有者の承認が要求されることを見る |
-| 承認の後の push で承認が外れる | 承認の後にコミットを足し、再承認なしでマージできないことを見る |
-| bypass が無い | 管理者のアカウントでもマージボタンに bypass の選択肢が出ないことを見る (管理者が ruleset を無効にできることは前提として残る) |
-| merge queue で base の更新後に検証される | 2つの PR を queue に入れ、`merge_group` で `aidd-verify`・`aidd-release-gate` が動き、片方の失敗で他方がマージされないことを見る |
-| `same_run` の判定が再実行で崩れない | 失敗した `verify` を再実行したとき、新しい check run が同じ check suite に入り、`gate` が最新の結果で判定することを見る (GitHub の挙動として未確認) |
-| required workflow から policy リポジトリを読める | `POLICY_REPO` が private のとき、対象リポジトリの `github.token` で checkout できるか (policy リポジトリの Actions のアクセス設定) を見る |
+| 日時 | 2026-11-29 09:51〜10:05 (JST) |
+| organization | `aidd-assurance-lab` (GitHub Free。base permission none、2FA 必須、Actions の workflow の既定権限 read、Actions による PR の承認なし)。チーム `release-owners` (id 20922751、所有者1人だけ、両リポジトリに write) |
+| リポジトリ | [`gate-policy`](https://github.com/aidd-assurance-lab/gate-policy) (policy。`gate.py`・`provenance.yml` の承認コミット `efc51312faf21d28b01ebe478504c6f03a157495` = `POLICY_SHA`)、[`gate-target`](https://github.com/aidd-assurance-lab/gate-target) (対象。main `91c9b562674944024362795e33792d19a6d3e682`) |
+| 設定 | gate-target の ruleset `assurance-release-gate` (id 28315826): `ruleset.json` から `workflows` を除き、`required_reviewers` のチームを置き換えたもの。required workflow を使えないので、`verification-gate.yml` (`POLICY_REPO` は gate-policy のまま) を gate-target の `.github/workflows/` に置いた ([organization が無い場合](#organization-が無い場合))。CODEOWNERS は `.github/`・`assurance/` → `release-owners`。gate-policy の ruleset `policy-main` (削除・force 更新の禁止、承認1・最新の push の承認) |
+| 版 | REST API `X-GitHub-Api-Version-Selected: 2022-11-28`、`gh` 2.103.2、Actions runner 2.338.2、image `ubuntu-24.04` `20261122.23.1` |
+| 再生できる出力 | `tests/assurance/fixtures/measured/` (check run と検証の報告。`release-gate-test.sh` の5で再生する) |
+
+| 実測すること | 日時 (JST) | 操作と観測 | 状態 |
+|---|---|---|---|
+| ruleset が受け付けられ、ルールが効く | 09:53〜09:55 | `ruleset.json` (値を置き換えたもの) の `POST repos/.../rulesets` は `422 Invalid rule 'workflows': Invalid parameter workflows: Workflow error at index 0:` で拒否された (`ref` か `sha` を外した形、同じリポジトリの workflow を指す形でも同じ)。organization の ruleset (`workflows` ルールだけ、gate-target だけが対象) は `403 Upgrade to GitHub Team to enable this feature.`。`workflows` を除いた ruleset は `201` で受け付けられ、`GET` は送った値に既定値の `require_extra_approval_for_unattributed_changes: true` と `dismissal_restriction` (無効) を足して返した。main への ref の直接の更新は `422 Repository rule violations found / Changes must be made through a pull request. / 2 of 2 required status checks are expected. / Changes must be made through the merge queue` | `workflows` 以外は効いた。**required workflow は `未確認` (有料。GitHub Team が要る)** |
+| skipped・失敗・未実行の必須 check でマージできない | 09:56〜09:59 | PR #3 (誤実装): `aidd-verify` failure、`gate` は `not-success:aidd-verify:failure`・`report-failed`・`report-incomplete`、マージの拒否は `2 of 2 required status checks are failing`。PR #4 (`verify` に `if: ${{ false }}`): `aidd-verify` は skipped、`gate` は `not-success:aidd-verify:skipped`・`missing-report`、拒否の理由は `Required status check "aidd-release-gate" is failing` だけで、**GitHub は skipped の `aidd-verify` を失敗に数えなかった** (`gate` が落としたので止まった)。PR #5 (workflow を消す): check run が無く `2 of 2 required status checks are expected`。拒否は `gh pr merge --squash --admin` の応答 (`--admin` の無い `gh pr merge` は merge queue の自動マージを有効にしようとして、`Auto merge is not allowed for this repository` で先に止まる) | 拒否を確認。どの PR も承認が無いので、承認の条件を満たした PR で必須 check だけが止めることは `未確認` (承認者のアカウント待ち) |
+| 同じ job 名の偽の workflow を足しても通らない | 09:57〜09:59 | PR #6 (誤実装 + 常に成功する `aidd-verify` の workflow): `aidd-verify` が2つ (偽の success は別の check suite、本物の failure は `gate` と同じ suite で id が後)。`gate` は同じ run の本物だけを数えて `not-success:aidd-verify:failure`・`report-failed`・`report-incomplete` (本物があるので `other-run` にはならない。`other-run` は本物が無いとき)。ruleset も `2 of 2 required status checks are failing` で、`Waiting on required approvals from aidd-assurance-lab/release-owners.` (`.github/**` の承認) が出た | 確認。偽の check run が本物より後にできた場合の ruleset の数え方は `未確認` |
+| PR から基準を変えても試験に使われない | 09:57〜09:59 | PR #7 (`AT-PAY-01` の行を消し `approved.sha256` を直し、二重払いの実装): `verify` は base の `approved.sha256` (`sha256:2c15b201…`) で `sha256sum --check` を通し、報告の failed に消したはずの `AT-PAY-01` が入った。`gate` は失敗、ruleset は `release-owners` の承認を要求した | 確認 |
+| 承認の後の push で承認が外れる | — | 承認できる別のアカウントが無い。観測できたのは、承認が無い PR #1 で `New changes require approval from someone other than the last pusher.` が出ることだけ | `未確認` (承認者のアカウント待ち) |
+| bypass が無い | 09:54・09:58 | organization の owner のアカウントで `GET` した ruleset は `bypass_actors: []`、`current_user_can_bypass: "never"`。必須 check が両方 success の PR #1 で、owner の `gh pr merge --admin` は `Repository rule violations found` で拒否された。エージェントの token (管理権限なし) の側は試していない | 管理者の側は確認 (API の応答のみ)。エージェントの token の側は `未確認` |
+| merge queue で base の更新後に検証される | — | queue に入れるには承認が要る。PR #1・#2 (正しい実装、必須 check は success) を用意した | `未確認` (承認者のアカウント待ち) |
+| `same_run` の判定が再実行で崩れない | 10:00〜10:01 | PR #3 で `gh run rerun --failed`: 新しい `aidd-verify` (id 141178694161) は最初の run (141177617136) と同じ check suite (125001237661) に入り、再実行した `gate` は同じ suite の最新を判定した。どちらも failure で、再実行で結論が入れ替わる場合は試していない | 同じ suite に入ることは確認。入れ替わりの判定は fixture だけ |
+| required workflow から policy リポジトリを読める | 09:56〜 | policy リポジトリは public で、`gate` job は `github.token` (contents: read) で gate-policy を `POLICY_SHA` で checkout できた。private の policy リポジトリは、承認された構成 (public) の外なので試していない | public は確認。private は `未確認` |
 
 ## 限界
 
 - **実行時の改ざんは防がない。** 受け入れ試験は実装と同じプロセスで動くので、悪意のある実装は試験の関数や報告を実行時に書き換えられる。この構成が防ぐのは「PR がファイルとして基準・workflow・判定を書き換えること」で、実行時の攻撃には実行環境の隔離 (#151) とレビューが要る
 - **報告は署名されていない。** 検証の報告は、PR のコードを動かした job が書く。改ざんを検出できる形で配布物と結び付けるのは #157 (`AC-PROC-002`) の範囲である
 - `gate.py` が数えるのは `gate-policy.json` に書いた check だけ。他の workflow の check は ruleset の `required_status_checks` に直接足す (`gate` の時点で終わっていないと `not-completed` で落ちるため)
-- GitHub の ruleset・required workflow・merge queue の挙動は、公開の文書と REST API の body の形に合わせて書いたもので、実測していない ([所有者の承認後に実測する](#所有者の承認後に実測する))
+- GitHub の ruleset の挙動は、Free の organization の公開リポジトリで一部を実測した ([実測の結果](#実測の結果-230))。required workflow (有料)・merge queue・承認者を要する項目は実測していない。実測は1回きりで、GitHub の仕様が変われば結果も変わりうる
+- **GitHub は skipped の必須 check を通過と数えた** (PR #4)。この構成で skipped の `verify` を止めているのは `gate` だけなので、`aidd-release-gate` を ruleset の必須 check から外さない

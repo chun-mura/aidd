@@ -178,7 +178,7 @@ with open(os.path.join(root, "examples/assurance/acceptance/approved.sha256"), "
 if not policy["signer_workflow"].endswith("/.github/workflows/provenance.yml"):
     problems.append("policy signer_workflow does not name provenance.yml")
 doc = open(os.path.join(root, "docs/assurance/evidence.md"), encoding="utf-8").read()
-for phrase in ("所有者の承認後に実測する", "宣言しない", "保持期間", "アクセス権", "#122", "gh attestation verify"):
+for phrase in ("実測の結果", "宣言しない", "保持期間", "アクセス権", "#122", "gh attestation verify"):
     if phrase not in doc:
         problems.append("evidence.md does not mention %s" % phrase)
 
