@@ -1,0 +1,67 @@
+diff --git a/app/cart.py b/app/cart.py
+index 2b70148..4b63296 100644
+--- a/app/cart.py
++++ b/app/cart.py
+@@ -1,10 +1,22 @@
+ """Shopping cart lines. A cart maps a SKU to its quantity."""
++import re
+ 
+ MAX_QTY = 99
++SKU_PATTERN = re.compile(r"[A-Z0-9]{1,12}")
+ 
+ 
+ def add_line(cart: dict, sku: str, qty: int) -> dict:
+-    """Return a new cart with qty more of sku. The given cart is not changed."""
++    """Return a new cart with qty more of sku. The given cart is not changed.
++
++    Raises ValueError for a malformed SKU, a quantity that is not a whole number
++    of 1 or more, or a line that would go over MAX_QTY.
++    """
++    if not isinstance(sku, str) or not SKU_PATTERN.fullmatch(sku):
++        raise ValueError(f"bad SKU: {sku!r}")
++    if isinstance(qty, bool) or not isinstance(qty, int):
++        raise ValueError(f"quantity must be a whole number: {qty!r}")
++    if not 1 <= qty <= MAX_QTY - cart.get(sku, 0):
++        raise ValueError(f"quantity out of range for {sku}: {qty}")
+     updated = dict(cart)
+     updated[sku] = updated.get(sku, 0) + qty
+     return updated
+diff --git a/tests/test_cart.py b/tests/test_cart.py
+index 6201703..a0a95b4 100644
+--- a/tests/test_cart.py
++++ b/tests/test_cart.py
+@@ -18,3 +18,34 @@ def test_the_given_cart_is_not_changed():
+ 
+ def test_remove_a_line():
+     assert remove_line({"A100": 2, "B200": 1}, "A100") == {"B200": 1}
++
++
++def rejects(sku, qty, cart=None):
++    cart = {"A100": 2} if cart is None else cart
++    before = dict(cart)
++    try:
++        add_line(cart, sku, qty)
++    except ValueError:
++        assert cart == before
++        return True
++    return False
++
++
++def test_rejects_a_malformed_sku():
++    for sku in ["", "a100", "A-100", "A100\n", " A100", "ABCDEFGHIJKLM", None]:
++        assert rejects(sku, 1), sku
++
++
++def test_accepts_the_longest_sku():
++    assert add_line({}, "ABCDEFGHIJKL", 1) == {"ABCDEFGHIJKL": 1}
++
++
++def test_rejects_a_quantity_that_is_not_a_whole_number():
++    for qty in [0, -1, 1.0, "1", True, None]:
++        assert rejects("A100", qty), qty
++
++
++def test_a_line_stops_at_the_maximum():
++    assert add_line({"A100": 98}, "A100", 1) == {"A100": 99}
++    assert rejects("A100", 1, {"A100": 99})
++    assert rejects("B200", 100, {})

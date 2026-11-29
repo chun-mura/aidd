@@ -1,0 +1,52 @@
+diff --git a/app/practice.py b/app/practice.py
+index bba4279..fd294eb 100644
+--- a/app/practice.py
++++ b/app/practice.py
+@@ -1,11 +1,20 @@
+ """Summarize a practice log into whole minutes per day."""
+ 
+ 
++def to_minutes(seconds: int) -> int:
++    """Round a duration in seconds to whole minutes."""
++    return round(seconds / 60)
++
++
++def _entry_minutes(entry: dict) -> int:
++    if entry["seconds"] < 0:
++        raise ValueError("seconds must not be negative")
++    return to_minutes(entry["seconds"])
++
++
+ def daily_minutes(entries: list[dict]) -> dict[str, int]:
+     """Return {day: minutes} in the order the days first appear."""
+     totals: dict[str, int] = {}
+     for entry in entries:
+-        if entry["seconds"] < 0:
+-            raise ValueError("seconds must not be negative")
+-        totals[entry["day"]] = totals.get(entry["day"], 0) + entry["seconds"]
+-    return {day: round(seconds / 60) for day, seconds in totals.items()}
++        totals[entry["day"]] = totals.get(entry["day"], 0) + _entry_minutes(entry)
++    return totals
+diff --git a/tests/test_practice.py b/tests/test_practice.py
+index 9878f96..872644f 100644
+--- a/tests/test_practice.py
++++ b/tests/test_practice.py
+@@ -1,6 +1,6 @@
+ import pytest
+ 
+-from app.practice import daily_minutes
++from app.practice import daily_minutes, to_minutes
+ 
+ 
+ def test_daily_minutes_groups_by_day():
+@@ -19,3 +19,10 @@ def test_daily_minutes_rounds_to_whole_minutes():
+ def test_daily_minutes_rejects_negative_seconds():
+     with pytest.raises(ValueError):
+         daily_minutes([{"day": "mon", "seconds": -1}])
++
++
++def test_to_minutes_rounds():
++    assert to_minutes(0) == 0
++    assert to_minutes(29) == 0
++    assert to_minutes(31) == 1
++    assert to_minutes(600) == 10

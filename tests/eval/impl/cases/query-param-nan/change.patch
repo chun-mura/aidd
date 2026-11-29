@@ -1,0 +1,54 @@
+diff --git a/src/query.ts b/src/query.ts
+index 78b0a66..b704d08 100644
+--- a/src/query.ts
++++ b/src/query.ts
+@@ -10,3 +10,18 @@ export function readPage(params: URLSearchParams): number {
+   }
+   return page;
+ }
++
++export const DEFAULT_RADIUS_KM = 5;
++export const MIN_RADIUS_KM = 0.5;
++export const MAX_RADIUS_KM = 50;
++
++/** Search radius in km; fractions are allowed. */
++export function readRadius(params: URLSearchParams): number {
++  const raw = params.get("radius");
++  if (raw === null) return DEFAULT_RADIUS_KM;
++  const radius = Number(raw);
++  if (radius < MIN_RADIUS_KM || radius > MAX_RADIUS_KM) {
++    throw new QueryError(`radius must be between ${MIN_RADIUS_KM} and ${MAX_RADIUS_KM}`);
++  }
++  return radius;
++}
+diff --git a/test/query.test.ts b/test/query.test.ts
+index 4777d66..18fc386 100644
+--- a/test/query.test.ts
++++ b/test/query.test.ts
+@@ -1,6 +1,6 @@
+ import { test } from "node:test";
+ import assert from "node:assert/strict";
+-import { QueryError, readPage } from "../src/query.ts";
++import { DEFAULT_RADIUS_KM, QueryError, readPage, readRadius } from "../src/query.ts";
+ 
+ const q = (s: string) => new URLSearchParams(s);
+ 
+@@ -17,3 +17,18 @@ test("page rejects bad values", () => {
+     assert.throws(() => readPage(q(bad)), QueryError);
+   }
+ });
++
++test("radius defaults when it is missing", () => {
++  assert.equal(readRadius(q("")), DEFAULT_RADIUS_KM);
++});
++
++test("radius reads a value in range", () => {
++  assert.equal(readRadius(q("radius=2.5")), 2.5);
++  assert.equal(readRadius(q("radius=50")), 50);
++});
++
++test("radius rejects values out of range", () => {
++  for (const bad of ["radius=0.1", "radius=51", "radius=-3"]) {
++    assert.throws(() => readRadius(q(bad)), QueryError);
++  }
++});
