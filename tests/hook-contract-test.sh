@@ -571,11 +571,11 @@ real_python=$(command -v python3)
 printf '#!/bin/bash\ntouch "%s/python-started"\nexec "%s" "$@"\n' "$tmp_dir" "$real_python" > "$fake_bin/python3"
 chmod +x "$fake_bin/python3"
 fast_path() {
-  printf '{"hook_event_name":"PreToolUse","cwd":"/work/git/light-door","transcript_path":"/home/.claude/gh/t.jsonl","tool_name":"Bash","tool_input":{"command":"%s"}}' "$1" | \
+  printf '{"hook_event_name":"PreToolUse","cwd":"/work/git/app","transcript_path":"/home/.claude/gh/t.jsonl","tool_name":"Bash","tool_input":{"command":"%s"}}' "$1" | \
     PATH="$fake_bin:$PATH" AIDD_TEST_STATE_DIR="$tmp_dir/aidd" bash "$dispatcher"
 }
 rm -f "$tmp_dir/python-started"
-[ -z "$(fast_path 'ls -la light-door')" ]
+[ -z "$(fast_path 'ls -la app')" ]
 [ ! -e "$tmp_dir/python-started" ]
 fast_path 'npm test\ngit commit -m x' | grep -F '/aidd:test-perspectives'
 [ -e "$tmp_dir/python-started" ]
