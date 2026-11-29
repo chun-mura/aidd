@@ -186,24 +186,40 @@ def split_commands(text):
     return commands
 
 
+# A directory word the shell expands but this hook cannot: variables, command substitution
+# (\x60 is the backquote), globs and brace expansion. ~user is caught after expanduser.
+UNEXPANDED = re.compile("[$\x60*?]|\\{[^}]*(,|\\.\\.)[^}]*\\}")
+
+
+def change_directory(directory, unresolved, word):
+    """(directory, unresolved) after cd / git -C <word>; unresolved is the last word that could
+    not be expanded, cleared by a later absolute one."""
+    expanded = os.path.expanduser(word)
+    if UNEXPANDED.search(word) or expanded.startswith("~"):
+        unresolved = word
+    elif os.path.isabs(expanded):
+        unresolved = None
+    return os.path.join(directory, expanded), unresolved
+
+
 def simple_commands(commands):
-    """Yield (argv, directory) for each split command, following `cd` between them."""
-    directory = base_dir
+    """Yield (argv, directory, unresolved) for each split command, following `cd` between them."""
+    directory, unresolved = base_dir, None
     for argv in commands:
         if argv[0] == "cd" and len(argv) > 1 and argv[1] != "-":
-            directory = os.path.join(directory, os.path.expanduser(argv[1]))
+            directory, unresolved = change_directory(directory, unresolved, argv[1])
             continue
-        yield argv, directory
+        yield argv, directory, unresolved
 
 
 GIT_OPTIONS_WITH_VALUE = {"-c", "--git-dir", "--work-tree", "--namespace", "--config-env"}
 
 
-def parse_git(argv, directory):
+def parse_git(argv, directory, unresolved=None):
     i = 1
     while i < len(argv) and argv[i].startswith("-"):
         if argv[i] == "-C" and i + 1 < len(argv):
-            directory = os.path.join(directory, os.path.expanduser(argv[i + 1]))
+            directory, unresolved = change_directory(directory, unresolved, argv[i + 1])
             i += 2
         elif argv[i] in GIT_OPTIONS_WITH_VALUE:
             i += 2
@@ -211,7 +227,7 @@ def parse_git(argv, directory):
             i += 1
     if i >= len(argv):
         return None
-    return {"dir": directory, "sub": argv[i], "args": argv[i + 1:]}
+    return {"dir": directory, "sub": argv[i], "args": argv[i + 1:], "unresolved": unresolved}
 
 
 def option_values(args, long_name, short_name=None):
@@ -1122,6 +1138,12 @@ def _mark_judged(data, sha):
 # Runs whether or not the ledger is enabled (enabling only gates writing): a leaking file is the
 # same risk in anyone's commit. Read-only; the check itself lives in scripts/learnings.py.
 LEDGER_DIR = ".aidd/learnings"
+# #260: the hook reads the command without running it, so a directory built from $VAR, $(...),
+# backquotes, ~user, globs or braces is not the one git will use; listing it would fail with a
+# reason that hides the cause. Fail-closed is kept: passing only these would open git -C "$HOME/..".
+UNRESOLVED_DIR = ("aidd: git add / git commit を実行するディレクトリ (git -C の値か cd の先) に変数・コマンド置換・~名前・ワイルドカード・ブレース展開"
+                  " ($・バッククォート・~user・*・{a,b}) があり、hook はそれを展開できないため、コミットに入るファイルを検査できず git commit を拒否した"
+                  " (検査せずに通さない)。パスを書き下すか、別のコマンドで先にそのディレクトリへ cd してから、変数を使わずに git commit を実行すること。")
 LEDGER_DENY = ("aidd: 知見の台帳 (.aidd/learnings/) のファイルが検査 (scripts/learnings.py) に通らないため git commit を拒否した。"
                "伏せ字にせず該当する記述を書き直してステージし直すか、git restore --staged <file> で外すこと。")
 LEDGER_UNCHECKED = ("aidd: 知見の台帳 (.aidd/learnings/) のファイルを含むコミットだが、検査スクリプト scripts/learnings.py を"
@@ -1158,12 +1180,23 @@ def ledger_named_files(directory, sub, args):
     return [n for n in os.fsdecode(out).split("\0") if n.startswith(LEDGER_DIR + "/")]
 
 
+def call_problem(git_calls):
+    """The reason a call up to the last commit cannot be checked at all, or None. A git add after
+    the last commit stages nothing that commit takes."""
+    last = max(i for i, call in enumerate(git_calls) if call[1] == "commit")
+    return next((call[3] for call in git_calls[:last + 1] if call[3]), None)
+
+
 def check_ledger(git_calls):
-    """git_calls: (directory, sub, args) of the git add / git commit in this command. The staged
-    version and the working-tree version of a named file are both checked: either may be what
-    the commit takes."""
+    """git_calls: (directory, sub, args, problem) of the git add / git commit in this command. The
+    staged version and the working-tree version of a named file are both checked: either may be
+    what the commit takes."""
+    problem = call_problem(git_calls)
+    if problem:
+        add(denials, problem)
+        return
     tops = {}
-    for directory, sub, args in git_calls:
+    for directory, sub, args, _ in git_calls:
         top = git(directory, "rev-parse", "--show-toplevel")
         if top:
             tops.setdefault(top, []).append((directory, sub, args))
@@ -1417,9 +1450,13 @@ def check_home_paths(git_calls):
     if home_redirected:
         add(denials, HOME_UNLISTED)
         return
-    last = max(i for i, (_, sub, _) in enumerate(git_calls) if sub == "commit")
+    problem = call_problem(git_calls)
+    if problem:
+        add(denials, problem)
+        return
+    last = max(i for i, call in enumerate(git_calls) if call[1] == "commit")
     tops = {}
-    for directory, sub, args in git_calls[:last + 1]:
+    for directory, sub, args, _ in git_calls[:last + 1]:
         out = git_bytes(directory, "rev-parse", "--show-toplevel", timeout=remaining(deadline))
         top = os.fsdecode(out).strip() if out else ""
         if not top:
@@ -1590,10 +1627,10 @@ ledger_calls = []
 language_checks = []
 pending_adds = []  # (top, paths) of each git add seen so far in this command (#197)
 COMMANDS = split_commands(command)
-for argv, directory in simple_commands(COMMANDS):
+for argv, directory, unresolved in simple_commands(COMMANDS):
     program = os.path.basename(argv[0])
     if program == "git":
-        parsed = parse_git(argv, directory)
+        parsed = parse_git(argv, directory, unresolved)
         if not parsed:
             continue
         if hook_event == "PreToolUse":
@@ -1605,7 +1642,10 @@ for argv, directory in simple_commands(COMMANDS):
                 git_options = argv[1:len(argv) - len(parsed["args"]) - 1]  # the words before "add"
                 pending_adds.append(added_paths(git_options, parsed["args"], parsed["dir"]))
             if parsed["sub"] in ("add", "commit"):
-                ledger_calls.append((parsed["dir"], parsed["sub"], parsed["args"]))
+                problem = None
+                if parsed["unresolved"] is not None:
+                    problem = UNRESOLVED_DIR
+                ledger_calls.append((parsed["dir"], parsed["sub"], parsed["args"], problem))
                 options = argv[1:len(argv) - len(parsed["args"]) - 1]
                 if any(o.split("=", 1)[0] in ("--git-dir", "--work-tree") for o in options):
                     home_redirected = True
@@ -1632,7 +1672,7 @@ for argv, directory in simple_commands(COMMANDS):
             require_issue_search(target_repo(repo_flag, directory))
             require_label(args)
 
-if any(sub == "commit" for _, sub, _ in ledger_calls):
+if any(call[1] == "commit" for call in ledger_calls):
     try:
         check_ledger(ledger_calls)
     except Exception:  # RecursionError and anything else: deny, and keep the other verdicts

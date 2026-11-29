@@ -3050,3 +3050,30 @@ for leak in "$fake_home" "\"$fake_home\"" "$fake_home:x" "${encoded}-workspace";
   home_denied PreToolUse "$home_repo" 'git commit -m x' || { echo "missed before a separator: $leak" >&2; exit 1; }
 done
 home_reset
+
+# --- #260: a directory the hook cannot expand ($VAR, $(...), backquotes, ~user, globs, braces in
+# git -C or cd) is denied with a reason that names the cause, not as a git listing failure. The
+# ledger check gives the same reason (it used to skip such a commit silently).
+gap_repo="$tmp_dir/gap-repo"
+git init -q --template= -b main "$gap_repo"
+echo base > "$gap_repo/app.sh"
+git -C "$gap_repo" add app.sh
+git -C "$gap_repo" commit -qm 'chore: base'
+mkdir -p "$gap_repo/sub"
+gap_hook() { HOME="${2-$fake_home}" hook PreToolUse "$gap_repo" "$1"; }
+gap_reason() { gap_hook "$@" | reason_of; }
+gap_decision() { local out; out=$(gap_hook "$@"); if [ -z "$out" ]; then echo none; else printf '%s\n' "$out" | decision_of; fi; }
+unresolved_dir='git -C の値か cd の先'
+for command in 'git -C $W/r add app.sh && git -C $W/r commit -q -m x' 'cd "$dir" && git commit -m x' \
+  'git -C "$(pwd)/sub" commit -m x' 'cd ~nosuchuser-aidd-zz && git commit -m x' 'cd su* && git commit -m x' \
+  'git -C {a,b} commit -m x'; do
+  reason=$(gap_reason "$command")
+  printf '%s\n' "$reason" | grep -Fq "$unresolved_dir" || { echo "no unresolved-directory reason: $command" >&2; exit 1; }
+  if printf '%s\n' "$reason" | grep -Fq '列挙できなかった'; then echo "listing reason for: $command" >&2; exit 1; fi
+  # Without a home to match (HOME=/), the ledger check still denies and names the same cause.
+  gap_reason "$command" / | grep -Fq "$unresolved_dir" || { echo "ledger check passed: $command" >&2; exit 1; }
+done
+# A resolvable cd (relative, absolute) and an absolute cd after an unresolved one pass.
+for command in 'cd sub && git commit -m x' "cd $gap_repo && git commit -m x" "cd \"\$X\"; cd $gap_repo && git commit -m x"; do
+  [ "$(gap_decision "$command")" = none ] || { echo "denied: $command" >&2; exit 1; }
+done
