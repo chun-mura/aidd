@@ -39,7 +39,7 @@
     {
       "kind": "skill",
       "name": "doctor",
-      "description": "aidd/superpowers の導入状態・バージョン整合・hooks 実行可否・Codex custom agents の導入・利用側の sandbox 設定と、明示選択した保証構成の適合判定を診断する"
+      "description": "aidd/superpowers の導入状態・バージョン整合・hooks 実行可否・Codex custom agents の導入・利用側の sandbox 設定と `.aidd/` のコミット方針 (`.gitignore`)・明示選択した保証構成の適合判定を診断する"
     },
     {
       "kind": "skill",

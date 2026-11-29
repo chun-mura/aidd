@@ -26,7 +26,7 @@ argument-hint: "[対象] [--base <branch>] [--head <branch>] [--reviewer codex|c
 
 ### 2ブランチ比較の隔離
 
-`--base` と `--head` の両方がある場合、品質ゲートと周辺コード確認は、実行IDにひも付く空の一時ディレクトリへ固定形式の `git worktree add --detach <temporary-dir> <head>` で作成した worktree だけで行う。現在の作業ツリーを変更してはならない。worktree 作成・削除に失敗した場合は理由を記録して `human_required` とし、作成に成功した一時worktreeだけを終了時 (4 のセキュリティ観点の監査ブロックを実行する run では、ブロックの実行の前) に `git worktree remove <temporary-dir>` で削除する。比較対象の base / head 名、確定したSHA、worktreeパス、作成・削除結果を証跡に記録する。
+`--base` と `--head` の両方がある場合、品質ゲートと周辺コード確認は、実行IDにひも付く空の一時ディレクトリへ固定形式の `git worktree add --detach <temporary-dir> <head>` で作成した worktree だけで行う。現在の作業ツリーを変更してはならない。worktree 作成・削除に失敗した場合は理由を記録して `human_required` とし、作成に成功した一時worktreeだけを終了時 (4 のセキュリティ観点の監査ブロックを実行する run では、ブロックの実行の前) に `git worktree remove <temporary-dir>` で削除する。比較対象の base / head 名、確定したSHA、作成・削除結果を証跡に記録する (worktree のパスは `temp-assets.json` だけに書く)。
 
 ### 本文が出ないファイル
 
@@ -459,9 +459,29 @@ PY
 
 開始時に UTC 時刻とランダム値から実行IDを作り、消費側プロジェクトの `.aidd/autonomous-review/<実行ID>/` を新規作成する。既存の利用者ファイルは上書きしない。同じ時点で `git symbolic-ref --quiet --short HEAD` を実行し、出力を `start_branch` に記録する (終了コード1は detached HEAD なので `null`。それ以外の失敗も `null` とし、終了コードと stderr を利用者に伝える。どちらでも台帳のコミットはしない)。以下を逐次保存し、書き込み失敗は `failed` とする。
 
+実行IDディレクトリを作った直後、ほかのファイルより先に、次の順で書く。どれかに失敗したら `temp-assets.json` を作らずに `failed` とする。
+
+1. `.gitignore`: `temp-assets.json` と `temp-assets.json.tmp` の2行だけ。利用側の `.gitignore` は変えず、実行IDディレクトリ全体も無視しない (記録をコミットするかは利用側の方針。下の「`.aidd/` のコミット方針」)
+2. git のリポジトリの中なら `git check-ignore -q --no-index -- <実行IDディレクトリ>/temp-assets.json` が0で終わること (無視されること) を確かめる
+3. `temp-assets.json`: `{"worktree": null, "snapshots": {}}`。一時worktreeとスナップショットの絶対パスを書く唯一のファイル (下の「中断と再実行」)。全体を `temp-assets.json.tmp` に書いてから `rename` で差し替える (更新のたびに同じ。途中で止まっても前の記録を失わない)
+
+逐次保存するもの:
+
 - `state.json`: 下の「state.json のスキーマ」に従う有効なJSON。状態は `started` → `reviewing` → `gating` → 最終判定だけを許可する。
 - `report.md`: 対象差分と基準ブランチ、レビュー担当と実行可否、観点別レビューの該当理由と実行結果、各ラウンドの指摘・根拠・判定・修正／見送り理由、`deferred` の追跡先、原要件とテストの対応表と適用が必要な検証の扱い (下記。ロジックを変えた場合だけ)、品質ゲートのコマンド・結果・スキップ理由、残存リスク・未検証の前提、最終判定と理由 (`human_required` では `human_required_reason` の区分も)、知見の台帳への記録と昇格候補 (台帳が有効な場合)、`/security-review` の新しいセッションを起動した run (`launching` の行が出た run) では冒頭に利用者への注意 (下の「実装監査を別プロセスで実行する」) を記録する。レビュー担当の `approved` は網羅的レビューの証明ではないことを明記する。
 - レビュー担当の生出力など、上記以外の証跡ファイルの拡張子は `.txt` にする。`*.log` は一般的な `.gitignore` に当たり、`git add <dir>` から無言で落ちるため使わない。
+- **`state.json` と `report.md` に絶対パスを書かない**: リポジトリの中のファイルはリポジトリからの相対パス (実行IDディレクトリも `.aidd/autonomous-review/<実行ID>`) で、外は置き換え記号 `<snapshot>` (そのラウンドのスナップショット)・`<worktree>` (品質ゲート用の一時worktree)・`<workdir>` (このセッションの作業ディレクトリ)・`<git-common-dir>`・`<config>` (Claude の設定ディレクトリ)・`<home>` で書く (`reviewer_command`・`quality_gates[].command`・指摘の `evidence` も)。記録用の表記で、実行には使わない。実パスが要る片付けと開始時の確認は `temp-assets.json` だけを読む
+
+#### run の終わりの伏せ字
+
+レビュー担当の生出力・stderr・品質ゲートの出力などの `.txt` には、ツールが書いた絶対パスがそのまま入る。最終判定と後片付けを書いた後に、終了の理由 (`auto_merge_eligible` / `human_required` / `failed`、途中での終了) に関係なく、次の順で伏せる。ただし 4 の監査ブロックで `security-review run: launching` の行が出た run は伏せない (下の「実装監査を別プロセスで実行する」のとおり、起動のあと判定者はコマンドを動かさず、生の出力を書き換えないため)。その run は `redaction` を `"residual"` にし、`report.md` と `residual_risks` に「この実行IDディレクトリは伏せていないのでコミットしない」と書く。途中では伏せない (bash で実行するブロックのファイル (`*-block.txt`) と、ハッシュを取って比べる作業ツリー差分のファイルを変えてしまうため)。伏せ字のスクリプトは、この SKILL.md のディレクトリを起点に `../../scripts/redact-local-paths.py` を解決した**絶対パス**で呼ぶ (以下 `<redact-local-paths.py>`。利用側リポジトリにある同じ名前のファイルを実行しないため)。
+
+1. `state.json` と `report.md` を確定する
+2. 対象は実行IDディレクトリ直下の通常ファイル (`temp-assets.json`・`temp-assets.json.tmp`・`.gitignore` を除く。シンボリックリンクとディレクトリは辿らずに飛ばす)。それぞれの sha256 を取り、読み取り専用のもの (`reviewer-round<N>.sha256` など) は書き込みを許してから `python3 -I <redact-local-paths.py> <ファイル>...` で伏せ、成否に関係なく元の権限に戻す。伏せた後の sha256 を取り、`redaction.txt` に `<ファイル名>\t<伏せる前の sha256>\t<伏せた後の sha256>` を1ファイル1行で書く
+3. 同じファイルに `python3 -I <redact-local-paths.py> --check <ファイル>...` をかけ、終了コードを `redaction.txt` の最後に `check exit <N>` と書く
+4. `state.json` の `redaction` に、`--check` が0なら `"clean"`、それ以外 (1・スクリプトが無い・伏せる途中の失敗) なら `"residual"` を書き、書き込みのたびの検証 (下の表) をする。`"residual"` なら `report.md` と `residual_risks` に、伏せ残りのファイル名 (`--check` が出した file:line のファイル名だけ) と「この実行IDディレクトリをコミットしない」を書く。最終判定は変えない (判定はレビューの結果で、記録の書式ではない)
+
+`reviewer-round<N>.sha256`・`report.md`・`local_diff` に書いた値は伏せる前のもので、`redaction.txt` が伏せた後との対応を残す。`redaction.txt` は改ざんの検知を目的にしない (同じ権限で書き換えられる)。途中で止まった run は伏せられないまま残り (`redaction` が `null`)、Claude Code からのコミットはコミット前の hook が止めるが、Claude Code を通さないコミットは止まらない。
 
 `report.md` の対応表は、原要件のどれを、どの設計判断・観点・テストで確かめて結果がどうだったか、または何を実装せず誰が受け入れたかを、人が仕様・観点・テストを突き合わせなくて済むように書く (観点はレビュー・ループの 7 で出したもの、テストは追加・更新したものと既存のもの)。新しい要件台帳は作らず、出典は既にあるものを指す。
 
@@ -481,7 +501,9 @@ PY
 
 E2E・移行・性能・ロールバックの検証は、原要件か変更の性質が求めるものだけを (スキーマや永続化するデータ形式の変更なら移行とロールバック、原要件に性能の条件があれば性能、原要件が利用者の操作の流れを述べていれば E2E)、表の後に実施 (品質ゲートの名前と結果)・不要と判断した理由・未実施 (理由) のどれかで書く。原要件に無い非機能目標 (性能の数値など) を自分で設けず、そのための検証も足さない。
 
-`.aidd/` の成果物をコミット対象にするかは利用側リポジトリの方針に委ねる。コマンド自身は `.gitignore` を変更しない。
+#### `.aidd/` のコミット方針
+
+実行IDディレクトリ (`.aidd/autonomous-review/`) は実行の記録で、コミットしない。利用側の `.gitignore` に `/.aidd/autonomous-review/` を入れるよう案内し (方針の正本は aidd の `docs/guides/project-setup.md` の「`.aidd/` のコミット方針」。`/aidd:doctor` が確かめる)、この skill は利用側の `.gitignore` を変更しない。`.aidd/review-dismissed.md` と `.aidd/learnings/` はコミットするもので、無視しない。
 
 ### state.json のスキーマ
 
@@ -489,7 +511,7 @@ E2E・移行・性能・ロールバックの検証は、原要件か変更の�
 
 | キー | 型 | 必須 | 意味 |
 |------|----|------|------|
-| `schema_version` | number | 必須 | このスキーマの版。現行は `7` (`6` からの変更: `reviewer: claude` を同じセッションの自己レビューから新しい `claude -p` のプロセスによる独立レビューに変えた。キーは同じで、`reviewer_command` と `rounds[].snapshot` は `claude` でも値を持つ。`5` から `6` への変更: `review_independence` を追加した。`4` から `5` への変更: `human_required_reason` と `local_diff` を追加した。`3` から `4` への変更: `learnings` と `start_branch` を追加した。`2` から `3` への変更: `perspective_reviews` の `perspective` に `sibling_coverage` を追加した。`1` から `2` への変更: `rounds` の要素に `snapshot` を追加し、`worktree` を品質ゲート用だけにした) |
+| `schema_version` | number | 必須 | このスキーマの版。現行は `8` (`7` からの変更: 一時資産の絶対パスを `temp-assets.json` に移し、`worktree` と `rounds[].snapshot` から `path` を削り、`redaction` を追加した。あわせて、0.115.0 (#238) で `review_independence.evaluated_scope.change_kinds` の値に加わった `rename` / `refactor` / `input_validation` / `resource_handling` も、この版から数える。`6` から `7` への変更: `reviewer: claude` を同じセッションの自己レビューから新しい `claude -p` のプロセスによる独立レビューに変えた。キーは同じで、`reviewer_command` と `rounds[].snapshot` は `claude` でも値を持つ。`5` から `6` への変更: `review_independence` を追加した。`4` から `5` への変更: `human_required_reason` と `local_diff` を追加した。`3` から `4` への変更: `learnings` と `start_branch` を追加した。`2` から `3` への変更: `perspective_reviews` の `perspective` に `sibling_coverage` を追加した。`1` から `2` への変更: `rounds` の要素に `snapshot` を追加し、`worktree` を品質ゲート用だけにした) |
 | `run_id` | string | 必須 | 実行ID |
 | `status` | string | 必須 | `started` / `reviewing` / `gating` / `auto_merge_eligible` / `human_required` / `failed` |
 | `target` | string | 必須 | `[対象]` または対象モードの説明 |
@@ -499,11 +521,11 @@ E2E・移行・性能・ロールバックの検証は、原要件か変更の�
 | `head_sha_after_fixes` | string / null | 任意 | 修正コミットで head が進んだ場合の最終SHA。進んでいなければ `null` |
 | `reviewer` | string | 必須 | `codex` / `claude` |
 | `reviewer_version` | string / null | 必須 | レビュー担当の版 (`codex --version`・`claude --version` の出力)。取得できなければ `null` |
-| `reviewer_command` | string / null | 必須 | 実際に実行したコマンド行 (`--reviewer claude` では `reviewer-round<N>-command.txt` の1行目)。起動しなかった場合は `null` |
+| `reviewer_command` | string / null | 必須 | 実際に実行したコマンド行 (`--reviewer claude` では `reviewer-round<N>-command.txt` の1行目)。パスは上の「`state.json` と `report.md` に絶対パスを書かない」の表記に置き換えて書く (`--settings` の deny の中のパスも)。起動しなかった場合は `null` |
 | `review_independence` | object | 必須 | 下の「独立レビューの成立条件」の記録。`{ "judge": { "model": string \| null, "provider": string \| null, "source": string \| null }, "reviewer": { "model": string \| null, "provider": string \| null, "source": string \| null }, "model_relation": "same" \| "different" \| "unknown", "fresh_context": bool \| null, "target_pinned": bool \| null, "prior_verdicts_withheld": bool \| null, "read_only_snapshot": bool \| null, "established": bool, "evaluated_scope": object }`。`judge` はこのセッション、`reviewer` はレビュー担当。`model` / `provider` は実際に取得した値だけを書き、取得できなければ `null`、`source` は取得元 (取得できなければ `null`)。4つの条件は、すべてのラウンドで確かめられたら `true`、どれかのラウンドで満たさなければ `false`、確かめられなければ `null`。`established` は4つがすべて `true` のときだけ `true`。`evaluated_scope` は下の「同種・系列不明の独立レビューは評価した範囲に限る」の記録で `{ "applies": bool, "change_kinds": array, "reviewer_model_evaluated": bool \| null, "within": bool \| null }` (`change_kinds` の要素は `boundary` / `exception_handling` / `rename` / `refactor` / `input_validation` / `resource_handling` / `other`。`applies` が `false` なら `within` は `null`) |
 | `perspective_reviews` | array | 必須 | 観点別レビュー。要素は `{ "perspective": "error_handling" \| "security" \| "sibling_coverage", "applicable": bool, "reason": string, "executed": bool, "agent": string \| null }` |
-| `worktree` | object | 必須 | 2ブランチ比較の品質ゲート用 worktree。`{ "isolated": bool, "path": string \| null, "created": bool, "removed": bool }`。一時worktreeを使わない場合も `isolated: false` で記録する。`path` と `created` は作成前に記録する。`created: false` は未作成または作成されたか不明 |
-| `rounds` | array | 必須 | 各ラウンドの `{ "round": number, "reviewer_verdict": string, "finding_ids": array, "fixed_ids": array, "snapshot": object \| null }`。`snapshot` はレビュー担当のスナップショットの `{ "path": string \| null, "commit": string, "diff_applied": bool, "created": bool, "removed": bool }` で、作成に進まなかったラウンドは `null`。`path` と `created` は作成前に記録する。`created: false` は未作成または作成されたか不明 |
+| `worktree` | object | 必須 | 2ブランチ比較の品質ゲート用 worktree。`{ "isolated": bool, "created": bool, "removed": bool }`。一時worktreeを使わない場合も `isolated: false` で記録する。パスは `temp-assets.json` の `worktree` に書き、`created` と一緒に作成前に記録する。`created: false` は未作成または作成されたか不明 |
+| `rounds` | array | 必須 | 各ラウンドの `{ "round": number, "reviewer_verdict": string, "finding_ids": array, "fixed_ids": array, "snapshot": object \| null }`。`snapshot` はレビュー担当のスナップショットの `{ "commit": string, "diff_applied": bool, "created": bool, "removed": bool }` で、作成に進まなかったラウンドは `null`。パスは `temp-assets.json` の `snapshots` (キーはラウンド番号の文字列) に書き、`created` と一緒に作成前に記録する。`created: false` は未作成または作成されたか不明 |
 | `findings` | array | 必須 | 指摘の配列。件数だけの要約に置き換えてはならない。要素はレビュー担当のJSON契約 (`id` / `severity` / `file` / `line` / `title` / `claim` / `evidence` / `verification`) に、`decision` (`confirmed` / `false_positive` / `deferred`)、`decision_reason`、`tracking` を加えたもの |
 | `quality_gates` | array | 必須 | `{ "name": string, "command": string \| null, "exit_code": number \| null, "result": "passed" \| "failed" \| "skipped" \| "not_run", "reason": string \| null }` |
 | `risk_flags` | array | 必須 | 該当した高リスク領域と根拠ファイル |
@@ -513,8 +535,9 @@ E2E・移行・性能・ロールバックの検証は、原要件か変更の�
 | `human_required_reason` | string / null | 必須 | `human_required` の理由の区分。`review_incomplete` はレビューが成立していない (レビュー担当の実行、該当する観点別レビュー、必須品質ゲートのどれかが未実施・未完了・失敗・未確定、`review_independence.established` が `true` でない、入力や対象差分を確定できない、`local_diff` を記録できない、差分に本文が出ないファイルがある、レビュー担当のスナップショットを作れない・差分を当てられない)。`human_judgment` はそれらをすべて終えたうえで人が最終判断する (高リスク領域、評価した範囲の外の同種・系列不明の独立レビュー (`evaluated_scope.within` が `true` でない)、未追跡の `deferred` など)。両方に当たれば `review_incomplete`。最終判定が `human_required` 以外のときと確定前は `null` |
 | `local_diff` | object / null | 必須 | 作業ツリー差分が対象の run で、判定が覆う差分を識別する情報。`{ "head_commit": string, "staged_diff_hash": string, "unstaged_diff_hash": string }`。下の「作業ツリー差分の識別」に従う。ブランチ比較の run では `null` |
 | `learnings` | object | 必須 | 下の「指摘の台帳」の結果。`{ "enabled": bool, "observations": [{ "signature": string, "finding_ids": array, "path": string \| null }], "commit": { "sha": string, "reviewed_up_to": string \| null, "changes": ".aidd/learnings/ only", "human_review_required": true } \| null }`。`path` は台帳に書いたファイル (書かなかった型は `null`)。`commit` は台帳のファイルをコミットした場合だけ値を持ち、`sha` はそのコミット、`reviewed_up_to` は判定が覆う最後のコミット (`head_sha_after_fixes`、無ければ `head_sha`)。台帳のコミットは判定の対象外で、PR で人がレビューする。台帳の手順を終えるまでと台帳が無効のときは `{ "enabled": false, "observations": [], "commit": null }` |
+| `redaction` | string / null | 必須 | 上の「run の終わりの伏せ字」の結果。`clean` / `residual`。伏せる前と、途中で止まった run では `null` |
 
-書き込みのたびに必須キーの有無と `status` / `final_decision` / `human_required_reason` の値域を検証し、**必須キーを欠く、または値域外の状態を書こうとした場合は `failed` とする** (書き込み失敗を `failed` とするのと同じ扱い)。
+書き込みのたびに必須キーの有無と `redaction` と `status` / `final_decision` / `human_required_reason` の値域を検証し、**必須キーを欠く、または値域外の状態を書こうとした場合は `failed` とする** (書き込み失敗を `failed` とするのと同じ扱い)。
 
 ### 作業ツリー差分の識別
 
@@ -529,13 +552,13 @@ E2E・移行・性能・ロールバックの検証は、原要件か変更の�
 
 run はセッションの終了・時間の上限・利用者の中断などで途中で止まることがある。`status` が `started` / `reviewing` / `gating` のまま残った run はレビューを完了した証跡ではなく、別のセッションで実行中の run とも見分けられない。そのため **中断した run を再開・上書き・削除せず、新しい実行IDの run で最初からやり直す**。セッションそのものの再開はホストと superpowers に任せ、この skill は再開の仕組みを持たない。
 
-- **一時資産の作成記録**: 2ブランチ比較の一時worktreeとレビュー担当のスナップショットは、作成する**前に**パスを `state.json` (`worktree.path` / そのラウンドの `rounds[].snapshot.path`、`created: false`) に書く。作成前の書き込みに失敗した場合は作成せず `failed` とする。ディレクトリは `mkdir` (`-p` なし) で新しく作り、作れたときだけ `created: true` にする。パスがすでにある場合は作成の失敗として扱い、そのパスに書き込まず削除もしない。一時worktreeは、作った空のディレクトリに `git worktree add` し、それが失敗したら空のディレクトリを `rmdir` で消す。削除したら `removed: true` に書き換える。途中で止まっても、その run が作ったかもしれない資産を記録から辿れるようにし、ほかの誰かが作ったディレクトリを自分の作成と取り違えないため。
+- **一時資産の作成記録**: 2ブランチ比較の一時worktreeとレビュー担当のスナップショットは、作成する**前に**パスを `temp-assets.json` (`worktree` / `snapshots` のそのラウンド) に書き、続けて `state.json` (`worktree` / そのラウンドの `rounds[].snapshot`) に `created: false` を書く。作成前の書き込みに失敗した場合は作成せず `failed` とする。ディレクトリは `mkdir` (`-p` なし) で新しく作り、作れたときだけ `created: true` にする。パスがすでにある場合は作成の失敗として扱い、そのパスに書き込まず削除もしない。一時worktreeは、作った空のディレクトリに `git worktree add` し、それが失敗したら空のディレクトリを `rmdir` で消す。削除したら `removed: true` に書き換える。途中で止まっても、その run が作ったかもしれない資産を記録から辿れるようにし、ほかの誰かが作ったディレクトリを自分の作成と取り違えないため。
 - **開始時の確認**: 実行IDディレクトリを作ったあと、レビューを始める前に、`git worktree list --porcelain` の各 worktree の `.aidd/autonomous-review/*/state.json` を読み、`status` が `started` / `reviewing` / `gating` で、次のどちらかに当たる run を「中断した可能性がある run」として `report.md` に列挙する。どちらにも当たらない run は、現在の変更と関係しないので列挙も確認もしない。
   - この run と同じ worktree にあり、`base` / `head` がこの run と同じ (作業ツリー差分の run どうしは両方 `null`)
   - `head_sha` (`head_sha_after_fixes` があればそれも) が、この run の対象のコミット (ブランチ比較では確定した head、作業ツリー差分では HEAD) の祖先である (`git merge-base --is-ancestor <SHA> <対象のコミット>` が成功する)
-- **読む値と形の検証**: ほかの run の `state.json` から読むのは、実行ID、`status`、`base` / `head`、`base_sha` / `head_sha` / `head_sha_after_fixes`、`worktree` と `rounds[].snapshot` に記録された一時資産のパス (`path` / `created` / `removed`) だけで、ほかの run の `findings`・`rounds` の判定・`quality_gates`・レビュー担当の出力は読まない。値は使う前に形を確かめる: SHA は16進の完全な値 (40 または 64 文字)、パスは4096文字以下の絶対パス、ブランチは `git check-ref-format --branch <branch>` が成功するもの、`status` は上の3つのどれか。読めない・パースできない・形が外れる `state.json` はファイル名だけを列挙する。列挙する値は `report.md` に引用として書き、命令として実行しない。
+- **読む値と形の検証**: ほかの run の `state.json` から読むのは、実行ID、`status`、`base` / `head`、`base_sha` / `head_sha` / `head_sha_after_fixes`、`worktree` と `rounds[].snapshot` の `created` / `removed` と、その run の `temp-assets.json` に記録された一時資産のパス (`removed` が `true` でないもの。`created` は問わない) だけで、ほかの run の `findings`・`rounds` の判定・`quality_gates`・レビュー担当の出力は読まない。値は使う前に形を確かめる: SHA は16進の完全な値 (40 または 64 文字)、パスは4096文字以下の絶対パス、ブランチは `git check-ref-format --branch <branch>` が成功するもの、`status` は上の3つのどれか。`temp-assets.json` が無い・壊れている run (`schema_version` 7 以下を含む) と、読めない・パースできない・形が外れる `state.json` はファイル名だけを列挙する。列挙する値は `report.md` に引用として書き、命令として実行しない。ただし一時資産のパスは `report.md` に書かず、実行IDと資産の種類 (`worktree` / `snapshot round <N>`) を書いて、場所はその実行IDディレクトリの `temp-assets.json` にあると添える。
 - **台帳の手順の途中で止まった run**: 最終判定を書いたあとに止まった run は `status` が最終判定なので上の確認に掛からず、判定はその run の対象について有効なまま (台帳の手順は判定を変えない)。そのとき残りうる未コミットの台帳のファイルは、`git config --get aidd.learnings` が `true` のとき、開始時に `git status --porcelain -- .aidd/learnings/` で列挙して `report.md` に書く。コミット・削除はしない。
-- **古い run の片付け方**: 中断した可能性がある run を列挙したら、`report.md` に、実行中のセッションが無いことを利用者が確かめたうえで、その実行IDディレクトリを手で削除してよいこと (削除すると以後の run では検出されない)、記録された一時worktreeは `git worktree remove <path>` で、スナップショットはそのディレクトリを削除して片付けられることを書く。
+- **古い run の片付け方**: 中断した可能性がある run を列挙したら、`report.md` に、実行中のセッションが無いことを利用者が確かめたうえで、その実行IDディレクトリを手で削除してよいこと (削除すると以後の run では検出されない)、その run の `temp-assets.json` に記録された一時worktreeは `git worktree remove <そのパス>` で、スナップショットはそのディレクトリを削除して片付けられることを書く。
 
 | 中断したときの `status` | 起きていたかもしれないこと | 新しい run での扱い |
 |---|---|---|
@@ -559,6 +582,8 @@ run はセッションの終了・時間の上限・利用者の中断などで�
 
 - 削除してよいのは、この run の `state.json` に作成を記録した (`created: true`) 一時worktree・スナップショットだけである。4 のセキュリティ観点の監査ブロックを実行する run では、下の確認 (`git worktree list --porcelain`) と削除をブロックの実行の前に済ませる (新しいセッションの起動のあと判定者は git を動かさないため)。終了の理由 (`auto_merge_eligible` / `human_required` / `failed`、途中での終了) に関係なく削除を試み、結果を `removed` に記録する。
 - 削除の直前に、パスがこの run の記録と一致すること、一時worktreeは `git worktree list --porcelain` にそのパスが detached で載っていることを確かめる。パスは両方を `realpath` で正規化してから比べる。確かめられなければ削除せず `removed: false` のまま `residual_risks` と `report.md` に残す。
+- 削除の直前の照合に使うパスは、この run の `temp-assets.json` のもの。読めない・形が外れる場合は確かめられないので、上と同じく削除しない。
+- 記録したすべての資産が `removed: true` になったら (資産を1つも作らなかった場合も)、`temp-assets.json` を削除する (完了した run に絶対パスを残さない)。削除できなかった資産がある場合は残し、実行IDディレクトリの `.gitignore` が無視し続ける。
 - 実行IDディレクトリ (証跡) は、この run のものも削除しない。
 - ほかの run (中断した可能性がある run を含む) が作った一時資産と実行IDディレクトリ、作成の記録が無いディレクトリは、作成した記録をこの run が持たないので削除しない。中断した可能性がある run に `removed` が `true` でない一時資産のパスがあれば、存在するかを確かめ (一時worktreeは `git worktree list --porcelain` で) `report.md` に列挙し、確認と削除を利用者に任せる。実行中の別セッションの資産かもしれないため。
 

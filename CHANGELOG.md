@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.120.0 (2026-11-30)
+
+- `autonomous-review`: 一時worktree・スナップショットの絶対パスを `state.json` から外し、実行IDディレクトリの `temp-assets.json` だけに書くようにした (#255)。同じディレクトリに `temp-assets.json` だけを無視する `.gitignore` を先に書き、記録したすべての資産を削除できたら `temp-assets.json` を消す。`state.json` の版を 8 にし、`worktree` と `rounds[].snapshot` から `path` を削って `redaction` を足した。0.115.0 (#238) が版を上げずに足した `evaluated_scope.change_kinds` の値 (`rename`・`refactor`・`input_validation`・`resource_handling`) と、評価した言語の条件も、版 8 の変更として数える。`state.json` と `report.md` にはリポジトリからの相対パスと置き換え記号 (`<snapshot>`・`<worktree>`・`<home>`) だけを書く。run の終わりに、終了の理由に関係なく、実行IDディレクトリ直下の生の出力を `scripts/redact-local-paths.py` (#254) で伏せ、`--check` の結果を `redaction` に書く。`git add -A` で生の出力 (stderr・`gate-*.txt` など) の一時ディレクトリやホームのパスが公開リポジトリの履歴に入っていたため
+- `.aidd/` のコミット方針を `docs/guides/project-setup.md` に明記した (#255)。実行の記録 (`.aidd/autonomous-review/`・`.aidd/issue-implement/`) はコミットせず、設定と人の判断 (`review-dismissed.md`・`learnings/` など) はコミットする。`/aidd:doctor` の項目13が、利用側の `.gitignore` が実行の記録を無視しているか・コミットするものを無視していないかを `git check-ignore` で確かめて案内する (`.gitignore` は書き換えない)
+- design-doc・adr・test-perspectives・review-loop・design-sync・issue-split: 書く文章にローカルの絶対パスを書かず、リポジトリからの相対パスで書く規則を足した (#255)
+- `scripts/check-local-paths.sh` を `templates/check-local-paths.sh` に移し、利用側の GitHub Actions の雛形 `templates/check-local-paths.yml.template` を足した (#255)。aidd 自身の CI も同じファイルを実行する (写しを持たず、配るものを毎回動かすため)。`templates/CLAUDE.md.template` に、絶対パスを書かない規則と `.aidd/` のコミット方針を足した
+- `tests/consumer-path-leak-test.sh`: 利用側を模した使い捨てのリポジトリで、伏せた run の記録を `git add -A` してコミットしても絶対パスが履歴に入らないこと、伏せていない記録と絶対パス入りの aidd の文書がコミットの前に止まること、`<USER>`・`~` は止まらないこと、雛形の CI が当たることを確かめる (#255 の完了の条件)
+
 ## 0.119.0 (2026-11-30)
 
 - `tool-reminder.sh`: `git -C $W/r commit`・`cd "$dir" && git commit` のように、git add / git commit を実行するディレクトリ (`git -C` の値か `cd` の先) に変数・コマンド置換・`~名前`・ワイルドカード・ブレース展開があるときは、原因を名指しした理由で拒否するようにした (#260)。hook はコマンドを実行せずに読むので `$W` を展開できず、文字どおりのディレクトリで `git rev-parse` が失敗して「git で列挙できなかった」と拒否していたため、利用者もモデルも `git status` や pathspec を疑ってしまった。台帳の検査は同じコミットを黙って通していた (fail-open)。拒否は保つ (変数のときだけ通すと `git -C "$HOME/..."` が素通りになる)。理由は、パスを書き下すか、別のコマンドで先に `cd` してから変数を使わずに git commit することを案内する。git add / git commit / git am に渡したパスに変数・コマンド置換があるときも同じ形で拒否する (以前は文字どおりのパスを列挙して何も無いとみなし、通していた)。ワイルドカードのパスは git が自分で解決するので、今までどおり検査する

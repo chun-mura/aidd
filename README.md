@@ -124,7 +124,7 @@ Claude Code に入れた aidd と、この Cursor 用プラグインは併用し
 | [`adr/`](skills/adr/SKILL.md) | アーキテクチャ決定記録を `docs/adr/NNNN-<slug>.md` に作成する (1 ADR = 1 決定) | `/aidd:adr` | `$aidd:adr` | `/adr` |
 | [`design-doc/`](skills/design-doc/SKILL.md) | 要件から design-review の6観点に対応した設計書を生成し `docs/design/` に保存する。採否の判断が残る変更では、構造の違う候補を比べた「検討した案」も書く | `/aidd:design-doc` | `$aidd:design-doc` | `/design-doc` |
 | [`design-sync/`](skills/design-sync/SKILL.md) | 設計書と実装の乖離を検知し、status を最新化する | `/aidd:design-sync` | `$aidd:design-sync` | `/design-sync` |
-| [`doctor/`](skills/doctor/SKILL.md) | aidd/superpowers の導入状態・版の整合・hooks・Codex custom agents・利用側の sandbox 設定を診断する (`--hooks` で hook の動作も確かめる。`--assurance <qualification.json>` で明示選択した保証構成の主張ごとの状態を報告する) | `/aidd:doctor` | `$aidd:doctor` | `/doctor` |
+| [`doctor/`](skills/doctor/SKILL.md) | aidd/superpowers の導入状態・版の整合・hooks・Codex custom agents・利用側の sandbox 設定・`.aidd/` のコミット方針 (`.gitignore`) を診断する (`--hooks` で hook の動作も確かめる。`--assurance <qualification.json>` で明示選択した保証構成の主張ごとの状態を報告する) | `/aidd:doctor` | `$aidd:doctor` | `/doctor` |
 | [`infra-audit/`](skills/infra-audit/SKILL.md) | 利用側プロジェクトの静的解析・重複コード検出・多OS CI の導入状況を診断する | `/aidd:infra-audit` | `$aidd:infra-audit` | `/infra-audit` |
 | [`issue-implement/`](skills/issue-implement/SKILL.md) | issue 1本を着手ゲートから完了報告まで進める入口 (実装の中身は superpowers と既存資産に委ね、push・PR作成はしない。止まるたびに終了状態を `.aidd/issue-implement/<実行ID>/outcome.json` に残す。テスト観点・コードレビュー・必要な監査が終わっていなければ `done` にしない。画面・エントリポイントを足す・変える差分は起動確認の扱いを書く) | `/aidd:issue-implement` | `$aidd:issue-implement` | `/issue-implement` |
 | [`test-perspectives/`](skills/test-perspectives/SKILL.md) | 実装対象・変更差分からテスト観点を洗い出し、BVA/ECP 適用フラグを付ける (手法の導出は stdd) | `/aidd:test-perspectives` | `$aidd:test-perspectives` | `/test-perspectives` |
@@ -180,6 +180,7 @@ Claude Code に入れた aidd と、この Cursor 用プラグインは併用し
 | [`design-perspectives.md.template`](templates/design-perspectives.md.template) | `.aidd/design-perspectives.md` の出発点。可観測性・プロジェクト固有観点 (design-review の Agent 4 が読む) |
 | [`asset-overlap-prompt-hook.json.template`](templates/asset-overlap-prompt-hook.json.template) | 資産の重複を厳格に止めたい利用側向けの prompt 型 hook (既定では無効)。`scripts/generate-asset-index.py` が生成する |
 | [`assurance-claims.md.template`](templates/assurance-claims.md.template) | 明示選択の保証構成で、主張ごとの対象版・前提・証拠・限界・責任者・状態を記録する (規則は [保証条件と責任分担](docs/assurance/contract.md)。コピーしただけでは採用にならない) |
+| [`check-local-paths.sh`](templates/check-local-paths.sh) / [`check-local-paths.yml.template`](templates/check-local-paths.yml.template) | 追跡しているファイルのローカルの絶対パスを CI で止める検査と、利用側の GitHub Actions の雛形 (aidd 自身の CI も同じスクリプトを実行する) |
 | [`aidd-hook-log.sh`](templates/aidd-hook-log.sh) | 利用側の hook を包み、発火と失敗を `~/.claude/aidd/` 配下に記録するラッパー (`/aidd:asset-audit` が読む) |
 
 雛形ごとの使い方と制約は [templates/README.md](templates/README.md)。
@@ -222,7 +223,7 @@ Claude Code に入れた aidd と、この Cursor 用プラグインは併用し
 4. **重複禁止**: superpowers・reqd・estimate・uidd・stdd・グローバル資産と被る機能は作らず、ポインタのみ記載
 5. **受動ドキュメント禁止**: セッション中に効かせたい知見は docs でなく skills (自動トリガ) か hooks (強制) にする
 6. **パイプライン変更時の評価**: `skills/design-review/SKILL.md`・`agents/refuter.md`・`agents/design-arbiter.md`・`agents/security-reviewer.md`・`agents/reviewer.md` のプロンプトを変更するリリースは、リリース前に `/aidd:eval` を実行し結果を `tests/eval/results/` に残す (退行の検知はこの記録の比較でのみ可能)
-7. **ローカルの絶対パスを書かない**: コミットするファイルにローカルの絶対パス (`/Users/<名前>/` など) を書かない。公開リポジトリで開発者のユーザー名が公開されるため。CI が `scripts/check-local-paths.sh` で検査する (手元でも `bash scripts/check-local-paths.sh` で実行できる)。実行の記録のように、ローカルのパスやユーザー名が混ざる出力をコミットするときは、`python3 scripts/redact-local-paths.py <ファイル>` で伏せ、`--check` で残っていないことを確かめる (`/aidd:eval` は抽出と凍結の前にこれを使う)
+7. **ローカルの絶対パスを書かない**: コミットするファイルにローカルの絶対パス (`/Users/<名前>/` など) を書かない。公開リポジトリで開発者のユーザー名が公開されるため。CI が `templates/check-local-paths.sh` (利用側に配る雛形と同じファイル) で検査する (手元でも `bash templates/check-local-paths.sh` で実行できる)。実行の記録のように、ローカルのパスやユーザー名が混ざる出力をコミットするときは、`python3 scripts/redact-local-paths.py <ファイル>` で伏せ、`--check` で残っていないことを確かめる (`/aidd:eval` は抽出と凍結の前にこれを使う)
 
 ## 設計ドキュメント
 

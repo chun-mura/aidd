@@ -587,7 +587,7 @@ grep -F -- 'Bash ツールの `timeout` パラメータ' "$command_file"
 grep -F -- 'codex login status < /dev/null' "$command_file"
 grep -F -- '--output-last-message' "$command_file"
 grep -F -- '`proceeding` を含む警告は失敗ではない' "$command_file"
-grep -F -- '現行は `7`' "$command_file"
+grep -F -- '現行は `8`' "$command_file"
 # Evidence bound to the reviewed diff and to a finished review (#122); tool-reminder.sh reads it.
 grep -F -- '| `human_required_reason` | string / null | 必須 |' "$command_file"
 grep -F -- '`review_incomplete` はレビューが成立していない' "$command_file"
@@ -711,7 +711,7 @@ grep -F -- '該当する観点別レビューが成立していないので `hum
 # creating them, and remove only what this run recorded creating.
 grep -F -- '### 中断と再実行' "$command_file"
 grep -F -- '**中断した run を再開・上書き・削除せず、新しい実行IDの run で最初からやり直す**' "$command_file"
-grep -F -- '作成する**前に**パスを `state.json`' "$command_file"
+grep -F -- '作成する**前に**パスを `temp-assets.json`' "$command_file"
 grep -F -- '作成前の書き込みに失敗した場合は作成せず `failed` とする' "$command_file"
 grep -F -- '| `reviewing` |' "$command_file"
 grep -F -- '| `gating` |' "$command_file"
@@ -734,7 +734,7 @@ grep -F -- 'この run と同じ worktree にあり、`base` / `head` がこの 
 grep -F -- '`git merge-base --is-ancestor <SHA> <対象のコミット>` が成功する' "$command_file"
 grep -F -- 'その実行IDディレクトリを手で削除してよいこと' "$command_file"
 grep -F -- '`mkdir` (`-p` なし) で新しく作り、作れたときだけ `created: true` にする。パスがすでにある場合は作成の失敗として扱い' "$command_file"
-grep -F -- '`path` と `created` は作成前に記録する。`created: false` は未作成または作成されたか不明' "$command_file"
+grep -F -- '`created` と一緒に作成前に記録する。`created: false` は未作成または作成されたか不明' "$command_file"
 grep -F -- '中断した可能性がある run に `base` が `null` のものがあれば利用者に知らせ、AskUserQuestion で「`--base` を付けたブランチ比較に切り替える」' "$command_file"
 grep -F -- '止める場合と回答が無い場合は `human_required` (`human_required_reason` は `review_incomplete`) として終了する' "$command_file"
 grep -F -- '作業ディレクトリの HEAD がこの run の対象のコミット (head) を指し、作業ツリーに未コミット・ステージ済みの差分がある場合' "$command_file"
@@ -1434,7 +1434,7 @@ grep -F -- 'このセッションでの自己レビューに代えない' "$comm
 grep -F -- '| 条件 | キー | 満たす場合 (`--reviewer codex`) | 満たす場合 (`--reviewer claude`) |' "$command_file"
 grep -F -- '`established` が `true` でない run は、レビュー担当に関わらず `human_required` (`human_required_reason` は `review_incomplete`) とし、`auto_merge_eligible` にしない' "$command_file"
 grep -F -- '`--reviewer claude` では `model_relation` を `different` にしない' "$command_file"
-grep -F -- '現行は `7`' "$command_file"
+grep -F -- '現行は `8`' "$command_file"
 # every claude -p the skill prescribes carries a budget
 python3 - "$command_file" <<'BUDGET'
 import re, sys
@@ -1709,3 +1709,30 @@ cr_setup; : >"$cr_run/reviewer-round1-stream.txt"
 cr_refused 'reviewer-round1-stream.txt already exists'
 cr_setup; cr_snap="$cr_tmp/work/snapin"; mkdir "$cr_snap"
 cr_refused 'the snapshot must be outside the work dir and the run dir'
+
+# Absolute paths stay out of what a consumer may commit (#255): temporary asset paths live only in
+# temp-assets.json, which the run directory's own .gitignore ignores and cleanup deletes; state.json
+# and report.md use repo-relative paths and placeholders; raw outputs are redacted at the end.
+grep -F -- '1. `.gitignore`: `temp-assets.json` と `temp-assets.json.tmp` の2行だけ' "$command_file"
+grep -F -- '`git check-ignore -q --no-index -- <実行IDディレクトリ>/temp-assets.json` が0で終わること' "$command_file"
+grep -F -- 'どれかに失敗したら `temp-assets.json` を作らずに `failed` とする' "$command_file"
+grep -F -- '全体を `temp-assets.json.tmp` に書いてから `rename` で差し替える' "$command_file"
+grep -F -- '**`state.json` と `report.md` に絶対パスを書かない**' "$command_file"
+grep -F -- '記録用の表記で、実行には使わない' "$command_file"
+grep -F -- '#### run の終わりの伏せ字' "$command_file"
+grep -F -- '`../../scripts/redact-local-paths.py` を解決した**絶対パス**で呼ぶ' "$command_file"
+grep -F -- 'シンボリックリンクとディレクトリは辿らずに飛ばす' "$command_file"
+grep -F -- '成否に関係なく元の権限に戻す' "$command_file"
+grep -F -- '| `redaction` | string / null | 必須 |' "$command_file"
+grep -F -- '`removed` が `true` でないもの。`created` は問わない' "$command_file"
+grep -F -- 'ただし一時資産のパスは `report.md` に書かず' "$command_file"
+grep -F -- '記録したすべての資産が `removed: true` になったら (資産を1つも作らなかった場合も)、`temp-assets.json` を削除する' "$command_file"
+grep -F -- 'この skill は利用側の `.gitignore` を変更しない' "$command_file"
+for gone in '"path": string \| null, "created": bool' '"path": string \| null, "commit": string' '`worktree.path`' '`rounds[].snapshot.path`'; do
+  if grep -F -- "$gone" "$command_file"; then
+    echo "state.json still records a temporary asset path: $gone" >&2
+    exit 1
+  fi
+done
+grep -F -- '`security-review run: launching` の行が出た run は伏せない' "$command_file"
+grep -F -- 'パスは上の「`state.json` と `report.md` に絶対パスを書かない」の表記に置き換えて書く' "$command_file"

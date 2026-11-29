@@ -1,6 +1,6 @@
 ---
 name: doctor
-description: aidd/superpowers の導入状態・バージョン整合・hooks 実行可否・Codex custom agents の導入・利用側の sandbox 設定と、明示選択した保証構成の適合判定を診断する
+description: aidd/superpowers の導入状態・バージョン整合・hooks 実行可否・Codex custom agents の導入・利用側の sandbox 設定と `.aidd/` のコミット方針 (`.gitignore`)・明示選択した保証構成の適合判定を診断する
 disable-model-invocation: true
 argument-hint: "[--hooks] [--assurance <qualification.json>]"
 ---
@@ -50,6 +50,7 @@ aidd プラグインの動作環境を診断してください。各チェック
    - **doctor は適合を判定しない**。`適合` は、開発の実行と分けた判定者の判定を `qualify.py` が規則に照らして通したときだけ出る。doctor を実行しているセッションが設定ファイルの判定欄・承認欄・例外を書き換えて結果を変えない。`fixture` の証拠は `未確認` (`fixture-only`) と書き、実際の VM・CI での成功と書かない
    - 項目10–11 (`--hooks`) の結果は表の下に補足として並べてよいが、hook は fail-open の助言なので主張の証拠にしない。要件の追跡 (`AC-SPEC-*` の `trace`) は issue-implement の完了報告の要件対応表を引用する
    - 構成全体が `適合` でないことは doctor の FAIL ではない (`未確認` / `不適合` の主張を列挙するだけ)。`qualify.py` が見つからない・python3 が無いときは WARN にし、`適合` とも `未確認` とも書かない
+13. **`.aidd/` のコミット方針**: 利用側の作業ディレクトリが git のリポジトリのときだけ、下の `# Item 13:` で、実行の記録 (`.aidd/autonomous-review/`・`.aidd/issue-implement/`) が `.gitignore` で無視されているか、コミットするもの (`.aidd/review-dismissed.md`・`.aidd/learnings/`) が無視されていないかを `git check-ignore --no-index` で見る。方針の正本は `docs/guides/project-setup.md` の「`.aidd/` のコミット方針」で、doctor はそれを確かめるだけ。実行の記録が無視されていなければ WARN にし、`.gitignore` に足す行を示す (生の出力にローカルの絶対パスが入りうるため。autonomous-review は run の終わりに伏せるが、途中で止まった run は伏せられないまま残る)。コミットするものが無視されていれば WARN にし、その行を外すよう案内する。**`.gitignore` は書き換えない**。git のリポジトリでなければ skip、`git check-ignore` が 0・1 以外で終われば「未確認」と書く
 
 各項目を実行するには Bash tool で以下相当のコマンドを使う:
 
@@ -404,6 +405,34 @@ elif [ -z "$AIDD_PLUGIN_ROOT" ]; then
 else
   python3 -I -B "$AIDD_PLUGIN_ROOT/examples/assurance/qualification/qualify.py" --config "$config" ${artifact:+--artifact "$artifact"}
   echo "assurance: exit $? (0 only when the whole configuration is 適合)"
+fi
+```
+
+項目13は次のコマンドで実行する:
+
+```bash
+# Item 13: .aidd/ commit policy in the consumer .gitignore. Read-only: never edits .gitignore.
+# Canonical policy: docs/guides/project-setup.md, section on the .aidd/ commit policy.
+if ! top=$(git rev-parse --show-toplevel 2>/dev/null); then
+  echo "aidd commit policy: skip (not a git repository)"
+else
+  # <want: ignored|kept> <probe path> <.gitignore line>
+  while read -r want probe line; do
+    git -C "$top" check-ignore -q --no-index -- "$probe"
+    rc=$?
+    case "$want:$rc" in
+      ignored:0) echo "aidd commit policy: OK $line is ignored (run records)" ;;
+      kept:1) echo "aidd commit policy: OK $line is not ignored (committed)" ;;
+      ignored:1) echo "aidd commit policy: WARN $line is not ignored; add this line to .gitignore: $line" ;;
+      kept:0) echo "aidd commit policy: WARN $line is ignored; remove the matching .gitignore line so it is committed" ;;
+      *) echo "aidd commit policy: 未確認 $line (git check-ignore exit $rc)" ;;
+    esac
+  done <<'EOF'
+ignored .aidd/autonomous-review/aidd-doctor-probe/state.json /.aidd/autonomous-review/
+ignored .aidd/issue-implement/aidd-doctor-probe/outcome.json /.aidd/issue-implement/
+kept .aidd/review-dismissed.md /.aidd/review-dismissed.md
+kept .aidd/learnings/aidd-doctor-probe.json /.aidd/learnings/
+EOF
 fi
 ```
 
