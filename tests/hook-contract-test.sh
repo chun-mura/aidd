@@ -2855,3 +2855,92 @@ printf '%s\n' "$out" | grep -F 'git で列挙できなかった'
 [ "$(failing_hook ls-files "$ledger_repo" 'git commit -m x' | decision_of)" = none ]
 # Without a commit in the command nothing is listed, so a failing git does not matter.
 [ -z "$(failing_hook diff "$ledger_repo" 'git add app.sh')" ]
+
+# --- Home paths (#254, #255): git commit is denied when a file it takes holds this machine's home
+# directory, as a path or as Claude Code's temp dir form (/ and . become -). Only the hook user's
+# own HOME is matched; reasons give file:line, never the text.
+home_repo="$tmp_dir/home-repo"
+git init -q --template= -b main "$home_repo"
+echo base > "$home_repo/app.sh"
+git -C "$home_repo" add app.sh
+git -C "$home_repo" commit -qm 'chore: base'
+fake_home="$tmp_dir/Users/alice"
+mkdir -p "$fake_home"
+encoded=$(python3 -c 'import re, sys; print(re.sub(r"[^A-Za-z0-9]", "-", sys.argv[1]))' "$fake_home")
+home_hook() { HOME="$fake_home" hook "$@"; }
+# home_decision ARGS: the decision of home_hook, "none" for an empty reply.
+home_decision() { local out; out=$(home_hook "$@"); if [ -z "$out" ]; then echo none; else printf '%s\n' "$out" | decision_of; fi; }
+# home_denied ARGS: home_hook denies with the home path reason (other checks may deny too).
+home_denied() { home_hook "$@" | grep -Fq 'ホームディレクトリのパス (ユーザー名を含む)'; }
+home_reset() { git -C "$home_repo" reset -q; rm -f "$home_repo/notes.md" "$home_repo/new.md"; git -C "$home_repo" checkout -q -- app.sh; }
+
+# A staged file with the path or the temp dir form is denied; the reason shows file:line only.
+for leak in "$fake_home/work/app.sh" "/private/tmp/claude-501/${encoded}-workspace/x" "$(printf '%s' "$fake_home" | tr '[:lower:]' '[:upper:]')/x"; do
+  printf 'line one\nsee %s here\n' "$leak" > "$home_repo/notes.md"
+  git -C "$home_repo" add notes.md
+  out=$(home_hook PreToolUse "$home_repo" 'git commit -m x')
+  [ "$(printf '%s\n' "$out" | decision_of)" = deny ] || { echo "not denied: home form $leak" >&2; exit 1; }
+  printf '%s\n' "$out" | grep -F 'notes.md:2 (staged)'
+  if printf '%s\n' "$out" | grep -Fqi -e alice -e "$fake_home"; then
+    echo "home path denial echoed the matched text" >&2
+    exit 1
+  fi
+  home_reset
+done
+
+# Masked forms, other users' names and a longer name that starts with this one pass.
+printf '%s\n' '~/work/x' '/Users/<USER>/x' '-Users-<USER>-x' "${fake_home}x/work" "${encoded}x" '/home/user/app' > "$home_repo/notes.md"
+git -C "$home_repo" add notes.md
+[ "$(home_decision PreToolUse "$home_repo" 'git commit -m x')" = none ]
+home_reset
+
+# A HOME that is /, one level deep or unset holds no name: nothing is checked.
+printf '/root/x\n' > "$home_repo/notes.md"
+git -C "$home_repo" add notes.md
+for h in / /root ''; do
+  out=$(HOME="$h" hook PreToolUse "$home_repo" 'git commit -m x')
+  if printf '%s\n' "$out" | grep -Fq 'ホームディレクトリのパス'; then echo "checked with HOME=$h" >&2; exit 1; fi
+done
+home_reset
+
+# Files that git add / git commit in the same command will stage are read before they are staged.
+printf 'see %s\n' "$fake_home/x" > "$home_repo/new.md"
+for command in 'git add new.md && git commit -m x' 'git add . && git commit -m x' 'git add -A && git commit -m x' \
+  'git commit -m x -- new.md'; do
+  home_denied PreToolUse "$home_repo" "$command" || { echo "not denied: $command" >&2; exit 1; }
+done
+printf 'see %s\n' "$fake_home/x" >> "$home_repo/app.sh"
+for command in 'git commit -a -m x' 'git add -u && git commit -m x'; do
+  home_denied PreToolUse "$home_repo" "$command" || { echo "not denied: $command" >&2; exit 1; }
+done
+# git add alone is not judged; naming an unrelated clean path is not denied.
+[ -z "$(home_hook PreToolUse "$home_repo" 'git add new.md')" ]
+git -C "$home_repo" checkout -q -- app.sh
+[ "$(home_decision PreToolUse "$home_repo" 'git commit -m x -- app.sh')" = none ]
+home_reset
+
+# The index is read: fixing the working tree without restaging still denies.
+printf 'see %s\n' "$fake_home/x" > "$home_repo/notes.md"
+git -C "$home_repo" add notes.md
+printf 'fixed\n' > "$home_repo/notes.md"
+home_denied PreToolUse "$home_repo" 'git commit -m x'
+git -C "$home_repo" add notes.md
+[ "$(home_decision PreToolUse "$home_repo" 'git commit -m x')" = none ]
+# PostToolUse never denies.
+if home_hook PostToolUse "$home_repo" 'git commit -m x' | grep -Fq '"permissionDecision"'; then
+  echo "PostToolUse returned a permission decision" >&2
+  exit 1
+fi
+home_reset
+
+# A staged deletion leaks nothing.
+printf 'see %s\n' "$fake_home/x" > "$home_repo/notes.md"
+git -C "$home_repo" add notes.md
+git -C "$home_repo" commit -qm 'chore: leak'
+git -C "$home_repo" rm -q notes.md
+[ "$(home_decision PreToolUse "$home_repo" 'git commit -m x')" = none ]
+
+# When git cannot list the files, the commit is denied rather than passed unchecked.
+out=$(HOME="$fake_home" failing_hook diff "$home_repo" 'git commit -m x')
+[ "$(printf '%s\n' "$out" | decision_of)" = deny ]
+printf '%s\n' "$out" | grep -F 'ホームディレクトリのパスを検査できず'

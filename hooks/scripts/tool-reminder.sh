@@ -1225,6 +1225,149 @@ def load_learnings():
         return None
 
 
+# --- home paths (#254, #255): a commit must not publish the user's home directory -----------
+# Only this machine's own $HOME (and its realpath) and Claude Code's temp dir form of it
+# (-Users-<name>-...) are matched, so other users' home paths in a consumer's code pass.
+# Every file the commit can take is read: the index, and files that git add / git commit in
+# the same command will stage. Reasons name file:line only, never the matched text.
+HOME_DENY = ("aidd: コミットに入るファイルに、このマシンのホームディレクトリのパス (ユーザー名を含む) があるため git commit を拒否した。"
+             "公開リポジトリではユーザー名が公開される。該当する行を ~・<USER>・リポジトリからの相対パスに書き換えてステージし直すこと。")
+HOME_UNLISTED = ("aidd: コミットに入るファイルを git で列挙できなかったため、ホームディレクトリのパスを検査できず git commit を拒否した"
+                 " (検査せずに通さない)。git status で git が動くか、git add / git commit に渡したパスが正しいかを確かめること。")
+HOME_FAILED = ("aidd: ホームディレクトリのパスの検査が途中で失敗したため git commit を拒否した (検査せずに通さない)。"
+               "git diff --cached で、コミットに入るファイルにホームディレクトリのパスが無いかを確かめること。")
+HOME_LIST_LIMIT = 20
+HOME_READ_BYTES = 8 * 1024 * 1024
+
+
+def home_pattern():
+    """Bytes regex for this user's home path forms, or None when HOME is unset, / or one level
+    deep (/root): such a home holds no personal name."""
+    home = env.get("HOME", "")
+    forms = set()
+    for value in {home, os.path.realpath(home) if home else ""}:
+        value = value.rstrip("/")
+        if not value.startswith("/") or value.count("/") < 2:
+            continue
+        # A path form ends at a character a name cannot continue with; the temp dir form
+        # (/ and . become -) goes on with "-" before the next component.
+        forms.add(re.escape(os.fsencode(value)) + rb"(?![A-Za-z0-9._-])")
+        forms.add(re.escape(os.fsencode(re.sub(r"[^A-Za-z0-9]", "-", value))) + rb"(?![A-Za-z0-9._])")
+    if not forms:
+        return None
+    return re.compile(b"|".join(sorted(forms, key=len, reverse=True)), re.IGNORECASE)
+
+
+def nul_names(out):
+    return [n for n in os.fsdecode(out).split("\0") if n]
+
+
+def commit_candidates(top, calls):
+    """{name: where} of every file the commit in this command can take, or None when git fails.
+    Files that git add / git commit will stage are read from the working tree, limited to those
+    that differ from the index (or are untracked): an unchanged file adds nothing new."""
+    staged = git_bytes(top, "diff", "--cached", "--name-only", "-z", "--diff-filter=ACMR")
+    changed = git_bytes(top, "diff", "--name-only", "-z", "--diff-filter=ACMR")
+    if staged is None or changed is None:
+        return None
+    files = {name: "staged" for name in nul_names(staged)}
+    changed = set(nul_names(changed))
+    for directory, sub, args in calls:
+        shorts, longs, positionals = scan(args, *(ADD_OPTIONS if sub == "add" else COMMIT_OPTIONS))
+        specs = [p for p in positionals if p != "--"]
+        forced = sub == "add" and ("f" in shorts or "--force" in longs)
+        if specs:
+            command = ["ls-files", "-z", "--full-name", "--cached", "--others"]
+            if not forced:
+                command.append("--exclude-standard")
+            out = git_bytes(directory, *command, "--", *specs)
+            if out is None:
+                return None
+            others = git_bytes(top, "ls-files", "-z", "--others", *([] if forced else ["--exclude-standard"]))
+            if others is None:
+                return None
+            pending = changed | set(nul_names(others))
+            names = [n for n in nul_names(out) if n in pending]
+        elif sub == "commit" and ("a" in shorts or "--all" in longs):
+            names = sorted(changed)
+        elif sub == "add" and ({"A", "u"} & shorts or {"--all", "--update", "--no-ignore-removal"} & longs):
+            names = sorted(changed)
+            if not ("u" in shorts or "--update" in longs):
+                others = git_bytes(top, "ls-files", "-z", "--others", "--exclude-standard")
+                if others is None:
+                    return None
+                names += nul_names(others)
+        else:
+            continue
+        for name in names:
+            files.setdefault(name, "working tree")
+    return files
+
+
+def staged_blobs(top, names):
+    """{name: bytes} of the index versions, read in one git cat-file --batch."""
+    if not names:
+        return {}
+    request = b"".join(b":" + os.fsencode(n) + b"\n" for n in names)
+    result = subprocess.run(["git", "-C", top, "cat-file", "--batch"], input=request, capture_output=True, timeout=30)
+    if result.returncode != 0:
+        raise RuntimeError("git cat-file --batch failed")
+    out, blobs, pos = result.stdout, {}, 0
+    for name in names:
+        end = out.index(b"\n", pos)
+        header = out[pos:end].split(b" ")
+        pos = end + 1
+        if len(header) != 3:
+            raise RuntimeError("unreadable git cat-file --batch header")
+        size = int(header[2])
+        blobs[name] = out[pos:pos + size]
+        pos += size + 1
+    return blobs
+
+
+def check_home_paths(git_calls):
+    pattern = home_pattern()
+    if pattern is None:
+        return
+    tops = {}
+    for directory, sub, args in git_calls:
+        top = git(directory, "rev-parse", "--show-toplevel")
+        if top:
+            tops.setdefault(top, []).append((directory, sub, args))
+    for top, calls in tops.items():
+        if not any(sub == "commit" for _, sub, _ in calls):
+            continue
+        files = commit_candidates(top, calls)
+        if files is None:
+            add(denials, HOME_UNLISTED)
+            continue
+        blobs = staged_blobs(top, [n for n, where in files.items() if where == "staged" and "\n" not in n])
+        hits = []
+        for name in sorted(files):
+            if files[name] == "staged":
+                raw = blobs.get(name)
+                if raw is None:
+                    raw = git_bytes(top, "cat-file", "blob", ":" + name)
+            else:
+                try:
+                    with open(os.path.join(top, name), "rb") as f:
+                        raw = f.read(HOME_READ_BYTES)
+                except FileNotFoundError:
+                    continue  # a deletion leaks nothing
+                except OSError:
+                    raw = None
+            if raw is None:
+                add(denials, HOME_FAILED)
+                return
+            lines = sorted({raw.count(b"\n", 0, m.start()) + 1 for m in pattern.finditer(raw)})
+            if lines:
+                shown = re.sub(r"[\x00-\x1f\x7f]", "?", name)
+                hits.append(f"{shown}:{','.join(map(str, lines[:10]))}{' ...' if len(lines) > 10 else ''} ({files[name]})")
+        if hits:
+            more = f"\n... ほか {len(hits) - HOME_LIST_LIMIT} ファイル" if len(hits) > HOME_LIST_LIMIT else ""
+            add(denials, HOME_DENY + "\n" + "\n".join(hits[:HOME_LIST_LIMIT]) + more)
+
+
 JAPANESE_NUDGE = "aidd: GitHub issue/PR のタイトルと本文は日本語で書くこと (コード識別子・コマンド・コミットメッセージは英語のまま)。既に日本語なら変更不要。"
 WHOLE_COMMAND_NOTE = "aidd: 拒否したので、このコマンドはつないだ他の操作も含めて何も実行されていない (前半で作るはずのファイルなども無い)。拒否の理由を解消してから、必要な操作をすべてやり直すこと。"
 PUSH_NUDGE = "aidd: push したブランチに open PR がある場合 (gh pr view で確認)、追加コミットが PR の範囲・内容を変えたなら gh pr edit でタイトルと概要を最新化すること (日本語)。変えていなければ何もしない。"
@@ -1394,6 +1537,10 @@ if any(sub == "commit" for _, sub, _ in ledger_calls):
         check_ledger(ledger_calls)
     except Exception:  # RecursionError and anything else: deny, and keep the other verdicts
         add(denials, LEDGER_FAILED)
+    try:
+        check_home_paths(ledger_calls)
+    except Exception:  # deny, and keep the other verdicts
+        add(denials, HOME_FAILED)
 
 # Last, once every denial is known (see JAPANESE_CHARS). Exceptions keep the nudge.
 for action, args, directory in language_checks:
