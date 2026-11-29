@@ -9,7 +9,7 @@ index 47935b5..9cdc54e 100644
 -/** Read config.json and fill the keys it leaves out from DEFAULTS. */
 +/**
 + * Read config.json and fill the keys it leaves out from DEFAULTS.
-+ * Without a usable file, start on DEFAULTS so local development needs no setup.
++ * Without config.json, start on DEFAULTS so local development needs no setup.
 + */
  export function loadConfig(path: string): Config {
 -  const parsed = JSON.parse(readFileSync(path, "utf8"));
