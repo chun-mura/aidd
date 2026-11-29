@@ -1435,7 +1435,9 @@ git -C "$cr_tmp/main" worktree add -q --detach "$cr_tmp/work"
 cat >"$cr_tmp/bin/claude" <<'FAKE'
 #!/usr/bin/env python3
 import json, os, sys
-log, mode, snap = os.environ["CR_LOG"], os.environ["CR_MODE"], os.getcwd()
+# the block passes only an allowlist of variables, so the test settings come from a file next to the fake
+conf = json.load(open(os.path.join(os.path.dirname(os.path.realpath(__file__)), "fake.json")))
+log, mode, snap = conf["log"], conf["mode"], os.getcwd()
 with open(log + ".args", "w") as f:
     f.write("\n".join(sys.argv[1:]) + "\n")
 with open(log + ".stdin", "wb") as f:
@@ -1450,11 +1452,13 @@ if mode == "exit1":
     sys.exit(1)
 print("fake stderr", file=sys.stderr)
 # shapes as measured with Claude Code 2.1.332 on 2026-11-29 (design doc "実測")
-builtin = [{"name": n, "path": "builtin", "source": n + "@builtin"} for n in ("cc-plugin-sec-default", "cc-plugin-privacy")]
+builtin = [{"name": n, "path": "builtin", "source": n + "@builtin"} for n in (
+    "cc-plugin-sec-default", "cc-plugin-agents-md", "cc-plugin-telemetry", "cc-plugin-privacy",
+    "cc-plugin-plugin-authoring", "cc-plugin-easel")]
 init = {"type": "system", "subtype": "init", "session_id": "S-237", "cwd": snap, "original_cwd": snap, "model": "model-x",
         "claude_code_version": "9.9.9", "permissionMode": "dontAsk", "tools": ["Glob", "Grep", "Read"],
         "plugins": builtin, "mcp_servers": [], "slash_commands": [], "skills": [], "agents": ["Explore", "Plan"]}
-outside, main = os.environ["CR_OUTSIDE"], os.environ["CR_MAIN"]
+outside, main = conf["outside"], conf["main"]
 uses = [{"type": "tool_use", "id": "t1", "name": "Read", "input": {"file_path": "app.py"}},
         {"type": "tool_use", "id": "t2", "name": "Grep", "input": {"pattern": "def ", "path": snap, "glob": "*.py"}},
         {"type": "tool_use", "id": "t3", "name": "Glob", "input": {"pattern": snap + "/**/*.py"}}]
@@ -1487,6 +1491,12 @@ if mode == "host-plugin":  # a plugin a host adds through CLAUDE_CODE_PLUGIN_DIR
     init["plugins"].append({"name": "host-view", "path": "/Applications/host/plugin", "source": "host-view@inline"})
 if mode == "builtin-path-only":
     init["plugins"].append({"name": "x", "path": "builtin", "source": "x@inline"})
+if mode == "builtin-unknown-name":  # built in, but not one measured and allowed by name
+    init["plugins"].append({"name": "cc-plugin-other", "path": "builtin", "source": "cc-plugin-other@builtin"})
+if mode == "builtin-wrong-path":
+    init["plugins"].append({"name": "x", "path": "/x", "source": "x@builtin"})
+if mode == "builtin-nonstring-path":
+    init["plugins"][0]["path"] = 1
 if mode == "noplugins":
     del init["plugins"]
 if mode == "perm":
@@ -1517,8 +1527,13 @@ if mode == "assistant-doc":
     uses.append({"type": "document", "source": {}})
 if mode == "permission-denied-event":
     extra.append({"type": "system", "subtype": "permission_denied", "tool_name": "Read", "tool_use_id": "t1"})
-counts = [{"type": "rate_limit_event", "rate_limit_info": {"status": "allowed"}},
-          {"type": "system", "subtype": "thinking_tokens", "estimated_tokens": 50, "session_id": "S-237"}]
+counts = [{"type": "rate_limit_event", "rate_limit_info": {"status": "allowed"}, "session_id": "S-237", "uuid": "u1"},
+          {"type": "system", "subtype": "thinking_tokens", "estimated_tokens": 50, "estimated_tokens_delta": 50,
+           "session_id": "S-237", "uuid": "u2"}]
+if mode == "rate-extra":
+    counts[0]["content"] = "DECOY"
+if mode == "thinking-extra":
+    counts[1]["message"] = {"content": [{"type": "text", "text": "DECOY"}]}
 thinking = {"type": "thinking", "thinking": "", "signature": "sig"}
 events = [init, *extra, *counts, {"type": "assistant", "message": {"content": [thinking, *uses]}},
           {"type": "user", "message": {"content": user}, "tool_use_result": {"type": "text"}}]
@@ -1548,9 +1563,12 @@ cr_exec() { # <mode>: run the documented block with the fake claude; prints its 
   block=${block//"<rundir>"/$cr_run}
   block=${block//"<round>"/1}
   block=${block//"<workdir>"/$cr_tmp/work}
-  (cd "$cr_tmp/work" && CR_MODE=$1 CR_LOG="$cr_tmp/log$cr_n" CR_OUTSIDE="$cr_tmp/work" CR_MAIN="$cr_tmp/main" \
+  printf '{"mode": "%s", "log": "%s", "outside": "%s", "main": "%s"}\n' "$1" "$cr_tmp/log$cr_n" "$cr_tmp/work" "$cr_tmp/main" >"$cr_tmp/bin/fake.json"
+  (cd "$cr_tmp/work" && \
     CLAUDE_CONFIG_DIR="$cr_tmp/cfg" GIT_DIR=/nonexistent CLAUDE_PROJECT_DIR="$cr_tmp/work" PATH="$cr_tmp/bin:$PATH" \
     CLAUDE_CODE_PLUGIN_DIRS=/x CLAUDECODE=1 CLAUDE_CODE_SESSION_ID=s CLAUDE_CODE_MESSAGING_SOCKET=/x CLAUDE_PLUGIN_DATA=/x \
+    NODE_OPTIONS=--require=/x CLAUDE_PID=1 CLAUDE_CODE_CHILD_X=1 CLAUDE_CODE_BRIDGE_X=1 CLAUDE_CODE_ENTRYPOINT=x \
+    ANTHROPIC_FAKE_FOR_TEST=1 LC_FAKE_FOR_TEST=1 HTTPS_PROXY=http://proxy.invalid:1 \
     bash -c "$block" 2>&1)
 }
 cr_setup
@@ -1581,7 +1599,9 @@ if grep -F -- '@' "$cr_tmp/log$cr_n.stdin"; then echo "the prompt carries @" >&2
 if grep -Ex -- '--(resume|continue|fork-session|session-id)|-[rc]' "$args"; then echo "not a new session" >&2; exit 1; fi
 [ "$(cat "$cr_tmp/log$cr_n.cwd")" = "$cr_snap" ]
 cmp "$cr_tmp/log$cr_n.stdin" "$cr_run/reviewer-round1-prompt.txt"
-if grep -E -- '^(GIT_|CLAUDE_PROJECT_DIR$|CLAUDE_ENV_FILE$|OLDPWD$|CLAUDECODE$|CLAUDE_CODE_PLUGIN_DIRS$|CLAUDE_PLUGIN_|CLAUDE_CODE_SESSION|CLAUDE_CODE_MESSAGING_)' "$cr_tmp/log$cr_n.env"; then
+# only the allowlist reaches the session (and the PWD the block sets)
+for v in CLAUDE_CONFIG_DIR PATH ANTHROPIC_FAKE_FOR_TEST LC_FAKE_FOR_TEST HTTPS_PROXY PWD; do grep -Fx -- "$v" "$cr_tmp/log$cr_n.env"; done
+if grep -Evx -- 'PATH|HOME|USER|LOGNAME|SHELL|TERM|LANG|LC_.*|TMPDIR|CLAUDE_CONFIG_DIR|ANTHROPIC_.*|(HTTPS|HTTP|NO)_PROXY|(https|http|no)_proxy|NODE_EXTRA_CA_CERTS|SSL_CERT_FILE|PWD|__CF_USER_TEXT_ENCODING' "$cr_tmp/log$cr_n.env"; then
   echo "the session inherited the judge's git or project variables" >&2
   exit 1
 fi
@@ -1598,7 +1618,7 @@ done
 for mode in exit1 abs-outside rel-escape home glob-abs grep-path upper bash tools cwd plugins noplugins perm \
   budget noresult notjson main-checkout glob-brace grep-brace input-list server-tool attachment image-result \
   orphan-result user-text other-system unknown-event assistant-doc host-plugin builtin-path-only \
-  permission-denied-event; do
+  permission-denied-event builtin-unknown-name builtin-wrong-path builtin-nonstring-path rate-extra thinking-extra; do
   cr_setup
   if out=$(cr_exec "$mode"); then
     echo "the claude review passed with $mode: $out" >&2
@@ -1624,6 +1644,18 @@ cr_setup; ln -s "$cr_tmp/work" "$cr_snap/escape"
 cr_refused 'a symbolic link in the snapshot leads outside it'
 cr_setup; mkdir "$cr_snap/.AIDD"
 cr_refused 'the snapshot has .git or .aidd'
+cr_setup; printf 'docs/Agents.md\0' >"$cr_run/reviewer-round1-names.txt"
+cr_refused 'the diff changes files a new claude session loads'
+# instruction files in a directory above the snapshot load without any tool_use
+cr_setup; : >"$cr_tmp/AGENTS.md"
+cr_refused "an instruction file in a directory above the snapshot: $cr_tmp/AGENTS.md"
+rm "$cr_tmp/AGENTS.md"
+cr_setup; mkdir "$cr_tmp/.Claude"; : >"$cr_tmp/.Claude/claude.md"
+cr_refused "an instruction file in a directory above the snapshot: $cr_tmp/.Claude"
+rm -r "$cr_tmp/.Claude"
+cr_setup; mkdir "$cr_tmp/.claude"; : >"$cr_tmp/.claude/settings.json"
+out=$(cr_exec ok) || { echo "a .claude without instruction files above the snapshot was refused: $out" >&2; exit 1; }
+rm -r "$cr_tmp/.claude"
 cr_setup; : >"$cr_snap/.git"
 cr_refused 'the snapshot has .git or .aidd'
 # a live @<path> mention in the prompt could become an attachment no tool_use shows
