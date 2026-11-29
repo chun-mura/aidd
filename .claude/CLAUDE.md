@@ -75,7 +75,7 @@ prompt files; `hook-contract`, `hook-log` and `session-start` execute the script
 `hook-log-test.sh`), `skills/review-loop/SKILL.md`, `templates/design-perspectives.md.template`,
 `templates/CLAUDE.md.template`, `templates/aidd-hook-log.sh`, `hooks/hooks.json`, `hooks/scripts/*.sh`,
 `scripts/generate-asset-index.py`, `scripts/generate-codex-agents.py`, `scripts/install-codex-agents.sh`, `scripts/learnings.py`, `scripts/issue-outcome.py`,
-`.codex/agents/*.toml`, `examples/assurance/acceptance/*`, `examples/assurance/github/*`, `examples/assurance/evidence/*`, `examples/assurance/runtime/*`, `examples/assurance/operations/*`, `examples/assurance/qualification/*`, `tests/assurance/qualification-test.sh`, `tests/assurance/fixtures/runtime-*`, `tests/assurance/boundary-cases/*`, `tests/assurance/boundary-suite.sh`, `tests/assurance/workflow_lint.py`, or any command/skill/agent frontmatter, run the matching test script — a wording
+`.codex/agents/*.toml`, `examples/assurance/acceptance/*`, `examples/assurance/github/*`, `examples/assurance/evidence/*`, `examples/assurance/runtime/*`, `examples/assurance/operations/*`, `examples/assurance/qualification/*`, `tests/assurance/qualification-test.sh`, `tests/assurance/fixtures/runtime-*`, `tests/assurance/fixtures/measured/*`, `tests/assurance/boundary-cases/*`, `tests/assurance/boundary-suite.sh`, `tests/assurance/workflow_lint.py`, or any command/skill/agent frontmatter, run the matching test script — a wording
 change can silently break the contract. CI runs these seventeen scripts automatically; still run the matching
 tests locally before committing. When adding a test script, update the workflow matrix and this list together.
 After editing `agents/*.md`, run `python3 scripts/generate-codex-agents.py`.

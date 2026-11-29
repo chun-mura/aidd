@@ -11,7 +11,7 @@
 ## この文書が宣言しないこと
 
 - 証拠の所在と限界を示すだけで、どの主張も判定しない。すべての主張は `未検証` である。判定は開発の実行と分けた判定者が行い、所有者が承認する ([採用の条件](contract.md#採用の条件))
-- GitHub 側の権限 (ruleset・fine-grained PAT の範囲・branch protection) は実測していない。#230 で、所有者の承認を待っている
+- GitHub 側の権限のうち、ruleset は #230 で一部を実測した ([release-gate.md](release-gate.md#実測の結果-230))。fine-grained PAT の範囲 (エージェントの token で拒否されること) は実測していない (別のアカウント待ち)
 - 新しい secret broker は作らない。GitHub の fine-grained PAT と、モデルの OAuth token または API キーという既存の仕組みだけを使う
 
 ## 1. 参照構成の所在
@@ -41,7 +41,7 @@
 - agent 段階 (モデルが動く段階) には GitHub の token が無い。push・merge・release・設定の変更は、資格情報が無いのでできない
 - publish 段階は、モデルを動かさず、決まったコマンドだけを実行する。push できるのは、request の branch (`aidd/` で始まる) への1つの refspec `<tip>:refs/heads/<branch>` だけ。force・`+`・tag・mirror・main は拒否する
 - push の宛先は `https://github.com/<owner>/<repo>.git` に固定する。token を守るのは、この固定した remote と、publish 段階の通信の許可先 (`github.com`・`api.github.com`) である。git の extra header を origin に限って付けても、守りにはならない。最初の redirect の後も、git は同じ header を送り続けるため
-- merge・release・本番の変更・ruleset の変更を GitHub が拒否することは、PAT の範囲と ruleset で決まる。これは #230 で実測するまで `未確認` である
+- merge・release・本番の変更・ruleset の変更を GitHub が拒否することは、PAT の範囲と ruleset で決まる。ruleset の拒否は #230 で一部を実測した ([release-gate.md](release-gate.md#実測の結果-230))。エージェントの token (PAT の範囲) での拒否は `未確認` である
 
 ### 期限切れ・失効・付与の失敗
 

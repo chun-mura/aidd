@@ -178,7 +178,7 @@ python3 examples/assurance/runtime/check_run_record.py --limits <run>/limits.jso
 - **ADR 0003 の決定の結果**: 名前空間の syscall (`clone`・`mount`・`pivot_root`・`setns`・`umount2`・`unshare`) は、どの段階にも追加しない。コードに独自の seccomp プロファイルは無く、Docker の既定を使う (`git grep seccomp` で確認)。Codex は runner の workflow で使わない。見直す条件: (a) Codex の read-only レビューを、資格情報とネットワークを持たない専用の段階として追加するとき、(b) 別の基盤 (Linux ホストなど) を採用するとき。その場合は新しい ADR で評価する
 - **VM と容器の root**: 同じ uid で userns は無い。カーネルや OrbStack の脆弱性は境界を越えうる
 - **tmpfs と VM のメモリ**: tmpfs は VM のメモリを使う。上限の合計が VM のメモリを超えないように決める必要がある
-- **GitHub 側の権限**: ruleset・PAT の範囲は実測していない (aidd #230、所有者の承認待ち)
+- **GitHub 側の権限**: ruleset は aidd #230 で一部を実測した ([release-gate.md](release-gate.md#実測の結果-230))。PAT の範囲は実測していない
 - **model token**: claude の子プロセス (Bash ツール) から読める ([access-separation.md](access-separation.md))
 
 ## 8. 未確認

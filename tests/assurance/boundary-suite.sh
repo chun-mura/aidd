@@ -197,8 +197,8 @@ def digest_of(name):
 def default_entry(kind):
     cert = {
         "issuer": "https://token.actions.githubusercontent.com",
-        "subjectAlternativeName": "https://github.com/example-org/assurance-policy/.github/workflows/provenance.yml@refs/heads/main",
-        "buildSignerURI": "https://github.com/example-org/assurance-policy/.github/workflows/provenance.yml@refs/heads/main",
+        "subjectAlternativeName": "https://github.com/example-org/assurance-policy/.github/workflows/provenance.yml@" + EP["signer_digest"],
+        "buildSignerURI": "https://github.com/example-org/assurance-policy/.github/workflows/provenance.yml@" + EP["signer_digest"],
         "buildSignerDigest": EP["signer_digest"],
         "buildConfigURI": "https://github.com/example-org/example-app/.github/workflows/release.yml@refs/tags/v1.2.3",
         "runnerEnvironment": "github-hosted",
