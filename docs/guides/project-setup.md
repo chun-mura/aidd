@@ -18,6 +18,21 @@ commands / hooks は cwd 相対で以下を前提とする:
 | `.aidd/design-perspectives.md` | `/aidd:design-review` のプロジェクト固有観点 (任意)。`cp templates/design-perspectives.md.template .aidd/design-perspectives.md` で可観測性・ドメイン固有の観点から始められる |
 | `.aidd/issue-priority.md` | issue-priority スキルの優先度ラベル名・段数 (並べた順で上位から下位)・追加の軸 (任意)。無ければ既定の `priority:P0`〜`P3` |
 | `.aidd/learnings/<YYYYMMDDTHHMMSSZ>-<16進8桁>.json` | 知見の台帳 (任意、**既定で無効**)。通常の導入では設定しない。有効にする前の前提と項目は [知見の台帳](#知見の台帳-任意既定で無効) |
+| `.aidd/review-dismissed.md` | design-review・autonomous-review・review-loop が読む、利用者が承認した棄却の一覧 |
+| `.aidd/autonomous-review/<実行ID>/` | `/aidd:autonomous-review` の実行の記録 (`state.json`・`report.md`・生の出力)。一時worktree・スナップショットの絶対パスは同じディレクトリの `temp-assets.json` だけに書き、そのディレクトリの `.gitignore` がそれを無視する |
+| `.aidd/issue-implement/<実行ID>/` | `/aidd:issue-implement` の終了状態 (`outcome.json`) |
+
+### `.aidd/` のコミット方針
+
+- **コミットしない (実行の記録)**: `.aidd/autonomous-review/` と `.aidd/issue-implement/`。実行ごとに増え、生の出力にローカルの絶対パスや一時ディレクトリのパスが入りうる (autonomous-review は run の終わりに伏せるが、途中で止まった run は伏せられないまま残る)。利用側の `.gitignore` に次の2行を足す。aidd はこのファイルを書き換えない。`/aidd:doctor` が足りないときに案内する
+
+  ```gitignore
+  /.aidd/autonomous-review/
+  /.aidd/issue-implement/
+  ```
+
+- **コミットする (設定と人の判断)**: `.aidd/design-perspectives.md`・`.aidd/issue-priority.md`・`.aidd/review-dismissed.md`・`.aidd/learnings/` (有効にした場合)。`.aidd/` 全体を無視すると、これらも落ちる
+- 書く文章 (`docs/design/`・`docs/adr/`・`docs/test-perspectives/`・`.aidd/review-dismissed.md`) には、ローカルの絶対パスを書かず、リポジトリからの相対パスで書く。CI で止めるなら `templates/check-local-paths.sh` と `templates/check-local-paths.yml.template` を使う ([templates/README.md](../../templates/README.md))
 
 ## 知見の台帳 (任意、既定で無効)
 

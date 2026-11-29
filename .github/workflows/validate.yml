@@ -12,10 +12,10 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Check tracked files for local home paths
-        run: bash scripts/check-local-paths.sh
+        run: bash templates/check-local-paths.sh
 
       - name: Shellcheck hook scripts
-        run: shellcheck hooks/scripts/*.sh templates/*.sh scripts/install-codex-agents.sh scripts/check-local-paths.sh
+        run: shellcheck hooks/scripts/*.sh templates/*.sh scripts/install-codex-agents.sh
 
       - name: Check the bundled asset index is up to date
         run: python3 scripts/generate-asset-index.py --check
@@ -48,6 +48,7 @@ jobs:
           - autonomous-review-contract-test.sh
           - codex-agents-contract-test.sh
           - command-contract-test.sh
+          - consumer-path-leak-test.sh
           - hook-contract-test.sh
           - hook-log-test.sh
           - incident-retro-memory-test.sh

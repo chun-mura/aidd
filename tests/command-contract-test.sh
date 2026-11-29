@@ -2197,3 +2197,42 @@ for yaml in "$repo_root"/skills/*/agents/openai.yaml; do
     exit 1
   fi
 done
+
+# Skills that write text into the consumer repository say, in the same words, not to write local
+# absolute paths (#255).
+path_rule='**パスの書き方**: 書く文章には、ローカルの絶対パス (`/Users/<名前>/`・`/home/<名前>/`・一時ディレクトリ) を書かない。リポジトリのファイルはリポジトリからの相対パスで書き、リポジトリの外を指すときは `~` や `<USER>` で伏せる (公開リポジトリでユーザー名が公開されるため)。'
+for skill in design-doc adr test-perspectives review-loop design-sync issue-split; do
+  grep -Fq -- "$path_rule" "$repo_root/skills/$skill/SKILL.md" \
+    || { echo "skills/$skill/SKILL.md lacks the absolute path rule" >&2; exit 1; }
+done
+# doctor item 13 checks the .aidd/ commit policy in the consumer .gitignore and never edits it.
+grep -F -- '**`.gitignore` は書き換えない**' "$doctor"
+grep -F -- '### `.aidd/` のコミット方針' "$repo_root/docs/guides/project-setup.md"
+sed -n '/^# Item 13:/,/^```$/p' "$doctor" | sed '$d' > "$doctor_tmp/item13.sh"
+policy_run() { # <dir>: run item 13 there, print its output
+  (cd "$1" && env -u GIT_DIR -u GIT_WORK_TREE GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 bash "$doctor_tmp/item13.sh")
+}
+mkdir "$doctor_tmp/policy-none"
+out=$(policy_run "$doctor_tmp/policy-none")
+printf '%s\n' "$out" | grep -Fq 'aidd commit policy: skip (not a git repository)' \
+  || { echo "doctor item 13 did not skip outside a repository: $out" >&2; exit 1; }
+git init -q "$doctor_tmp/policy"
+out=$(policy_run "$doctor_tmp/policy")
+for line in /.aidd/autonomous-review/ /.aidd/issue-implement/; do
+  printf '%s\n' "$out" | grep -Fq "aidd commit policy: WARN $line is not ignored; add this line to .gitignore: $line" \
+    || { echo "doctor item 13 did not ask to ignore $line: $out" >&2; exit 1; }
+done
+if [ -e "$doctor_tmp/policy/.gitignore" ]; then echo "doctor item 13 wrote .gitignore" >&2; exit 1; fi
+printf '%s\n' '/.aidd/autonomous-review/' '/.aidd/issue-implement/' > "$doctor_tmp/policy/.gitignore"
+out=$(policy_run "$doctor_tmp/policy")
+if printf '%s\n' "$out" | grep -Fv ': OK ' | grep -q .; then
+  echo "doctor item 13 warned with the recommended .gitignore: $out" >&2
+  exit 1
+fi
+[ "$(printf '%s\n' "$out" | grep -c ': OK ')" = 4 ] || { echo "doctor item 13 did not report 4 OK lines: $out" >&2; exit 1; }
+printf '%s\n' '.aidd/' > "$doctor_tmp/policy/.gitignore"
+out=$(policy_run "$doctor_tmp/policy")
+for line in /.aidd/review-dismissed.md /.aidd/learnings/; do
+  printf '%s\n' "$out" | grep -Fq "aidd commit policy: WARN $line is ignored" \
+    || { echo "doctor item 13 missed that $line is ignored: $out" >&2; exit 1; }
+done

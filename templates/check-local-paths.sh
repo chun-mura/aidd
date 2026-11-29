@@ -3,6 +3,7 @@
 # Matches /Users/<name>/, /home/<name>/ and Claude Code's encoded temp dir name -Users-<name>-.
 # Placeholder names (user, someone, runner, example), <USER> and ~ pass.
 # Prints only file:line, never the matched text, because CI logs of a public repository are public.
+# aidd's own CI runs this file; consumer repositories copy it (see check-local-paths.yml.template).
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 pattern='(/Users/|/home/)[A-Za-z0-9][A-Za-z0-9._-]*/|-Users-[A-Za-z0-9]'

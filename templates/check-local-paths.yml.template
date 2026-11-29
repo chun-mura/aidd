@@ -1,0 +1,20 @@
+# Copy to .github/workflows/check-local-paths.yml in the consumer repository, and copy
+# templates/check-local-paths.sh from the aidd plugin to scripts/check-local-paths.sh.
+# Fails when a tracked file holds a local home path (/Users/<name>/, /home/<name>/, -Users-<name>-).
+name: check-local-paths
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check-local-paths:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check tracked files for local home paths
+        run: bash scripts/check-local-paths.sh
