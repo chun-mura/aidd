@@ -3032,3 +3032,21 @@ with open(sys.argv[1], "wb") as f:
 HOME="$wide_home" hook PreToolUse "$home_repo" 'git commit -m x -- new.md' | grep -Fq 'ホームディレクトリのパス (ユーザー名を含む)' \
   || { echo "a non-ASCII home across a chunk boundary was missed" >&2; exit 1; }
 home_reset
+
+# Review round 3 (autonomous-review).
+home_reset
+# A repository or index named apart from the directory cannot be checked here: denied.
+for command in 'git --git-dir=.git --work-tree=. commit -m x' 'GIT_INDEX_FILE=alt git commit -m x'; do
+  home_hook PreToolUse "$home_repo" "$command" | grep -Fq 'ホームディレクトリのパスを検査できず' || { echo "not denied as unlisted: $command" >&2; exit 1; }
+done
+# Another user's home that starts with this one's name and goes on with any non-separator byte passes.
+printf '%s\n' "${fake_home}@other/x" "${fake_home}あ/x" "${fake_home}+x" > "$home_repo/notes.md"
+git -C "$home_repo" add notes.md
+[ "$(home_decision PreToolUse "$home_repo" 'git commit -m x')" = none ] || { echo "another user's home was denied" >&2; exit 1; }
+# The home path before a separator or at the end of the line is still found.
+for leak in "$fake_home" "\"$fake_home\"" "$fake_home:x" "${encoded}-workspace"; do
+  printf 'see %s\n' "$leak" > "$home_repo/notes.md"
+  git -C "$home_repo" add notes.md
+  home_denied PreToolUse "$home_repo" 'git commit -m x' || { echo "missed before a separator: $leak" >&2; exit 1; }
+done
+home_reset
