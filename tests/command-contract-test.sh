@@ -1595,6 +1595,7 @@ impl_spend_fails() {  # impl_spend_fails <name> <root> <expected stderr>
 impl_spend_fails noroot "$impl_tmp/no-such-root" 'is not a directory'
 mkdir -p "$impl_tmp/spend-empty"
 impl_spend_fails empty "$impl_tmp/spend-empty" 'no run (raw/)'
+impl_spend_fails onerun "$impl_root/a" 'is one run; pass <eval-root>'
 printf '%s\n' '| total_cost_usd | 0.5 |' > "$impl_root/a/raw/a-claude-t1.meta.md"
 impl_spend_fails oldname "$impl_root" 'a-claude-t1.meta.md'
 rm "$impl_root/a/raw/a-claude-t1.meta.md"
