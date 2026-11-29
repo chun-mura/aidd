@@ -1228,63 +1228,87 @@ def load_learnings():
 # --- home paths (#254, #255): a commit must not publish the user's home directory -----------
 # Only this machine's own $HOME (and its realpath) and Claude Code's temp dir form of it
 # (-Users-<name>-...) are matched, so other users' home paths in a consumer's code pass.
-# Every file the commit can take is read: the index, and files that git add / git commit in
-# the same command will stage. Reasons name file:line only, never the matched text.
+# Every file the commit can take is read in full: the index, and the working tree of files that
+# git add / git commit earlier in the same command will stage (both versions when a file is in
+# both). A symbolic link is checked by its target text, which is what git stores; submodules and
+# directories are skipped. Whatever cannot be listed or read in time is denied, not passed.
+# Reasons name file:line only, never the matched text.
 HOME_DENY = ("aidd: コミットに入るファイルに、このマシンのホームディレクトリのパス (ユーザー名を含む) があるため git commit を拒否した。"
              "公開リポジトリではユーザー名が公開される。該当する行を ~・<USER>・リポジトリからの相対パスに書き換えてステージし直すこと。")
 HOME_UNLISTED = ("aidd: コミットに入るファイルを git で列挙できなかったため、ホームディレクトリのパスを検査できず git commit を拒否した"
-                 " (検査せずに通さない)。git status で git が動くか、git add / git commit に渡したパスが正しいかを確かめること。")
-HOME_FAILED = ("aidd: ホームディレクトリのパスの検査が途中で失敗したため git commit を拒否した (検査せずに通さない)。"
-               "git diff --cached で、コミットに入るファイルにホームディレクトリのパスが無いかを確かめること。")
+                 " (検査せずに通さない)。git status で git が動くか、git add / git commit に渡したパスが正しいかを確かめ、"
+                 "--pathspec-from-file・-p・-i・-e を使わずにパスを名指しして実行すること。")
+HOME_FAILED = ("aidd: ホームディレクトリのパスの検査が途中で失敗したか時間内に終わらなかったため git commit を拒否した (検査せずに通さない)。"
+               "git diff --cached で、コミットに入るファイルにホームディレクトリのパスが無いかを確かめ、コミットを小さく分けること。")
 HOME_LIST_LIMIT = 20
-HOME_READ_BYTES = 8 * 1024 * 1024
+HOME_CHUNK = 1024 * 1024
+HOME_SECONDS = 20.0
+UNLISTED_ADD = {"p", "i", "e"}
+UNLISTED_LONG = {"--pathspec-from-file", "--patch", "--interactive", "--edit"}
+
+
+class HomeCheckFailed(Exception):
+    pass
 
 
 def home_pattern():
-    """Bytes regex for this user's home path forms, or None when HOME is unset, / or one level
-    deep (/root): such a home holds no personal name."""
+    """(bytes regex, longest form length) for this user's home path forms, or None when HOME is
+    unset, / or one level deep (/root): such a home holds no personal name."""
     home = env.get("HOME", "")
-    forms = set()
+    forms = {}
     for value in {home, os.path.realpath(home) if home else ""}:
         value = value.rstrip("/")
         if not value.startswith("/") or value.count("/") < 2:
             continue
         # A path form ends at a character a name cannot continue with; the temp dir form
         # (/ and . become -) goes on with "-" before the next component.
-        forms.add(re.escape(os.fsencode(value)) + rb"(?![A-Za-z0-9._-])")
-        forms.add(re.escape(os.fsencode(re.sub(r"[^A-Za-z0-9]", "-", value))) + rb"(?![A-Za-z0-9._])")
+        encoded = re.sub(r"[^A-Za-z0-9]", "-", value)
+        forms[re.escape(os.fsencode(value)) + rb"(?![A-Za-z0-9._-])"] = len(value)
+        forms[re.escape(os.fsencode(encoded)) + rb"(?![A-Za-z0-9._])"] = len(encoded)
     if not forms:
         return None
-    return re.compile(b"|".join(sorted(forms, key=len, reverse=True)), re.IGNORECASE)
+    return re.compile(b"|".join(sorted(forms, key=len, reverse=True)), re.IGNORECASE), max(forms.values())
 
 
 def nul_names(out):
     return [n for n in os.fsdecode(out).split("\0") if n]
 
 
+def raw_paths(top, *args):
+    """Paths from git diff --raw -z, without gitlinks (mode 160000: the content is another repository)."""
+    out = git_bytes(top, "diff", *args, "--raw", "-z", "--no-abbrev", "--diff-filter=ACMRT")
+    if out is None:
+        return None
+    tokens, paths, i = os.fsdecode(out).split("\0"), [], 0
+    while i < len(tokens) and tokens[i]:
+        meta = tokens[i].split()
+        i += 3 if meta[-1][:1] in ("R", "C") else 2
+        if meta[1] != "160000":
+            paths.append(tokens[i - 1])
+    return paths
+
+
 def commit_candidates(top, calls):
-    """{name: where} of every file the commit in this command can take, or None when git fails.
-    Files that git add / git commit will stage are read from the working tree, limited to those
-    that differ from the index (or are untracked): an unchanged file adds nothing new."""
-    staged = git_bytes(top, "diff", "--cached", "--name-only", "-z", "--diff-filter=ACMR")
-    changed = git_bytes(top, "diff", "--name-only", "-z", "--diff-filter=ACMR")
+    """[(name, where)] of every file the commit in this command can take, or None when they
+    cannot be listed. Files that git add / git commit will stage are read from the working tree,
+    limited to those that differ from the index (or are untracked): an unchanged file adds nothing."""
+    staged = raw_paths(top, "--cached")
+    changed = raw_paths(top)
     if staged is None or changed is None:
         return None
-    files = {name: "staged" for name in nul_names(staged)}
-    changed = set(nul_names(changed))
+    entries = {(name, "staged") for name in staged}
+    changed = set(changed)
     for directory, sub, args in calls:
         shorts, longs, positionals = scan(args, *(ADD_OPTIONS if sub == "add" else COMMIT_OPTIONS))
+        if UNLISTED_LONG & longs or (sub == "add" and UNLISTED_ADD & shorts) or (sub == "commit" and "--interactive" in longs):
+            return None  # git takes these files from a file or from the user: they cannot be listed here
         specs = [p for p in positionals if p != "--"]
         forced = sub == "add" and ("f" in shorts or "--force" in longs)
+        exclude = [] if forced else ["--exclude-standard"]
         if specs:
-            command = ["ls-files", "-z", "--full-name", "--cached", "--others"]
-            if not forced:
-                command.append("--exclude-standard")
-            out = git_bytes(directory, *command, "--", *specs)
-            if out is None:
-                return None
-            others = git_bytes(top, "ls-files", "-z", "--others", *([] if forced else ["--exclude-standard"]))
-            if others is None:
+            out = git_bytes(directory, "ls-files", "-z", "--full-name", "--cached", "--others", *exclude, "--", *specs)
+            others = git_bytes(top, "ls-files", "-z", "--others", *exclude)
+            if out is None or others is None:
                 return None
             pending = changed | set(nul_names(others))
             names = [n for n in nul_names(out) if n in pending]
@@ -1293,76 +1317,105 @@ def commit_candidates(top, calls):
         elif sub == "add" and ({"A", "u"} & shorts or {"--all", "--update", "--no-ignore-removal"} & longs):
             names = sorted(changed)
             if not ("u" in shorts or "--update" in longs):
-                others = git_bytes(top, "ls-files", "-z", "--others", "--exclude-standard")
+                others = git_bytes(top, "ls-files", "-z", "--others", *exclude)
                 if others is None:
                     return None
                 names += nul_names(others)
         else:
             continue
-        for name in names:
-            files.setdefault(name, "working tree")
-    return files
+        entries.update((name, "working tree") for name in names)
+    return sorted(entries)
 
 
-def staged_blobs(top, names):
+def staged_blobs(top, names, deadline):
     """{name: bytes} of the index versions, read in one git cat-file --batch."""
     if not names:
         return {}
     request = b"".join(b":" + os.fsencode(n) + b"\n" for n in names)
-    result = subprocess.run(["git", "-C", top, "cat-file", "--batch"], input=request, capture_output=True, timeout=30)
+    result = subprocess.run(["git", "-C", top, "cat-file", "--batch"], input=request, capture_output=True,
+                            timeout=max(1.0, deadline - time.monotonic()))
     if result.returncode != 0:
-        raise RuntimeError("git cat-file --batch failed")
+        raise HomeCheckFailed("git cat-file --batch failed")
     out, blobs, pos = result.stdout, {}, 0
     for name in names:
         end = out.index(b"\n", pos)
         header = out[pos:end].split(b" ")
         pos = end + 1
         if len(header) != 3:
-            raise RuntimeError("unreadable git cat-file --batch header")
+            raise HomeCheckFailed("unreadable git cat-file --batch reply")
         size = int(header[2])
         blobs[name] = out[pos:pos + size]
         pos += size + 1
     return blobs
 
 
+def matching_lines(pattern, overlap, chunks, deadline):
+    """Line numbers of matches in a stream of byte chunks; a match may span two chunks."""
+    lines, carry, carry_line = set(), b"", 1
+    for chunk in chunks:
+        if time.monotonic() > deadline:
+            raise HomeCheckFailed("out of time")
+        data = carry + chunk
+        for m in pattern.finditer(data):
+            lines.add(carry_line + data.count(b"\n", 0, m.start()))
+        keep = data[-overlap:] if len(data) > overlap else data
+        carry_line += data.count(b"\n", 0, len(data) - len(keep))
+        carry = keep
+    return lines
+
+
+def file_chunks(path):
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(HOME_CHUNK), b""):
+            yield chunk
+
+
 def check_home_paths(git_calls):
-    pattern = home_pattern()
-    if pattern is None:
+    found = home_pattern()
+    if found is None:
         return
+    pattern, longest = found
+    deadline = time.monotonic() + HOME_SECONDS
+    # A git add after the last commit stages nothing that commit takes.
+    last = max(i for i, (_, sub, _) in enumerate(git_calls) if sub == "commit")
     tops = {}
-    for directory, sub, args in git_calls:
+    for directory, sub, args in git_calls[:last + 1]:
         top = git(directory, "rev-parse", "--show-toplevel")
-        if top:
-            tops.setdefault(top, []).append((directory, sub, args))
+        if not top:
+            add(denials, HOME_UNLISTED)  # the repository the commit uses is unknown: do not pass it unchecked
+            return
+        tops.setdefault(top, []).append((directory, sub, args))
     for top, calls in tops.items():
         if not any(sub == "commit" for _, sub, _ in calls):
             continue
-        files = commit_candidates(top, calls)
-        if files is None:
+        entries = commit_candidates(top, calls)
+        if entries is None:
             add(denials, HOME_UNLISTED)
             continue
-        blobs = staged_blobs(top, [n for n, where in files.items() if where == "staged" and "\n" not in n])
+        blobs = staged_blobs(top, [n for n, where in entries if where == "staged" and "\n" not in n], deadline)
         hits = []
-        for name in sorted(files):
-            if files[name] == "staged":
+        for name, where in entries:
+            if where == "staged":
                 raw = blobs.get(name)
                 if raw is None:
                     raw = git_bytes(top, "cat-file", "blob", ":" + name)
+                if raw is None:
+                    raise HomeCheckFailed("unreadable staged file")
+                chunks = [raw]
             else:
-                try:
-                    with open(os.path.join(top, name), "rb") as f:
-                        raw = f.read(HOME_READ_BYTES)
-                except FileNotFoundError:
+                path = os.path.join(top, name)
+                if os.path.islink(path):
+                    chunks = [os.fsencode(os.readlink(path))]  # git stores the link text, not the target
+                elif os.path.isdir(path):
+                    continue  # a nested repository or a submodule: its files are not this commit's
+                elif not os.path.lexists(path):
                     continue  # a deletion leaks nothing
-                except OSError:
-                    raw = None
-            if raw is None:
-                add(denials, HOME_FAILED)
-                return
-            lines = sorted({raw.count(b"\n", 0, m.start()) + 1 for m in pattern.finditer(raw)})
+                else:
+                    chunks = file_chunks(path)
+            lines = sorted(matching_lines(pattern, longest + 1, chunks, deadline))
             if lines:
                 shown = re.sub(r"[\x00-\x1f\x7f]", "?", name)
-                hits.append(f"{shown}:{','.join(map(str, lines[:10]))}{' ...' if len(lines) > 10 else ''} ({files[name]})")
+                hits.append(f"{shown}:{','.join(map(str, lines[:10]))}{' ...' if len(lines) > 10 else ''} ({where})")
         if hits:
             more = f"\n... ほか {len(hits) - HOME_LIST_LIMIT} ファイル" if len(hits) > HOME_LIST_LIMIT else ""
             add(denials, HOME_DENY + "\n" + "\n".join(hits[:HOME_LIST_LIMIT]) + more)

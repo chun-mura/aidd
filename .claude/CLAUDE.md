@@ -163,7 +163,8 @@ the skill's `name:` frontmatter.
     staging, denial of a force push to / remote delete of the default branch (the remote's `HEAD` if it
     exists, plus `main`/`master` always; a destination with `$`/backquote is denied; work-branch force pushes pass), main-tree sharing warning, search-before-`gh issue create` gate, optional required-label gate, a deny of a commit whose files hold the hook user's own home path (`$HOME`, its realpath, or Claude Code's
     temp dir form with `/` and `.` as `-`; staged files and those the same command's `git add`/`git commit -a`/paths
-    will stage; reasons give file:line only; skipped when HOME is `/` or one level deep; fails closed like the ledger), and the
+    will stage, read in full, links by their target text, submodules skipped; reasons give file:line only; skipped when HOME is `/` or one level
+    deep; fails closed on an unresolved repository, unlistable files (`--pathspec-from-file`, `-p`/`-i`/`-e`), a failure or 20 s), and the
     post-commit subject/Why check (only in repos that adopt the convention). A denial of a command that joins more
     than one operation ends with a note that none of them ran (reflux #219). Commands without a `git`/`gh` word exit
     before python starts. Don't split it back out without checking `docs/superpowers/specs/2026-07-18-token-optimization-design.md`

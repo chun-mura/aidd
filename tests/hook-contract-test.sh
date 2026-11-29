@@ -2944,3 +2944,59 @@ git -C "$home_repo" rm -q notes.md
 out=$(HOME="$fake_home" failing_hook diff "$home_repo" 'git commit -m x')
 [ "$(printf '%s\n' "$out" | decision_of)" = deny ]
 printf '%s\n' "$out" | grep -F 'ホームディレクトリのパスを検査できず'
+
+# Review round 1 (autonomous-review): what the commit can take is all read.
+home_reset
+# A file staged clean and changed afterwards: the same command's git add / commit -a takes the
+# working tree, so both versions are read.
+printf 'clean\n' > "$home_repo/notes.md"
+git -C "$home_repo" add notes.md
+printf 'see %s\n' "$fake_home/x" >> "$home_repo/notes.md"
+home_denied PreToolUse "$home_repo" 'git add notes.md && git commit -m x' || { echo "restaged working tree not read" >&2; exit 1; }
+home_hook PreToolUse "$home_repo" 'git add notes.md && git commit -m x' | grep -F 'notes.md:2 (working tree)'
+home_reset
+# A large file is read to the end, across chunk boundaries.
+python3 -c '
+import sys
+with open(sys.argv[1], "w") as f:
+    f.write(("x" * 99 + "\n") * 10485 + "y" * 70)
+    f.write(sys.argv[2] + "/tail\n")
+' "$home_repo/new.md" "$fake_home"
+home_denied PreToolUse "$home_repo" 'git add new.md && git commit -m x' || { echo "the end of a large file was not read" >&2; exit 1; }
+home_reset
+# A symbolic link is checked by its target text, even when the target does not exist.
+ln -s "$fake_home/nothere" "$home_repo/new.md"
+home_denied PreToolUse "$home_repo" 'git add new.md && git commit -m x' || { echo "link text not read" >&2; exit 1; }
+home_reset
+# Files git takes from a file or from the user cannot be listed: denied, not passed.
+printf 'see %s\n' "$fake_home/x" > "$home_repo/new.md"
+printf 'new.md\n' > "$tmp_dir/home-list"
+for command in "git add --pathspec-from-file=$tmp_dir/home-list && git commit -m x" "git add -p && git commit -m x" \
+  "git commit --pathspec-from-file=$tmp_dir/home-list -m x"; do
+  home_hook PreToolUse "$home_repo" "$command" | grep -Fq 'ホームディレクトリのパスを検査できず' || { echo "not denied as unlisted: $command" >&2; exit 1; }
+done
+home_reset
+# A git add after the commit stages nothing it takes.
+printf 'see %s\n' "$fake_home/x" > "$home_repo/new.md"
+if home_hook PreToolUse "$home_repo" 'git commit -m x && git add new.md' | grep -Fq 'ホームディレクトリ'; then
+  echo "an add after the commit was judged" >&2
+  exit 1
+fi
+home_reset
+# A commit in a directory that is not a repository cannot be checked: denied.
+mkdir -p "$tmp_dir/not-a-repo"
+home_hook PreToolUse "$tmp_dir/not-a-repo" 'git commit -m x' | grep -Fq 'ホームディレクトリのパスを検査できず' || { echo "unresolved repository passed" >&2; exit 1; }
+# A staged submodule is skipped, not failed.
+sub_src="$tmp_dir/home-sub-src"
+git init -q --template= -b main "$sub_src"
+git -C "$sub_src" commit -q --allow-empty -m 'chore: base'
+git -C "$home_repo" -c protocol.file.allow=always submodule add -q "$sub_src" sub
+[ "$(home_decision PreToolUse "$home_repo" 'git commit -m x')" = none ] || { echo "a staged submodule was not skipped" >&2; exit 1; }
+git -C "$home_repo" commit -qm 'chore: sub'
+# A type change (a link replaced by a file) is read.
+ln -s app.sh "$home_repo/kind"
+git -C "$home_repo" add kind
+git -C "$home_repo" commit -qm 'chore: link'
+rm "$home_repo/kind"
+printf 'see %s\n' "$fake_home/x" > "$home_repo/kind"
+home_denied PreToolUse "$home_repo" 'git add kind && git commit -m x' || { echo "a type change was not read" >&2; exit 1; }
