@@ -108,7 +108,7 @@ status: draft
 
 利用者から見た使い方は変わらない: `/aidd:eval impl [ケース名]`。変わる点:
 
-- **I1 (凍結)**: 前の版の `freeze.sha256` をユーザーが消してから、v2 のケース・キー・`rubric.md` を示して承認を得る。凍結のブロックは変えない
+- **I1 (凍結)**: 前の版の `freeze.sha256` をユーザーが消してから、v2 のケース・キー・`rubric.md`・`methods.md` を示して承認を得る。凍結のブロックは、ハッシュする一覧に `methods.md` を足す以外は変えない
 - **I1 の前 (モデル ID の確かめ)**: 凍結の前に、同種の各モデルを `claude -p --model <ID> --output-format stream-json --verbose --tools Read --no-session-persistence --max-budget-usd 0.5` に短いプロンプト (「ok とだけ返す」) で1回ずつ起動し、init のモデルと `modelUsage` のキーを読む。init の ID を `methods.md` の記録名にし、`--model` の列には渡した値を書く (同じなら同じ値)。予算で止まっても init が出ていれば採用し、init が無いときだけ起動し直す。init と `modelUsage` のキーが違う形なら、補助のモデルを数えるときは、キーが記録名と等しい行をメインとみなすことを `methods.md` に書く。v1 で実測済みなのは opus だけで、sonnet の ID の形は未確認のため。費用は数セント
 - **run の置き場**: この評価のすべての run (先行確認と本実行のケースごとの run) を、1つの親ディレクトリの下に作る (`<eval-root>/<case>`、先行確認は `<eval-root>/precheck-<case>`)。費用の集計と再開は、この親ディレクトリの下を数える
 - **I3 (実行)**: 試行ごとに、`methods.md` の表の行の順に起動する (`claude-opus-5-5` の t1 → `claude-sonnet-5-5` の t1 → codex の t1 → … の t2)。今の SKILL.md の「同種と異種を交互に1回ずつ」の文をこの順に直す。同種の起動行は、v1 の行の `--no-session-persistence` の後ろに `--model <表の --model の列>` を足したもの (契約テストが前方一致で見ている部分は変えない)。記録のファイル名の方式の部分は表の記録名の列の値 (同種は init のモデル ID で、例: `<case>-claude-sonnet-5-5-t1.jsonl`。異種は v1 どおり `codex`)。両方の起動行の先頭に、ほかの節の起動行と同じ `[ ! -e "<run>/local/<その試行の .jsonl>" ] &&` を足し、終わった試行を上書きしない。各試行の流れは次の順にする:
