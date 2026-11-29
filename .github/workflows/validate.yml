@@ -53,6 +53,7 @@ jobs:
           - incident-retro-memory-test.sh
           - issue-outcome-test.sh
           - learnings-test.sh
+          - redact-local-paths-test.sh
           - redundancy-contract-test.sh
           - session-start-test.sh
     steps:
