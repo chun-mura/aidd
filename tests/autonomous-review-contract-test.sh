@@ -1427,7 +1427,11 @@ fi
 cr_tmp=$(mktemp -d "${TMPDIR:-/tmp}/aidd-ar-237.XXXXXX")
 trap 'rm -rf "$hidden_tmp" "$t177_tmp" "$sc_tmp" "$cr_tmp"' EXIT
 cr_tmp=$(cd "$cr_tmp" && pwd -P)
-mkdir "$cr_tmp/bin" "$cr_tmp/work"
+mkdir "$cr_tmp/bin" "$cr_tmp/cfg"
+# the judge runs in a worktree: earlier verdicts may also live in the main checkout
+git -c user.name=t -c user.email=t@example.invalid init -q -b main "$cr_tmp/main"
+git -c user.name=t -c user.email=t@example.invalid -C "$cr_tmp/main" commit -q --allow-empty -m base
+git -C "$cr_tmp/main" worktree add -q --detach "$cr_tmp/work"
 cat >"$cr_tmp/bin/claude" <<'FAKE'
 #!/usr/bin/env python3
 import json, os, sys
@@ -1440,13 +1444,15 @@ with open(log + ".cwd", "w") as f:
     f.write(snap + "\n")
 with open(log + ".env", "w") as f:
     f.write("\n".join(sorted(os.environ)) + "\n")
+with open(".aidd-review-diff.txt", "rb") as src, open(log + ".diff", "wb") as f:
+    f.write(src.read())
 if mode == "exit1":
     sys.exit(1)
 print("fake stderr", file=sys.stderr)
 init = {"type": "system", "subtype": "init", "session_id": "S-237", "cwd": snap, "model": "model-x",
         "claude_code_version": "9.9.9", "permissionMode": "dontAsk", "tools": ["Read", "Grep", "Glob"],
         "plugins": [], "mcp_servers": []}
-outside = os.environ["CR_OUTSIDE"]
+outside, main = os.environ["CR_OUTSIDE"], os.environ["CR_MAIN"]
 uses = [{"type": "tool_use", "id": "t1", "name": "Read", "input": {"file_path": "app.py"}},
         {"type": "tool_use", "id": "t2", "name": "Grep", "input": {"pattern": "def ", "path": snap, "glob": "*.py"}},
         {"type": "tool_use", "id": "t3", "name": "Glob", "input": {"pattern": snap + "/**/*.py"}}]
@@ -1461,6 +1467,11 @@ bad = {
     "grep-path": {"type": "tool_use", "name": "Grep", "input": {"pattern": "x", "path": outside}},
     "upper": {"type": "tool_use", "name": "Read", "input": {"file_path": snap.upper() + "/app.py"}},
     "bash": {"type": "tool_use", "name": "Bash", "input": {"command": "ls"}},
+    "main-checkout": {"type": "tool_use", "name": "Read", "input": {"file_path": main + "/.aidd/x/report.md"}},
+    "glob-brace": {"type": "tool_use", "name": "Glob", "input": {"pattern": "{" + outside + "/**,x}"}},
+    "grep-brace": {"type": "tool_use", "name": "Grep", "input": {"pattern": "x", "glob": "{" + outside + "/*,y}"}},
+    "input-list": {"type": "tool_use", "name": "Glob", "input": ["*.md"]},
+    "server-tool": {"type": "server_tool_use", "name": "Read", "input": {"file_path": "app.py"}},
 }
 if mode in bad:
     uses.append(bad[mode])
@@ -1480,8 +1491,25 @@ if mode == "two-models":
     result["modelUsage"]["model-y"] = {"provider": "firstParty"}
 if mode == "other-model":
     init["model"] = "model-z"
-events = [init, {"type": "assistant", "message": {"content": uses}},
-          {"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "t1", "content": "x"}]}}]
+user = [{"type": "tool_result", "tool_use_id": "t1", "content": "x"},
+        {"type": "tool_result", "tool_use_id": "t2", "content": [{"type": "text", "text": "y"}]}]
+extra = []
+# file contents that reach the session outside a checked tool_use / tool_result
+if mode == "attachment":
+    user.append({"type": "attachment", "path": main + "/.aidd/x/report.md", "content": "verdict"})
+if mode == "image-result":
+    user.append({"type": "tool_result", "tool_use_id": "t3", "content": [{"type": "image", "source": {}}]})
+if mode == "orphan-result":
+    user.append({"type": "tool_result", "tool_use_id": "t9", "content": "z"})
+if mode == "user-text":
+    extra.append({"type": "user", "message": {"content": "@" + main + "/.aidd/x/report.md"}})
+if mode == "other-system":
+    extra.append({"type": "system", "subtype": "hook_response", "output": "x"})
+if mode == "unknown-event":
+    extra.append({"type": "attachment", "file": main + "/.aidd/x/report.md"})
+if mode == "assistant-doc":
+    uses.append({"type": "document", "source": {}})
+events = [init, *extra, {"type": "assistant", "message": {"content": uses}}, {"type": "user", "message": {"content": user}}]
 if mode != "noresult":
     events.append(result)
 for e in events:
@@ -1499,7 +1527,8 @@ cr_setup() {
   mkdir -p "$cr_snap/src" "$cr_run"
   printf 'print(1)\n' >"$cr_snap/app.py"
   ln -s ../app.py "$cr_snap/src/link.py"
-  printf 'Review the diff below. Read files by relative paths only.\n--- a/app.py\n+++ b/app.py\n' >"$cr_run/reviewer-round1-prompt.txt"
+  printf 'Review the diff in .aidd-review-diff.txt. Read files by relative paths only.\n' >"$cr_run/reviewer-round1-prompt.txt"
+  printf -- '--- a/app.py\n+++ b/app.py\n@@ -1 +1 @@\n-print(0)\n+print(1)  # @~/.claude/projects/x.jsonl\n' >"$cr_run/reviewer-round1-diff.txt"
   printf 'app.py\0src/link.py\0' >"$cr_run/reviewer-round1-names.txt"
 }
 cr_exec() { # <mode>: run the documented block with the fake claude; prints its output
@@ -1507,8 +1536,9 @@ cr_exec() { # <mode>: run the documented block with the fake claude; prints its 
   block=${block//"<rundir>"/$cr_run}
   block=${block//"<round>"/1}
   block=${block//"<workdir>"/$cr_tmp/work}
-  (cd "$cr_tmp/work" && CR_MODE=$1 CR_LOG="$cr_tmp/log$cr_n" CR_OUTSIDE="$cr_tmp/work" \
-    GIT_DIR=/nonexistent CLAUDE_PROJECT_DIR="$cr_tmp/work" PATH="$cr_tmp/bin:$PATH" bash -c "$block" 2>&1)
+  (cd "$cr_tmp/work" && CR_MODE=$1 CR_LOG="$cr_tmp/log$cr_n" CR_OUTSIDE="$cr_tmp/work" CR_MAIN="$cr_tmp/main" \
+    CLAUDE_CONFIG_DIR="$cr_tmp/cfg" GIT_DIR=/nonexistent CLAUDE_PROJECT_DIR="$cr_tmp/work" PATH="$cr_tmp/bin:$PATH" \
+    bash -c "$block" 2>&1)
 }
 cr_setup
 out=$(cr_exec ok) || { echo "the claude review failed with a clean fake run: $out" >&2; exit 1; }
@@ -1530,7 +1560,11 @@ for a in -p --safe-mode --restricted --tools Read,Grep,Glob --disable-slash-comm
   --no-session-persistence --max-budget-usd dontAsk; do
   grep -Fx -- "$a" "$args"
 done
-grep -Fx -- "{\"permissions\": {\"deny\": [\"Read(/$cr_tmp/work/**)\"]}}" "$args"
+# deny: the work dir, the main checkout's git dir and the main checkout itself, the Claude config dir
+grep -Fx -- "{\"permissions\": {\"deny\": [\"Read(/$cr_tmp/work/**)\", \"Read(/$cr_tmp/main/.git/**)\", \"Read(/$cr_tmp/main/**)\", \"Read(/$cr_tmp/cfg/**)\"]}}" "$args"
+# the diff reached the session as a file in the snapshot, not in the prompt
+cmp "$cr_tmp/log$cr_n.diff" "$cr_run/reviewer-round1-diff.txt"
+if grep -F -- '@' "$cr_tmp/log$cr_n.stdin"; then echo "the prompt carries @" >&2; exit 1; fi
 if grep -Ex -- '--(resume|continue|fork-session|session-id)|-[rc]' "$args"; then echo "not a new session" >&2; exit 1; fi
 [ "$(cat "$cr_tmp/log$cr_n.cwd")" = "$cr_snap" ]
 cmp "$cr_tmp/log$cr_n.stdin" "$cr_run/reviewer-round1-prompt.txt"
@@ -1549,7 +1583,8 @@ for mode in two-models other-model; do
 done
 # a run whose records cannot show a read-only, snapshot-only, successful review never prints ok
 for mode in exit1 abs-outside rel-escape home glob-abs grep-path upper bash tools cwd plugins noplugins perm \
-  budget noresult notjson; do
+  budget noresult notjson main-checkout glob-brace grep-brace input-list server-tool attachment image-result \
+  orphan-result user-text other-system unknown-event assistant-doc; do
   cr_setup
   if out=$(cr_exec "$mode"); then
     echo "the claude review passed with $mode: $out" >&2
@@ -1575,6 +1610,19 @@ cr_setup; ln -s "$cr_tmp/work" "$cr_snap/escape"
 cr_refused 'a symbolic link in the snapshot leads outside it'
 cr_setup; mkdir "$cr_snap/.AIDD"
 cr_refused 'the snapshot has .git or .aidd'
+cr_setup; : >"$cr_snap/.git"
+cr_refused 'the snapshot has .git or .aidd'
+# a live @<path> mention in the prompt could become an attachment no tool_use shows
+cr_setup; printf 'Also see @%s\n' '~/.claude/projects/x.jsonl' >>"$cr_run/reviewer-round1-prompt.txt"
+cr_refused 'the prompt contains @'
+cr_setup; printf 'Review the change.\n' >"$cr_run/reviewer-round1-prompt.txt"
+cr_refused 'the prompt does not name .aidd-review-diff.txt'
+cr_setup; : >"$cr_run/reviewer-round1-diff.txt"
+cr_refused 'the diff file is empty'
+cr_setup; : >"$cr_snap/.aidd-review-diff.txt"
+cr_refused 'the snapshot already has .aidd-review-diff.txt'
+cr_setup; cr_snap="$cr_tmp/cfg/snapcfg"; mkdir "$cr_snap"
+cr_refused 'the snapshot is inside a directory the session must not read'
 cr_setup; printf 'see %s/app.py\n' "$cr_tmp/work" >>"$cr_run/reviewer-round1-prompt.txt"
 cr_refused 'the prompt contains the work dir or the run dir'
 cr_setup; : >"$cr_run/reviewer-round1-stream.txt"
