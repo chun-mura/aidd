@@ -157,16 +157,22 @@ the skill's `name:` frontmatter.
     before its best-effort count in `skill-gate.json`, always exits 0 (a hook that fails to start lets the Skill
     through), and fails closed (ask; deny for Read and Bash) when it cannot parse input that names the skill
   - `tool-reminder.sh` (PreToolUse + PostToolUse + PostToolUseFailure, matcher `Bash`): the single Bash dispatcher.
-    It splits the command (quotes, `&&`/`;`, comments, control keywords, `cd`, `git -C`, wrappers), collects every
+    It splits the command (quotes, `&&`/`;`, comments, control keywords, `cd`, `git -C`, wrappers incl. `xargs`,
+    `sh -c`/`bash -c`/`eval` strings, git aliases), collects every
     matching check, and emits one JSON: the original nudges (test-perspectives, Japanese PR/issue text, post-push
     PR sync; the Japanese nudge stays quiet only when every given `--title`/`--body`/`--body-file`/heredoc body
     holds kana or kanji, and it reads a body file — a regular file, the first 64 KiB, at most 3, 1 s in all —
     only when the run has no denial, so a hanging read cannot drop a denial), review-evidence warning before `gh pr create`, denial of work-losing git operations and unnamed
     staging, denial of a force push to / remote delete of the default branch (the remote's `HEAD` if it
-    exists, plus `main`/`master` always; a destination with `$`/backquote is denied; work-branch force pushes pass), main-tree sharing warning, search-before-`gh issue create` gate, optional required-label gate, a deny of a commit whose files hold the hook user's own home path (`$HOME`, its realpath, or Claude Code's
-    temp dir form with `/` and `.` as `-`; staged files and those the same command's `git add`/`git commit -a`/paths
-    will stage, read in full, links by their target text, submodules skipped; reasons give file:line only; skipped when HOME is `/` or one level
-    deep; fails closed on an unresolved or separately named repository/index (`--git-dir`, `GIT_DIR=`...), unlistable files (`--pathspec-from-file`, `-p`/`-i`/`-e`), a failure or 20 s), and the
+    exists, plus `main`/`master` always; a destination with `$`/backquote is denied; work-branch force pushes pass), main-tree sharing warning, search-before-`gh issue create` gate, optional required-label gate, one listing of the files a commit can take
+    (`git commit`, the `--continue` of cherry-pick/revert/merge/rebase/am, `git am <patch>`; staged files and those the
+    same command's `git add`/`git commit -a`/paths will stage, read in full, links by their target text, submodules
+    skipped) feeding the learnings ledger check, a deny of the hook user's own home path in any file (`$HOME`, its
+    realpath, or Claude Code's temp dir form with `/` and `.` as `-`; skipped when HOME is `/` or one level deep) and of
+    local temp paths / any `/Users/<name>` in the files aidd writes (`.aidd/`, `docs/design|adr|test-perspectives|requirements/`);
+    reasons give file:line only; fails closed, with a reason naming the cause, on a directory or path it cannot expand
+    (`$`, backquote, `~user`, braces), a separately named repository/index (`--git-dir`, `GIT_DIR` and the like set for
+    the command), arguments it cannot see (`xargs`, `git am` from stdin), interactive staging, a git failure or 20 s), and the
     post-commit subject/Why check (only in repos that adopt the convention). A denial of a command that joins more
     than one operation ends with a note that none of them ran (reflux #219). Commands without a `git`/`gh` word exit
     before python starts. Don't split it back out without checking `docs/superpowers/specs/2026-07-18-token-optimization-design.md`
