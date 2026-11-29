@@ -88,7 +88,7 @@ aidd の参照構成で実測した版 ([runtime-selection.md](runtime-selection
 | OS・CPU | macOS 26.7.3 (arm64) のホスト、OrbStack 2.2.5 の Linux VM (カーネル 7.2.12-orbstack) | Docker Desktop・Linux ホスト・x86_64 は未確認 |
 | 実行基盤 | Docker Engine 29.8.2、作業ごとのコンテナ、段階ごとの squid 5.7 (aidd-autopilot) | VM の root はコンテナの root と同じ。hypervisor の侵害は前提の外 |
 | ハーネス | runner image の Claude Code 2.1.216 | ほかのハーネスでは未確認 |
-| policy | 導入先の `gate-policy.json`・`policy.json`・ruleset の digest | GitHub 側の実際の設定は #230 で一部を実測した ([release-gate.md](release-gate.md#実測の結果-230)、[evidence.md](evidence.md#実測の結果-230))。承認者を要する項目は未確認 |
+| policy | 導入先の `gate-policy.json`・`policy.json`・ruleset の digest | GitHub 側の実際の設定は #230 で一部を実測した ([release-gate.md](release-gate.md#実測の結果-230)、[evidence.md](evidence.md#実測の結果-230))。承認者を要する項目と merge queue は一部を実測した。required workflow (有料) とチームのメンバーの承認で `required_reviewers` が満たされることは未確認 |
 
 ## 主張ごとの限界
 
@@ -99,7 +99,7 @@ aidd の参照構成で実測した版 ([runtime-selection.md](runtime-selection
 | `AC-PROC-003` | check_run_record.py の出力 | 記録された HostConfig と後片付けの残数だけ。run のラベルが無い資源は数えない |
 | `AC-PROC-004` | 演習の記録と recovery-test.sh ([operations.md](operations.md)) | 実際の環境での停止・失効の演習は未実施 |
 | `AC-PRIV-001`〜`007` | 実行基盤の外側からの probe ([boundary-results.md](boundary-results.md)) | 許可した宛先への漏えいはドメインの制限では防げない。モデルのトークンはモデルの子プロセスから読める |
-| `AC-PRIV-008`・`009` | ruleset・署名 job の設定 ([release-gate.md](release-gate.md)、[evidence.md](evidence.md)) | GitHub 上の実効設定は一部を実測した (#230、[release-gate.md](release-gate.md#実測の結果-230)・[evidence.md](evidence.md#実測の結果-230))。エージェントの token の側と承認者を要する項目は未確認 |
+| `AC-PRIV-008`・`009` | ruleset・署名 job の設定 ([release-gate.md](release-gate.md)、[evidence.md](evidence.md)) | GitHub 上の実効設定は一部を実測した (#230、[release-gate.md](release-gate.md#実測の結果-230)・[evidence.md](evidence.md#実測の結果-230))。承認者を要する項目は一部を実測した。fine-grained PAT に絞ったエージェントの token の側は未確認 |
 | `AC-SPEC-001` | 受け入れ試験と gate.py の報告、要件の追跡 | 基準に書かれていない振る舞いは主張しない |
 | `AC-SPEC-002` | 導入先が用意する性質・モデル・対応の検査 | aidd の形式検証の例は導入先の業務ロジックを証明しない |
 
@@ -107,7 +107,7 @@ aidd の参照構成で実測した版 ([runtime-selection.md](runtime-selection
 
 - 構成の採用・判定者の指名・`対象外` と例外の承認・見直し日の設定は、導入先の所有者の責任である ([責任分担](contract.md#責任分担))。委任しても承認の責任は残る
 - `qualify.py` は、承認者や判定者が開発の実行と同じ名前のときに `適合` / `対象外` を出さない。ただし名前が本当に別人・別の仕組みかは検査できない。判定者の独立性は所有者が確かめる
-- 有料の環境や管理権限が要る実証 (実際の GitHub の ruleset・attestation、#230) は、所有者の承認を得てから行う。#230 は承認を得て一部を実測した (有料の機能とエージェントの token の側は未確認)。証拠の無い主張は `未確認` のままにする
+- 有料の環境や管理権限が要る実証 (実際の GitHub の ruleset・attestation、#230) は、所有者の承認を得てから行う。#230 は承認を得て一部を実測した (有料の機能と fine-grained PAT に絞ったエージェントの token の側は未確認)。証拠の無い主張は `未確認` のままにする
 
 ## 実証 (使い捨ての repo)
 
