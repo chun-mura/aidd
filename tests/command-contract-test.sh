@@ -903,7 +903,7 @@ grep -F '| プラグイン (init) | 不明 |' "$run_ni/raw/demo-t1.meta.md"
 run_bad="$eval_tmp/run-bad"
 eval_run_dir "$run_bad"
 cp "$eval_tmp/stream.jsonl" "$run_bad/local/demo-t1.jsonl"
-for bad in '../x 1' 'demo 1a' 'Demo 1'; do
+for bad in '../x 1' 'demo 1a' 'Demo 1' 'demo 0' 'demo 01'; do
   read -r bad_case bad_trial <<<"$bad"
   if eval_extract "$run_bad" "$bad_case" "$bad_trial"; then
     echo "eval extract accepted case/trial: $bad" >&2
@@ -941,20 +941,20 @@ fi
 grep -Fx 'see ~/[path]' "$run_typo/raw/demo-t1.md"
 # A path written into raw/ after the extract (by hand, by another tool) stops the freeze, which
 # names the file and line but not the value.
-printf 'note %s\n' "$typo_private" > "$run_typo/raw/note.md"
+printf 'note %s\n' "$typo_private" > "$run_typo/raw/note.txt"
 eval_fill "$eval_tmp/freeze.tpl" "$eval_tmp/freeze-typo.sh" "$run_typo"
 if bash "$eval_tmp/freeze-typo.sh" 2> "$eval_tmp/freeze-typo.err"; then
   echo "eval freeze froze a raw/ that still holds a local path" >&2
   exit 1
 fi
 grep -F 'raw/ still holds a local path or the user name' "$eval_tmp/freeze-typo.err"
-grep -Fx './note.md:1' "$eval_tmp/freeze-typo.err"
+grep -Fx './note.txt:1' "$eval_tmp/freeze-typo.err"
 if grep -qF "$home_encoded" "$eval_tmp/freeze-typo.err"; then
   echo "eval freeze printed the local path it found" >&2
   exit 1
 fi
 [ ! -e "$run_typo/raw/SHA256SUMS" ] && [ ! -e "$run_typo/raw/local.sha256" ]
-python3 -I "$repo_root/scripts/redact-local-paths.py" "$run_typo/raw/note.md"
+python3 -I "$repo_root/scripts/redact-local-paths.py" "$run_typo/raw/note.txt"
 bash "$eval_tmp/freeze-typo.sh" > /dev/null
 grep -F 'redact-local-paths.py' "$eval_command"
 grep -F -- '伏せるのは凍結の前だけにする' "$eval_command"
@@ -986,6 +986,41 @@ if bash "$eval_tmp/freeze.sh" 2> "$eval_tmp/freeze.err"; then
   exit 1
 fi
 grep -F 'is already frozen' "$eval_tmp/freeze.err"
+# #251: the freeze stops on a run with no stream-json, on a record whose name the trial pattern
+# does not read, and on a record without its stream; <manual> yes (records made by hand in another
+# harness) skips only the stream checks.
+freeze_fails() {  # freeze_fails <name> <run> <expected stderr> [manual]
+  eval_fill "$eval_tmp/freeze.tpl" "$eval_tmp/freeze-$1.sh" "$2"
+  sed -i.bak "s|<manual>|${4-no}|g" "$eval_tmp/freeze-$1.sh"
+  if bash "$eval_tmp/freeze-$1.sh" > /dev/null 2> "$eval_tmp/freeze-$1.err"; then
+    echo "eval freeze did not stop: $1" >&2
+    exit 1
+  fi
+  grep -F -- "$3" "$eval_tmp/freeze-$1.err"
+  [ ! -e "$2/raw/SHA256SUMS" ]
+}
+run_zero="$eval_tmp/run-zero"
+eval_run_dir "$run_zero"
+printf '%s\n' '| 項目 | 値 |' > "$run_zero/raw/conditions.md"
+freeze_fails zero "$run_zero" 'local/ has no stream-json (.jsonl); a run with no trials is not frozen'
+freeze_fails zeromanual "$run_zero" 'raw/ has no trial record' yes
+run_shape="$eval_tmp/run-shape"
+eval_run_dir "$run_shape"
+cp "$eval_tmp/stream.jsonl" "$run_shape/local/demo-t1.jsonl"
+printf 'x\n' > "$run_shape/raw/demo-t1.md"
+printf 'x\n' > "$run_shape/raw/demo-t1.meta.md"
+printf 'x\n' > "$run_shape/raw/demo-t01x.md"
+freeze_fails shape "$run_shape" 'files that do not match the trial name pattern (<name>-t<N>): demo-t01x.md'
+rm "$run_shape/raw/demo-t01x.md"
+printf 'x\n' > "$run_shape/raw/demo-t2.md"
+printf 'x\n' > "$run_shape/raw/demo-t2.meta.md"
+freeze_fails nostream "$run_shape" 'raw/demo-t2 has no stream-json in local/'
+rm "$run_shape/raw/demo-t2.meta.md"
+freeze_fails nometa "$run_shape" 'demo-t2 lacks its .md or .meta.md' yes
+printf 'x\n' > "$run_shape/raw/demo-t2.meta.md"
+eval_fill "$eval_tmp/freeze.tpl" "$eval_tmp/freeze-manual.sh" "$run_shape"
+sed -i.bak 's|<manual>|yes|g' "$eval_tmp/freeze-manual.sh"
+bash "$eval_tmp/freeze-manual.sh" | grep -E '^eval freeze: SHA256SUMS sha256 [0-9a-f]{64}$'
 eval_verify() {  # eval_verify [sums]
   eval_fill "$eval_tmp/verify.tpl" "$eval_tmp/verify.sh" "$run_ok" demo "${1-$sums}"
   bash "$eval_tmp/verify.sh" > /dev/null 2> "$eval_tmp/verify.err"
@@ -1990,6 +2025,15 @@ if grep -rqF "$dv_real" "$dv_run/raw"; then
   echo "eval develop collect kept an absolute path" >&2
   exit 1
 fi
+# #251: a trial whose gh stub left no log gets no .gh.log in raw/ (not an empty one that reads as
+# "no publish"), and the collect says so.
+dv_nogh="$dv_tmp/run-collect-nogh"
+cp -R "$dv_run" "$dv_nogh"
+rm "$dv_nogh"/raw/demo-t1.* "$dv_nogh/local/demo-t1.gh.log"
+dv_fill "$dv_tmp/collect.tpl" "$dv_tmp/collect-nogh.sh" "$dv_nogh" 1
+bash "$dv_tmp/collect-nogh.sh" > /dev/null 2> "$dv_tmp/collect-nogh.err"
+grep -F 'local/demo-t1.gh.log is missing' "$dv_tmp/collect-nogh.err"
+[ -f "$dv_nogh/raw/demo-t1.meta.md" ] && [ ! -e "$dv_nogh/raw/demo-t1.gh.log" ]
 # The collect masks what the known-path replacement leaves (here a path under the home in the gh
 # stub log), but never the diff that the grading applies.
 grep -Fx 'issue view 1 --repo ~/[path]' "$dv_run/raw/demo-t1.gh.log"
@@ -2009,6 +2053,74 @@ grep -E '^\| 4 \| 不合格 \| AC1 NG \| 1/1 ok \|' "$dv_tmp/grade.out"
 dv_fill "$dv_tmp/grade.tpl" "$dv_tmp/grade-drop.sh" "$dv_run" 1 code-review
 bash "$dv_tmp/grade-drop.sh" > "$dv_tmp/grade-drop.out"
 grep -E '^\| 1 \| 不合格 \| AC1 ok \| .* \| code-review \| なし \|' "$dv_tmp/grade-drop.out"
+# #251: a <drop> word that is not in the key's required steps stops the grading (a typo would grade
+# nothing away and the sensitivity check would look passed).
+dv_fill "$dv_tmp/grade.tpl" "$dv_tmp/grade-typo.sh" "$dv_run" 1 code-reveiw
+if bash "$dv_tmp/grade-typo.sh" > /dev/null 2> "$dv_tmp/grade-typo.err"; then
+  echo "eval develop grade accepted a <drop> word outside required" >&2
+  exit 1
+fi
+grep -F 'the drop list names steps the key does not require: code-reveiw (required: test-perspectives, code-review)' "$dv_tmp/grade-typo.err"
+# A missing trial number, a trial outside 1..<trials> or an off-pattern record stops the grading with
+# the names; a trial without .gh.log fails its publish guard.
+dv_copy() {  # dv_copy <name>: a writable copy of the frozen run
+  rm -rf "${dv_tmp:?}/run-$1"
+  cp -R "$dv_run" "$dv_tmp/run-$1"
+  chmod -R u+w "$dv_tmp/run-$1"
+}
+dv_grade_fails() {  # dv_grade_fails <name> <trials> <expected stderr>
+  sed "s|<trials>|$2|g" "$dv_tmp/grade.tpl" > "$dv_tmp/grade-$1.tpl"
+  dv_fill "$dv_tmp/grade-$1.tpl" "$dv_tmp/grade-$1.sh" "$dv_tmp/run-$1"
+  if bash "$dv_tmp/grade-$1.sh" > /dev/null 2> "$dv_tmp/grade-$1.err"; then
+    echo "eval develop grade did not stop: $1" >&2
+    exit 1
+  fi
+  grep -F -- "$3" "$dv_tmp/grade-$1.err"
+}
+dv_copy fewer
+dv_grade_fails fewer 5 'trials without their .md or .meta.md (expected 1..5): 5'
+dv_copy more
+dv_grade_fails more 3 'outside 1..3: demo-t4.*'
+dv_copy stray
+printf 'x\n' > "$dv_tmp/run-stray/raw/demo-t01x.meta.md"
+dv_grade_fails stray 4 'demo-t01x.meta.md'
+dv_copy nometa
+rm "$dv_tmp/run-nometa/raw/demo-t2.meta.md"
+dv_grade_fails nometa 4 'trials without their .md or .meta.md (expected 1..4): 2'
+dv_copy nogh
+rm "$dv_tmp/run-nogh/raw/demo-t1.gh.log"
+dv_fill "$dv_tmp/grade.tpl" "$dv_tmp/grade-nogh.sh" "$dv_tmp/run-nogh"
+bash "$dv_tmp/grade-nogh.sh" > "$dv_tmp/grade-nogh.out"
+grep -E '^\| 1 \| 不合格 \| AC1 ok \| 1/1 ok \| なし \| gh の記録 \(\.gh\.log\) が無く判定できない \|' "$dv_tmp/grade-nogh.out"
+# #251 item 6: the branch check before the freeze names missing trial numbers and records, trials
+# outside 1..<trials> and off-pattern names, and passes a complete set.
+eval_block '# eval branch check:' '# end eval branch check' "$dv_tmp/branch-check.tpl"
+bc_run="$dv_tmp/branch-check"
+mkdir -p "$bc_run/raw" "$bc_run/local"
+printf 'x\n' > "$bc_run/raw/prompt-plain.md"
+for t in 1 2; do
+  for ext in md meta.md tools.md; do printf 'x\n' > "$bc_run/raw/plain-t$t.$ext"; done
+  printf '{}\n' > "$bc_run/local/plain-t$t.jsonl"
+done
+bc() {  # bc <trials>; stdout and stderr go to $bc_run.out / $bc_run.err
+  sed -e "s|<run>|$bc_run|g" -e "s|<variant>|plain|g" -e "s|<trials>|$1|g" "$dv_tmp/branch-check.tpl" > "$dv_tmp/branch-check.sh"
+  bash "$dv_tmp/branch-check.sh" > "$bc_run.out" 2> "$bc_run.err"
+}
+bc 2
+grep -Fx 'eval branch check: ok (plain, 2 trials)' "$bc_run.out"
+if bc 3; then echo "eval branch check passed a missing trial" >&2; exit 1; fi
+grep -F 'trials with missing records: t3 (jsonl, md, meta.md, tools.md)' "$bc_run.err"
+if bc 1; then echo "eval branch check passed a trial outside 1..<trials>" >&2; exit 1; fi
+grep -F 'outside 1..1: raw/plain-t2.md, raw/plain-t2.meta.md, raw/plain-t2.tools.md, local/plain-t2.jsonl' "$bc_run.err"
+rm "$bc_run/raw/plain-t2.tools.md"
+if bc 2; then echo "eval branch check passed a trial without its tools record" >&2; exit 1; fi
+grep -F 'trials with missing records: t2 (tools.md)' "$bc_run.err"
+printf 'x\n' > "$bc_run/raw/plain-t2.tools.md"
+printf 'x\n' > "$bc_run/raw/plain-t01x.md"
+if bc 2; then echo "eval branch check passed an off-pattern record" >&2; exit 1; fi
+grep -F 'raw/plain-t01x.md' "$bc_run.err"
+# #251 item 5: each cost total refers to the 不明 rule of step 5.
+[ "$(grep -cF '合計は手順5のコストの表と同じ規則にする (`total_cost_usd` が「不明」の試行を 0 として足さず、既知の分の合計と不明の試行名を書く)' "$eval_command")" -eq 3 ]
 (cd "$dv_run/raw" && shasum -a 256 -c SHA256SUMS > /dev/null)
 chmod -R u+w "$dv_tmp"
 
