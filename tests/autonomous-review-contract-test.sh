@@ -84,6 +84,14 @@ if grep -F -- '変更が `boundary` / `exception_handling` だけのとき' "$co
   exit 1
 fi
 grep -F -- '新しい機能に付けた検証は `input_validation` と `other` の両方を記録する' "$command_file"
+# Coordinator decision 2026-11-30 (#238): language is a within condition, size is not.
+grep -F -- '- **評価した言語**: 差分で変わったコードのファイルがすべて `.py` (Python)・`.ts`・`.tsx` (TypeScript) で、少なくとも1つある' "$command_file"
+grep -F -- '拡張子が `.md`・`.txt`・`.rst`・`.json`・`.yaml`・`.yml`・`.toml`・`.ini`・`.cfg`・`.lock` のファイルと、拡張子の無い `LICENSE`・`README`・`CHANGELOG`' "$command_file"
+grep -F -- '言語は判定の条件にし、規模 (ファイル数・差分の行数) と版は判定の条件にしない' "$command_file"
+if grep -F -- '版 1 のときと同じく判定の条件にしない' "$command_file"; then
+  echo "language is now a within condition (#238)" >&2
+  exit 1
+fi
 grep -F -- 'シード検出は3つの方式とも全試行で満点だった (天井)' "$command_file"
 grep -F -- '検出の難しさは測れていない' "$command_file"
 grep -F -- 'EH-D2 (extract-helper-order) は codex だけが誤検出した (3試行すべて major)' "$command_file"

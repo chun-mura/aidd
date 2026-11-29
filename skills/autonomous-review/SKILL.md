@@ -922,10 +922,11 @@ PY
 
 ### 同種・系列不明の独立レビューは評価した範囲に限る
 
-ユーザー決定 (2026-11-28、設計書の「ユーザー決定」): 同種モデルの独立レビューで適格にできるのは、評価した範囲だけである。`model_relation` が `same` または `unknown` (違うと確かめられない) の run は、次の両方を満たすときだけ `review_independence.evaluated_scope.within` を `true` にする。満たさない・判定できない run は、独立レビューが成立していても `human_required` (`human_required_reason` は `human_judgment`) とする。`different` の run には当てはめない (`applies: false`、`within: null`)。
+ユーザー決定 (2026-11-28、設計書の「ユーザー決定」): 同種モデルの独立レビューで適格にできるのは、評価した範囲だけである。`model_relation` が `same` または `unknown` (違うと確かめられない) の run は、次のすべてを満たすときだけ `review_independence.evaluated_scope.within` を `true` にする。満たさない・判定できない run は、独立レビューが成立していても `human_required` (`human_required_reason` は `human_judgment`) とする。`different` の run には当てはめない (`applies: false`、`within: null`)。
 
 - **評価したモデル**: `review_independence.reviewer.model` が下の表のモデル ID と完全に一致する。`null` (取得できない) は一致としない
 - **評価した変更の種類**: 判定者 (このセッション) が、1 で読んだ差分の意味から、変更を次の種類に分類して `evaluated_scope.change_kinds` に記録する: `boundary` (範囲・件数・添字・ページなどの境界の計算)、`exception_handling` (例外・エラー・失敗時の既定値の扱い)、`rename` (名前・キー・フィールドの改名と、その参照・呼び出し元の追従)、`refactor` (挙動を変えない意図の構造の変更。関数の切り出し・式の書き換えなど。挙動を変える部分があれば、その部分は該当する別の種類か `other` にする)、`input_validation` (既にある入力の経路に、呼び出し元・外部から受け取る値の型・範囲・上限・変換の検証を足す・直す)、`resource_handling` (ファイル・ストリーム・接続などの取得と解放。早期 return・例外の経路での解放を含む)、`other` (それ以外すべて。認可・並行処理・新しい機能や振る舞いの追加などを含む。新しい機能に付けた検証は `input_validation` と `other` の両方を記録する)。1つの差分が複数の種類に当たれば全部を記録する。`change_kinds` が空でなく、`other` を含まず、すべてがレビュー担当のモデルの行の「評価した変更の種類」に入るときだけ満たす。`other` を含む、または分類できない (根拠を `report.md` に書けない) ときは満たさない。分類の根拠 (どのファイル・hunk がどの種類か) を `report.md` に書く
+- **評価した言語**: 差分で変わったコードのファイルがすべて `.py` (Python)・`.ts`・`.tsx` (TypeScript) で、少なくとも1つある。判定には、差分に出るすべてのパス (追加・変更・削除したファイル、改名は前後の両方) を使い、拡張子は最後の `.` より後ろを小文字にせずそのまま比べる。拡張子が `.md`・`.txt`・`.rst`・`.json`・`.yaml`・`.yml`・`.toml`・`.ini`・`.cfg`・`.lock` のファイルと、拡張子の無い `LICENSE`・`README`・`CHANGELOG` は、文書・設定・データとしてコードのファイルに数えない (ほかの言語のファイルにもしない。レビューの対象には残り、どのファイルをこれに当てたかを `report.md` に書く)。それ以外のパスはすべてコードのファイルで、`.py`・`.ts`・`.tsx` 以外 (`.js`・`.pyi`・`.mts`・`.sh`・`.sql`・`Dockerfile`・`Makefile` など) が1つでもあれば満たさない。言語の判定の根拠 (パスごとの扱い) を `report.md` に書き、満たさないときはどのパスが外れたかも書く
 
 評価したモデル (この表だけが一覧。根拠は評価記録の「提案」。表に足すのは、同じ規則の評価記録で同種の独立レビューとして候補になったモデルと種類だけ。所有者の決定 (2026-11-30、#238) で、版 2 の提案どおり `claude-opus-5-5` を6種類に広げた。不変条件を明示しない差分も含む。`claude-sonnet-5-5` は候補にならなかったので足さない):
 
@@ -933,7 +934,7 @@ PY
 |---|---|---|---|---|
 | `claude-opus-5-5` | anthropic | `boundary`・`exception_handling`・`rename`・`refactor`・`input_validation`・`resource_handling` | 新しい文脈の `claude -p --tools Read,Grep,Glob`、Claude Code 2.1.332。Python・TypeScript、各ケース2〜3ファイル・差分33〜89行。不変条件の明示は「明示」「間接」「なし」。主レビューだけ | `tests/eval/results/2026-11-29-impl.md` (版 1: `tests/eval/results/2026-11-25-impl.md`) |
 
-`--reviewer codex` で同種になるのは Codex のホストから使う場合で、そのモデル (OpenAI 系) は表に無いので、その run は `auto_merge_eligible` にならない。`--reviewer claude` の run は常に `same` か `unknown` なのでこの節が当たり、レビュー担当のモデルが表の `claude-opus-5-5` で、変更が表の6種類だけのときだけ `within` が `true` になりうる。表の「評価した条件」(言語・規模・版) は、版 1 のときと同じく判定の条件にしない (言語・規模で `within` を絞るかは、まだ決めていない)。外れる run では、どの条件から外れるかを `residual_risks` と `report.md` に書く。認可などの高リスク領域は、`other` に分類され、さらに「リスク別の最終判定」で人の判断に残る。評価記録の `codex exec` 側はモデルが記録されておらず、どのモデルも表に足せない。
+`--reviewer codex` で同種になるのは Codex のホストから使う場合で、そのモデル (OpenAI 系) は表に無いので、その run は `auto_merge_eligible` にならない。`--reviewer claude` の run は常に `same` か `unknown` なのでこの節が当たり、レビュー担当のモデルが表の `claude-opus-5-5` で、変更が表の6種類だけで、コードのファイルが Python・TypeScript だけのときだけ `within` が `true` になりうる。表の「評価した条件」のうち、言語は判定の条件にし、規模 (ファイル数・差分の行数) と版は判定の条件にしない (コーディネーターの決定、2026-11-30、#238)。規模か版が表の条件から外れる run では、どの条件から外れるか (例: 5ファイル・差分300行、Claude Code 2.1.340) を `residual_risks` と `report.md` に書く。認可などの高リスク領域は、`other` に分類され、さらに「リスク別の最終判定」で人の判断に残る。評価記録の `codex exec` 側はモデルが記録されておらず、どのモデルも表に足せない。
 
 ## リスク別の最終判定
 
