@@ -3000,3 +3000,35 @@ git -C "$home_repo" commit -qm 'chore: link'
 rm "$home_repo/kind"
 printf 'see %s\n' "$fake_home/x" > "$home_repo/kind"
 home_denied PreToolUse "$home_repo" 'git add kind && git commit -m x' || { echo "a type change was not read" >&2; exit 1; }
+
+# Review round 2 (autonomous-review).
+home_reset
+# git commit -p stages interactively: it cannot be listed, so it is denied.
+home_hook PreToolUse "$home_repo" 'git commit -p -m x' | grep -Fq 'ホームディレクトリのパスを検査できず' || { echo "git commit -p passed" >&2; exit 1; }
+# A match that ends exactly at a chunk end waits for the next byte: a longer name is not denied,
+# and the real home path is still found there.
+chunk_file() {  # chunk_file TEXT AFTER: TEXT ends at byte 1 MiB, AFTER follows
+  python3 -c '
+import sys
+text, after = sys.argv[2].encode(), sys.argv[3].encode()
+with open(sys.argv[1], "wb") as f:
+    f.write(b"a" * (1024 * 1024 - len(text)) + text + after + b"\n")
+' "$home_repo/new.md" "$1" "$2"
+}
+chunk_file "$fake_home" 'x/work'
+[ "$(home_decision PreToolUse "$home_repo" 'git commit -m x -- new.md')" = none ] || { echo "a longer name at a chunk end was denied" >&2; exit 1; }
+chunk_file "$fake_home" '/work'
+home_denied PreToolUse "$home_repo" 'git commit -m x -- new.md' || { echo "a home path at a chunk end was missed" >&2; exit 1; }
+rm -f "$home_repo/new.md"
+# A HOME with non-ASCII characters is found across a chunk boundary (the overlap counts bytes).
+wide_home="$tmp_dir/Users/ああああああああああ"
+mkdir -p "$wide_home"
+python3 -c '
+import sys
+home = sys.argv[2].encode()
+with open(sys.argv[1], "wb") as f:
+    f.write(b"a" * (1024 * 1024 - len(home) + 2) + home + b"/x\n")
+' "$home_repo/new.md" "$wide_home"
+HOME="$wide_home" hook PreToolUse "$home_repo" 'git commit -m x -- new.md' | grep -Fq 'ホームディレクトリのパス (ユーザー名を含む)' \
+  || { echo "a non-ASCII home across a chunk boundary was missed" >&2; exit 1; }
+home_reset

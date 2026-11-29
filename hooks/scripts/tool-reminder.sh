@@ -1243,7 +1243,8 @@ HOME_FAILED = ("aidd: ホームディレクトリのパスの検査が途中で�
 HOME_LIST_LIMIT = 20
 HOME_CHUNK = 1024 * 1024
 HOME_SECONDS = 20.0
-UNLISTED_ADD = {"p", "i", "e"}
+UNLISTED_ADD = {"p", "i", "e"}  # git add: patch, interactive, edit
+UNLISTED_COMMIT = {"p"}  # git commit: patch (its -i is --include, which names paths)
 UNLISTED_LONG = {"--pathspec-from-file", "--patch", "--interactive", "--edit"}
 
 
@@ -1263,8 +1264,8 @@ def home_pattern():
         # A path form ends at a character a name cannot continue with; the temp dir form
         # (/ and . become -) goes on with "-" before the next component.
         encoded = re.sub(r"[^A-Za-z0-9]", "-", value)
-        forms[re.escape(os.fsencode(value)) + rb"(?![A-Za-z0-9._-])"] = len(value)
-        forms[re.escape(os.fsencode(encoded)) + rb"(?![A-Za-z0-9._])"] = len(encoded)
+        forms[re.escape(os.fsencode(value)) + rb"(?![A-Za-z0-9._-])"] = len(os.fsencode(value))
+        forms[re.escape(os.fsencode(encoded)) + rb"(?![A-Za-z0-9._])"] = len(os.fsencode(encoded))
     if not forms:
         return None
     return re.compile(b"|".join(sorted(forms, key=len, reverse=True)), re.IGNORECASE), max(forms.values())
@@ -1300,7 +1301,8 @@ def commit_candidates(top, calls):
     changed = set(changed)
     for directory, sub, args in calls:
         shorts, longs, positionals = scan(args, *(ADD_OPTIONS if sub == "add" else COMMIT_OPTIONS))
-        if UNLISTED_LONG & longs or (sub == "add" and UNLISTED_ADD & shorts) or (sub == "commit" and "--interactive" in longs):
+        if UNLISTED_LONG & longs or (sub == "add" and UNLISTED_ADD & shorts) \
+                or (sub == "commit" and (UNLISTED_COMMIT & shorts or "--interactive" in longs)):
             return None  # git takes these files from a file or from the user: they cannot be listed here
         specs = [p for p in positionals if p != "--"]
         forced = sub == "add" and ("f" in shorts or "--force" in longs)
@@ -1349,19 +1351,35 @@ def staged_blobs(top, names, deadline):
     return blobs
 
 
+def in_time(deadline):
+    if time.monotonic() > deadline:
+        raise HomeCheckFailed("out of time")
+
+
 def matching_lines(pattern, overlap, chunks, deadline):
-    """Line numbers of matches in a stream of byte chunks; a match may span two chunks."""
+    """Line numbers of matches in a stream of byte chunks. A match may span two chunks, and one
+    that ends at a chunk end waits for the next chunk: the byte after it decides whether the name
+    goes on (overlap is longer than any match, so the next window holds it whole)."""
     lines, carry, carry_line = set(), b"", 1
-    for chunk in chunks:
-        if time.monotonic() > deadline:
-            raise HomeCheckFailed("out of time")
+    chunks = iter(chunks)
+    chunk = next(chunks, None)
+    while chunk is not None:
+        in_time(deadline)
+        following = next(chunks, None)
         data = carry + chunk
         for m in pattern.finditer(data):
+            if following is not None and m.end() == len(data):
+                continue
             lines.add(carry_line + data.count(b"\n", 0, m.start()))
         keep = data[-overlap:] if len(data) > overlap else data
         carry_line += data.count(b"\n", 0, len(data) - len(keep))
-        carry = keep
+        carry, chunk = keep, following
     return lines
+
+
+def blob_chunks(raw):
+    for i in range(0, len(raw), HOME_CHUNK):
+        yield raw[i:i + HOME_CHUNK]
 
 
 def file_chunks(path):
@@ -1392,6 +1410,7 @@ def check_home_paths(git_calls):
         if entries is None:
             add(denials, HOME_UNLISTED)
             continue
+        in_time(deadline)
         blobs = staged_blobs(top, [n for n, where in entries if where == "staged" and "\n" not in n], deadline)
         hits = []
         for name, where in entries:
@@ -1401,7 +1420,7 @@ def check_home_paths(git_calls):
                     raw = git_bytes(top, "cat-file", "blob", ":" + name)
                 if raw is None:
                     raise HomeCheckFailed("unreadable staged file")
-                chunks = [raw]
+                chunks = blob_chunks(raw)
             else:
                 path = os.path.join(top, name)
                 if os.path.islink(path):
@@ -1412,10 +1431,12 @@ def check_home_paths(git_calls):
                     continue  # a deletion leaks nothing
                 else:
                     chunks = file_chunks(path)
+            in_time(deadline)
             lines = sorted(matching_lines(pattern, longest + 1, chunks, deadline))
             if lines:
                 shown = re.sub(r"[\x00-\x1f\x7f]", "?", name)
                 hits.append(f"{shown}:{','.join(map(str, lines[:10]))}{' ...' if len(lines) > 10 else ''} ({where})")
+        in_time(deadline)
         if hits:
             more = f"\n... ほか {len(hits) - HOME_LIST_LIMIT} ファイル" if len(hits) > HOME_LIST_LIMIT else ""
             add(denials, HOME_DENY + "\n" + "\n".join(hits[:HOME_LIST_LIMIT]) + more)
