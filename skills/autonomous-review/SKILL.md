@@ -165,14 +165,14 @@ echo "sandbox check: ok"
 ブロックを実行する前に、判定者は実行IDディレクトリに次の3つを書く。
 
 - `reviewer-round<N>-diff.txt`: そのラウンドでレビュー担当に渡す差分 (1 で読んだものと同じ)。プロンプトには埋め込まない。ブロックがこれをスナップショットの直下に `.aidd-review-diff.txt` として置き、レビュー担当は Read で読む
-- `reviewer-round<N>-prompt.txt`: レビュー担当に渡すプロンプトの全文。中身は 2 の規則のまま (変更目的・守る不変条件・具体的な懸念点) だが、差分の本文は入れず、差分は `.aidd-review-diff.txt` にあると書く。ファイルはスナップショットの作業ディレクトリにあるので相対パスで読むこと、スナップショットの外を読まないことを書く。リポジトリ・作業ディレクトリ・実行IDディレクトリの絶対パスを書かない。`@` の文字を1つも書かない (懸念点に差分の文を引用するときも。`claude -p` が stdin のプロンプトの `@<パス>` をファイルの添付として展開するかは確かめていない。展開されると `tool_use` に出ずにスナップショットの外を読めるため、ブロックは `@` を含むプロンプトでは起動しない)
+- `reviewer-round<N>-prompt.txt`: レビュー担当に渡すプロンプトの全文。中身は 2 の規則のまま (変更目的・守る不変条件・具体的な懸念点) だが、差分の本文は入れず、差分は `.aidd-review-diff.txt` にあると書く。ファイルはスナップショットの作業ディレクトリにあるので相対パスで読むこと、スナップショットの外を読まないことを書く。リポジトリ・作業ディレクトリ・実行IDディレクトリの絶対パスを書かない。`@` の文字を1つも書かない (懸念点に差分の文を引用するときも。`claude -p` は stdin のプロンプトの `@<パス>` をファイルの添付として展開し、その読み取りは `tool_use` にも stream-json のどのイベントにも出ない (2026-11-29 に実測: 作業ディレクトリの中のファイルは黙って添付され、外と deny したディレクトリのファイルは添付されなかった)。外が添付されないことは1回の観察で、記録からは確かめられないため、ブロックは `@` を含むプロンプトでは起動しない)
 - `reviewer-round<N>-names.txt`: そのラウンドのスナップショットに入っている変更のファイル名。ブランチ比較では `git diff --no-ext-diff --no-relative --name-only -z <base>...<そのラウンドの対象コミット>`、作業ツリー差分では同じオプションの `--staged` と未ステージの出力をこの順に続けたもの
 
 ブロックがすること:
 
-- 起動の前: スナップショット・実行IDディレクトリ・作業ディレクトリが絶対パスの本物のディレクトリで、スナップショットが作業ディレクトリと実行IDディレクトリの外にあること、スナップショットの直下に `.git` と `.aidd` が無いこと (大文字小文字を区別しない)、スナップショットの中のシンボリックリンクがどれも `realpath` でスナップショットの中を指すこと (Read はリンクをたどるため)、プロンプトが空でなく、`@` と作業ディレクトリ・実行IDディレクトリの絶対パスを含まず、`.aidd-review-diff.txt` を名指ししていること、差分のファイルが空でないこと、出力のファイルとスナップショットの `.aidd-review-diff.txt` がまだ無いことを確かめる。差分のファイルをスナップショットの直下に `.aidd-review-diff.txt` として新しく書く (リンクをたどらない)。`reviewer-round<N>-names.txt` が空、または差分が新しいセッションの読み込むファイル (パスのどこかに `.claude` がある・`.mcp.json`・`CLAUDE.md`・`CLAUDE.local.md`。大文字小文字を区別しない) を変える場合は起動しない (下の `--safe-mode` が実測されていないため。下の「実装監査を別プロセスで実行する」と同じ防御)。git は、作業ディレクトリの `git rev-parse --path-format=absolute --git-common-dir` (system と global の設定を読まない) だけを動かし、失敗したら起動しない
-- 起動: 固定の引数を `reviewer-round<N>-command.txt` に書いてから、スナップショットを作業ディレクトリにして `claude -p` を起動し、プロンプトのファイルを stdin に渡す。引数は `--safe-mode` (CLAUDE.md・skill・プラグイン・hooks・MCP を無効にする)、`--restricted` (コマンドを実行する道具を外し、user・project・local の設定ファイルを読まず、ファイルの道具を作業ディレクトリに閉じ込める)、`--tools Read,Grep,Glob`、`--disable-slash-commands`、`--strict-mcp-config`、`--permission-mode dontAsk`、`--no-session-persistence`、`--max-budget-usd 2`、`Read` を拒否する `--settings` (作業ディレクトリ、`--git-common-dir` とそれが `.git` ならその親 (worktree から動かしたときの元のチェックアウト)、Claude の設定ディレクトリ (`CLAUDE_CONFIG_DIR`、無ければ `~/.claude`。判定者の会話の記録 `projects/` を含む)。スナップショットがどれかの中にあれば起動しない) (どれも Claude Code 2.1.332 の `claude --help` に載っている。この組み合わせで本物の `claude -p` を動かしたことは無い)。`GIT_*`・`CLAUDE_PROJECT_DIR`・`CLAUDE_ENV_FILE`・`OLDPWD` は渡さない。stdout をパイプで受けて sha256 を取りながら `reviewer-round<N>-stream.txt` に書き、stderr は `reviewer-round<N>-stderr.txt` に書かせる。プロセスグループの先頭として起動し、終わったらグループの残りをまとめて止める
-- 起動の後: 受けながら取った sha256 を表示し、記録を検査する。init がちょうど1つ、init の `cwd` が `realpath` でスナップショット、`tools` が Read・Grep・Glob と同じ集合、`plugins` と `mcp_servers` が空のリスト、`permissionMode` が `dontAsk`、`session_id` が空でない文字列、最後のイベントが成功した result (予算の上限で止まったものは成功ではない)。イベントは検査が知るものだけ: `system` は init だけ、`assistant` の中身は `text`・`thinking`・`redacted_thinking`・`tool_use` だけ、`user` の中身は、それより前の `tool_use` に対応する `tool_result` (本文は文字列か `text` の要素だけ) だけ、`result` は最後の1つだけ。添付・画像・文書などほかのものが1つでもあれば通さない (検査の外でファイルの中身が入った可能性があるため)。すべての `tool_use` (拒否されたものも) が Read・Grep・Glob で、パスの引数 (Read の `file_path`、Grep と Glob の `path`、Glob の `pattern` と Grep の `glob` の絶対パスの部分) が `~` で始まらず `..` を含まず、`realpath` でスナップショットの中にある。`pattern` と `glob` は `{` を含めば通さない (`{/外の絶対パス/**,x}` のように、相対に見えて外を指せるため)。`input` が辞書でない `tool_use` も通さない。どれかが通らなければ1で終わる。通れば、result の本文を `reviewer-round<N>.txt` に書き (判定者は書き写さない)、検査の結果を `reviewer-round<N>-check.txt` に、3つのファイルと stderr の sha256 を `reviewer-round<N>.sha256` に書いて読み取り専用にし、最後に `claude review: ok` を表示して0で終わる
+- 起動の前: スナップショット・実行IDディレクトリ・作業ディレクトリが絶対パスの本物のディレクトリで、スナップショットが作業ディレクトリと実行IDディレクトリの外にあること、スナップショットの直下に `.git` と `.aidd` が無いこと (大文字小文字を区別しない)、スナップショットの中のシンボリックリンクがどれも `realpath` でスナップショットの中を指すこと (Read はリンクをたどるため)、プロンプトが空でなく、`@` と作業ディレクトリ・実行IDディレクトリの絶対パスを含まず、`.aidd-review-diff.txt` を名指ししていること、差分のファイルが空でないこと、出力のファイルとスナップショットの `.aidd-review-diff.txt` がまだ無いことを確かめる。差分のファイルをスナップショットの直下に `.aidd-review-diff.txt` として新しく書く (リンクをたどらない)。`reviewer-round<N>-names.txt` が空、または差分が新しいセッションの読み込むファイル (パスのどこかに `.claude` がある・`.mcp.json`・`CLAUDE.md`・`CLAUDE.local.md`。大文字小文字を区別しない) を変える場合は起動しない (`--safe-mode` がプロジェクトの指示ファイルを読まないことは実測していないため。下の「実装監査を別プロセスで実行する」と同じ防御)。git は、作業ディレクトリの `git rev-parse --path-format=absolute --git-common-dir` (system と global の設定を読まない) だけを動かし、失敗したら起動しない
+- 起動: 固定の引数を `reviewer-round<N>-command.txt` に書いてから、スナップショットを作業ディレクトリにして `claude -p` を起動し、プロンプトのファイルを stdin に渡す。引数は `--safe-mode` (CLAUDE.md・skill・プラグイン・hooks・MCP を無効にする)、`--restricted` (コマンドを実行する道具を外し、user・project・local の設定ファイルを読まず、ファイルの道具を作業ディレクトリに閉じ込める)、`--tools Read,Grep,Glob`、`--disable-slash-commands`、`--strict-mcp-config`、`--permission-mode dontAsk`、`--no-session-persistence`、`--max-budget-usd 2`、`Read` を拒否する `--settings` (作業ディレクトリ、`--git-common-dir` とそれが `.git` ならその親 (worktree から動かしたときの元のチェックアウト)、Claude の設定ディレクトリ (`CLAUDE_CONFIG_DIR`、無ければ `~/.claude`。判定者の会話の記録 `projects/` を含む)。スナップショットがどれかの中にあれば起動しない) (どれも Claude Code 2.1.332 の `claude --help` に載っていて、2026-11-29 にこの組み合わせが受け付けられ、deny が Read・Grep・Glob の絶対パスと `../` に、`--restricted` が作業ディレクトリの外の Read・Grep に効くことを実測した。設計書の「実測」)。`GIT_*`・`CLAUDE_PROJECT_DIR`・`CLAUDE_ENV_FILE`・`OLDPWD`・`CLAUDECODE`・`CLAUDE_PID`・`CLAUDE_CODE_PLUGIN_DIRS`・`CLAUDE_PLUGIN_*`・`CLAUDE_CODE_SESSION*`・`CLAUDE_CODE_CHILD_*`・`CLAUDE_CODE_BRIDGE_*`・`CLAUDE_CODE_MESSAGING_*` は渡さない (ホストが `CLAUDE_CODE_PLUGIN_DIRS` で足したプラグインは `--safe-mode` でも読み込まれた。実測)。stdout をパイプで受けて sha256 を取りながら `reviewer-round<N>-stream.txt` に書き、stderr は `reviewer-round<N>-stderr.txt` に書かせる。プロセスグループの先頭として起動し、終わったらグループの残りをまとめて止める
+- 起動の後: 受けながら取った sha256 を表示し、記録を検査する。init がちょうど1つ、init の `cwd` が `realpath` でスナップショット、`tools` が Read・Grep・Glob と同じ集合、`mcp_servers` が空のリスト、`plugins` が CLI に組み込まれたもの (`path` が `builtin` で `source` が `@builtin` で終わる) だけのリスト、`permissionMode` が `dontAsk`、`session_id` が空でない文字列、最後のイベントが成功した result (予算の上限で止まったものは成功ではない)。イベントは検査が知るものだけ: `system` は init と `thinking_tokens` (数だけ) だけ、`rate_limit_event` (数だけ)、`assistant` の中身は `text`・`thinking`・`redacted_thinking`・`tool_use` だけ、`user` の中身は、それより前の `tool_use` に対応する `tool_result` (本文は文字列か `text` の要素だけ) だけ、`result` は最後の1つだけ。添付・画像・文書などほかのものが1つでもあれば通さない (検査の外でファイルの中身が入った可能性があるため)。すべての `tool_use` (拒否されたものも) が Read・Grep・Glob で、パスの引数 (Read の `file_path`、Grep と Glob の `path`、Glob の `pattern` と Grep の `glob` の絶対パスの部分) が `~` で始まらず `..` を含まず、`realpath` でスナップショットの中にある。`pattern` と `glob` は `{` を含めば通さない (`{/外の絶対パス/**,x}` のように、相対に見えて外を指せるため)。`input` が辞書でない `tool_use` も通さない。どれかが通らなければ1で終わる。通れば、result の本文を `reviewer-round<N>.txt` に書き (判定者は書き写さない)、検査の結果を `reviewer-round<N>-check.txt` に、3つのファイルと stderr の sha256 を `reviewer-round<N>.sha256` に書いて読み取り専用にし、最後に `claude review: ok` を表示して0で終わる
 - モデルの記録: 最後の result の `modelUsage` のモデルがちょうど1つで、その名前が init の `model` と同じときだけ、その名前と、`modelUsage` の `provider` の値 (文字列でなければ `null`) を表示して `reviewer-round<N>-check.txt` に書く。それ以外は `model null` とする。CLI が使ったと記録した値で、サーバー側で応答したモデルの確認ではない
 
 道具が Read・Grep・Glob だけなので、新しいセッションはファイルを書けず、自分の stdout にイベントを書き足せない。検査はこれを拠り所に、`tool_use` の記録からスナップショットの外を読まなかったことを確かめる。拠り所が崩れる場合 (init の道具がほかにもある、ほかの道具の `tool_use` がある) は、検査を通さない。
@@ -268,8 +268,12 @@ settings = json.dumps({"permissions": {"deny": [f"Read(/{d}/**)" for d in denied
 cmd = ["claude", "-p", "--output-format", "stream-json", "--verbose", "--safe-mode", "--restricted",
        "--tools", "Read,Grep,Glob", "--disable-slash-commands", "--strict-mcp-config", "--permission-mode", "dontAsk",
        "--no-session-persistence", "--max-budget-usd", "2", "--settings", settings]
-drop = ("CLAUDE_PROJECT_DIR", "CLAUDE_ENV_FILE", "OLDPWD")
-session_env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_") and k not in drop}
+# Not passed on: the judge's git, project and session links, and plugin directories a host injects
+# (measured 2026-11-29: CLAUDE_CODE_PLUGIN_DIRS loaded a host plugin into the session despite --safe-mode).
+drop = ("CLAUDE_PROJECT_DIR", "CLAUDE_ENV_FILE", "OLDPWD", "CLAUDECODE", "CLAUDE_PID", "CLAUDE_CODE_PLUGIN_DIRS")
+drop_prefix = ("GIT_", "CLAUDE_PLUGIN_", "CLAUDE_CODE_SESSION", "CLAUDE_CODE_CHILD_", "CLAUDE_CODE_BRIDGE_",
+               "CLAUDE_CODE_MESSAGING_")
+session_env = {k: v for k, v in os.environ.items() if not k.startswith(drop_prefix) and k not in drop}
 session_env["PWD"] = snap
 def on_signal(signum, frame):
     raise SystemExit(f"claude review: not run: stopped by signal {signum}")
@@ -318,9 +322,14 @@ try:
     tools = init.get("tools")
     if not isinstance(tools, list) or set(tools) != ALLOWED:
         fail(f"the session's tools are not exactly Read, Grep and Glob: {tools!r}"[:300])
-    for key in ("plugins", "mcp_servers"):
-        if init.get(key) != []:
-            fail(f"the session loaded {key}")
+    if init.get("mcp_servers") != []:
+        fail("the session loaded mcp_servers")
+    # only the plugins built into the CLI itself (path "builtin"); any other plugin fails the run
+    plugins = init.get("plugins")
+    if not isinstance(plugins, list) or not all(
+            isinstance(x, dict) and x.get("path") == "builtin" and str(x.get("source", "")).endswith("@builtin")
+            for x in plugins):
+        fail("the session loaded plugins")
     if init.get("permissionMode") != "dontAsk":
         fail("the session did not run in dontAsk mode")
     session = init.get("session_id")
@@ -348,8 +357,9 @@ try:
     uses, seen = 0, set()
     for i, e in enumerate(events):
         kind = e.get("type")
-        if kind == "system" and e.get("subtype") == "init" or kind == "result" and i == len(events) - 1:
-            continue
+        if kind == "system" and e.get("subtype") in ("init", "thinking_tokens") or kind == "rate_limit_event" \
+                or kind == "result" and i == len(events) - 1:
+            continue  # thinking_tokens and rate_limit_event carry counts only (measured 2026-11-29)
         content = e["message"].get("content") if kind in ("assistant", "user") and isinstance(e.get("message"), dict) else None
         if not isinstance(content, list) or not content:
             fail(f"an event the check does not know: {kind!r}"[:200])
@@ -555,7 +565,7 @@ run はセッションの終了・時間の上限・利用者の中断などで�
      - **スナップショット**: `--reviewer codex` の「過去の結論を読ませない」と同じく、ラウンドごとにリポジトリ外の空の一時ディレクトリへ上の「スナップショットの作成」のブロックで書き出し、作業ツリー差分なら同じ `git apply` で差分を当て、`rounds[].snapshot` に記録し、そのラウンドの 5 の現物検証が終わった時点で削除する。作れない・当てられない場合。
      - **ブロック**: ブロックが `claude review: ok` で終わらなかった場合 (1で終わった、表示しなかった、Bash ツールの上限で止まった)。差分はプロンプトに埋め込まず `reviewer-round<N>-diff.txt` に書き、プロンプトには `@` を書かない (上の節)。差分が新しいセッションの読み込むファイル (`.claude/`・`.mcp.json`・`CLAUDE.md`・`CLAUDE.local.md`) を変える場合も、ブロックは起動しない。
      - **モデルの記録**: ブロックが表示した `model` と `provider` を `review_independence.reviewer` の `model` / `provider` に、`source` を `claude -p stream-json modelUsage` として記録する。`null` が表示されたら `null` にする。ラウンドごとに値が違う場合も `null` にして理由を `report.md` に書く。
-     - `residual_risks` に記録すること: ブロックの引数 (`--safe-mode`・`--restricted`・`--permission-mode dontAsk`・`--settings` の deny) の効き目は `claude --help` の記述だけで実測していないこと、検査は CLI が stream-json に記録した `tool_use` を信じるので CLI 自身が記録せずに読むもの (起動時の設定など) は見えないこと、managed settings と managed plugin の hook は外せないこと、`-p` が stdin のプロンプトの `@<パス>` を添付として展開するかを確かめていないこと (プロンプトに `@` を入れず、差分はファイルで渡して塞いでいる)、#131 の評価の起動 (`claude -p --tools Read,Grep,Glob`、既定の権限、プラグインあり) とフラグが違うこと。
+     - `residual_risks` に記録すること: ブロックの引数の効き目は 2026-11-29 の1回ずつの実測 (Claude Code 2.1.332) で確かめただけで、`--safe-mode` がプロジェクトの指示ファイルを読まないことは実測していないこと、検査は CLI が stream-json に記録した `tool_use` を信じるので CLI 自身が記録せずに読むもの (起動時の設定、`@<パス>` の添付など) は見えないこと、managed settings と managed plugin の hook、CLI に組み込まれたプラグインは外せないこと、`-p` は stdin のプロンプトの `@<パス>` を記録せずに添付する (実測。プロンプトに `@` を入れず、差分はファイルで渡して塞いでいる)、#131 の評価の起動 (`claude -p --tools Read,Grep,Glob`、既定の権限、プラグインあり) とフラグが違うこと。
 3. レビュー担当に次のJSONオブジェクトだけ（Markdownコードフェンス・前後説明なし）を要求する。JSON以外の出力、パース不能なJSON、存在しないファイル・行を根拠とする指摘、根拠のない blocker / major は修正対象にしない。ファイル・行の存在は変更前ではなく変更後の内容で確かめる (そのラウンドのスナップショット)。これらは `false_positive` または `deferred` として根拠を記録する。
 
 ```json
