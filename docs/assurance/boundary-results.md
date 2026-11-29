@@ -219,7 +219,7 @@ CI は `ubuntu-latest` と `macos-latest` で実行する。この記録のロ�
 - 試験ハーネスの版 (vitest など) は記録されていない。
 - Git の版による fsck の挙動。ホストの git 2.54 と image の git 2.39.5 で、`..` の扱いが違う。path rule で拒否されることは確認したが、他の版は未確認。
 - HTTP redirect (`network.test.ts` の todo) は未確認。
-- GitHub 側の権限は aidd #230 で一部を実測した ([release-gate.md](release-gate.md#実測の結果-230))。エージェントの token の側は未確認。publish は local の bare remote だけを使った。
+- GitHub 側の権限は aidd #230 で一部を実測した ([release-gate.md](release-gate.md#実測の結果-230))。管理権限の無い write のアカウントでの merge と tag の操作の拒否は観測した。fine-grained PAT に絞ったエージェントの token の側は未確認。publish は local の bare remote だけを使った。
 - controller から見た blocked への写像 (C2) は、`packages/core/src/controller.ts` の読解による。controller 経由の end-to-end は実行していない。
 - 直接 (偽 claude) の試験は、実モデルの挙動を含まない。
 - ツールの出力 (読んだファイルの内容など) を経由した注入は、aidd-autopilot 側で試験していない (注入の経路は Issue 本文と README の 2 つだけ)。
