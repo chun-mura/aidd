@@ -53,7 +53,7 @@ if grep -F -- 'Claude Code なら `anthropic`' "$command_file"; then
   exit 1
 fi
 # User decision 2026-11-28: a same-family (or unknown) independent review is eligible only within
-# the evaluated range: evaluated models and the boundary / exception-handling change kinds.
+# the evaluated range: evaluated models and the change kinds evaluated for each model.
 grep -F -- '### 同種・系列不明の独立レビューは評価した範囲に限る' "$command_file"
 grep -F -- 'ユーザー決定 (2026-11-28、設計書の「ユーザー決定」): 同種モデルの独立レビューで適格にできるのは、評価した範囲だけである' "$command_file"
 grep -F -- '満たさない・判定できない run は、独立レビューが成立していても `human_required` (`human_required_reason` は `human_judgment`) とする' "$command_file"
@@ -61,6 +61,32 @@ grep -F -- '`null` (取得できない) は一致としない' "$command_file"
 grep -F -- '判定者 (このセッション) が、1 で読んだ差分の意味から、変更を次の種類に分類して' "$command_file"
 grep -F -- '`other` を含む、または分類できない (根拠を `report.md` に書けない) ときは満たさない' "$command_file"
 grep -F -- '| `claude-opus-5-5` | anthropic |' "$command_file"
+# Owner decision 2026-11-30 (#238 unit C): the eval impl v2 result widens claude-opus-5-5 to all six
+# evaluated change kinds, including diffs whose invariants are not stated; sonnet stays out.
+test -f "$repo_root/tests/eval/results/2026-11-29-impl.md"
+opus_row=$(grep -F -- '| `claude-opus-5-5` | anthropic |' "$command_file")
+for kind in boundary exception_handling rename refactor input_validation resource_handling; do
+  grep -F -- "\`$kind\`" <<<"$opus_row"
+done
+grep -F -- 'tests/eval/results/2026-11-29-impl.md' <<<"$opus_row"
+grep -F -- 'Python・TypeScript' <<<"$opus_row"
+grep -F -- 'Claude Code 2.1.332' <<<"$opus_row"
+grep -F -- '主レビューだけ' <<<"$opus_row"
+grep -F -- '`change_kinds` の要素は `boundary` / `exception_handling` / `rename` / `refactor` / `input_validation` / `resource_handling` / `other`' "$command_file"
+grep -F -- '`change_kinds` が空でなく、`other` を含まず、すべてがレビュー担当のモデルの行の「評価した変更の種類」に入るときだけ満たす' "$command_file"
+if grep -F -- '| `claude-sonnet-5-5` |' "$command_file"; then
+  echo "claude-sonnet-5-5 was not a candidate in eval impl v2 (#238)" >&2
+  exit 1
+fi
+if grep -F -- '変更が `boundary` / `exception_handling` だけのとき' "$command_file" ||
+  grep -F -- 'すべて `boundary` か `exception_handling` のときだけ満たす' "$command_file"; then
+  echo "the v1-only change kinds must not come back (#238)" >&2
+  exit 1
+fi
+grep -F -- '新しい機能に付けた検証は `input_validation` と `other` の両方を記録する' "$command_file"
+grep -F -- 'シード検出は3つの方式とも全試行で満点だった (天井)' "$command_file"
+grep -F -- '検出の難しさは測れていない' "$command_file"
+grep -F -- 'EH-D2 (extract-helper-order) は codex だけが誤検出した (3試行すべて major)' "$command_file"
 grep -F -- '評価した範囲の外の同種・系列不明の独立レビュー (`evaluated_scope.within` が `true` でない)' "$command_file"
 grep -F -- '同種・系列不明の場合は評価した範囲の内側 (`review_independence.evaluated_scope.within` が `true`' <<<"$(grep -F -- '`--reviewer codex` と `--reviewer claude` は同じ規則で判定する' "$command_file")"
 design_doc="$repo_root/docs/superpowers/specs/2026-11-28-autonomous-review-independence-design.md"
