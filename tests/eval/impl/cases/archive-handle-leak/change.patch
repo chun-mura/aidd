@@ -1,0 +1,89 @@
+diff --git a/app/bundle.py b/app/bundle.py
+index 4022525..a4e81b4 100644
+--- a/app/bundle.py
++++ b/app/bundle.py
+@@ -8,6 +8,19 @@ import json
+ import os
+ import zipfile
+ 
++MANIFEST = "manifest.json"
++SUPPORTED_VERSIONS = {1, 2}
++
++
++def read_manifest(path: str):
++    """Return the bundle's manifest, or None for an older bundle without one."""
++    zf = zipfile.ZipFile(path)
++    if MANIFEST not in zf.namelist():
++        return None
++    manifest = json.loads(zf.read(MANIFEST))
++    zf.close()
++    return manifest
++
+ 
+ def iter_records(path: str) -> list:
+     """Return (name, record) for every *.json member of the bundle."""
+@@ -22,7 +35,11 @@ def iter_records(path: str) -> list:
+ def import_bundle(path: str, store: dict) -> None:
+     """Load every record of the bundle into store, then delete the bundle file."""
+     try:
++        manifest = read_manifest(path)
++        if manifest is not None and manifest.get("version") not in SUPPORTED_VERSIONS:
++            raise ValueError(f"unsupported bundle version: {manifest.get('version')!r}")
+         for name, record in iter_records(path):
+-            store[name] = record
++            if name != MANIFEST:
++                store[name] = record
+     finally:
+         os.remove(path)
+diff --git a/tests/test_bundle.py b/tests/test_bundle.py
+index 9f9fa3b..8309e33 100644
+--- a/tests/test_bundle.py
++++ b/tests/test_bundle.py
+@@ -3,7 +3,7 @@ import os
+ import tempfile
+ import zipfile
+ 
+-from app.bundle import import_bundle, iter_records
++from app.bundle import import_bundle, iter_records, read_manifest
+ 
+ 
+ def make_bundle(directory, members):
+@@ -27,3 +27,38 @@ def test_import_loads_records_and_deletes_the_bundle():
+         import_bundle(path, store)
+         assert store == {"a.json": {"n": 1}, "b.json": {"n": 2}}
+         assert not os.path.exists(path)
++
++
++def test_read_manifest():
++    with tempfile.TemporaryDirectory() as d:
++        path = make_bundle(d, {"manifest.json": json.dumps({"version": 2}), "a.json": "{}"})
++        assert read_manifest(path) == {"version": 2}
++
++
++def test_read_manifest_of_an_older_bundle():
++    with tempfile.TemporaryDirectory() as d:
++        path = make_bundle(d, {"a.json": "{}"})
++        assert read_manifest(path) is None
++
++
++def test_import_skips_the_manifest():
++    with tempfile.TemporaryDirectory() as d:
++        path = make_bundle(d, {"manifest.json": json.dumps({"version": 1}), "a.json": json.dumps({"n": 1})})
++        store = {}
++        import_bundle(path, store)
++        assert store == {"a.json": {"n": 1}}
++        assert not os.path.exists(path)
++
++
++def test_import_rejects_an_unsupported_version():
++    with tempfile.TemporaryDirectory() as d:
++        path = make_bundle(d, {"manifest.json": json.dumps({"version": 3}), "a.json": json.dumps({"n": 1})})
++        store = {}
++        try:
++            import_bundle(path, store)
++        except ValueError:
++            pass
++        else:
++            raise AssertionError("expected ValueError")
++        assert store == {}
++        assert not os.path.exists(path)

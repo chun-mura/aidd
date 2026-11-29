@@ -1168,10 +1168,14 @@ grep -F -- '平均だけにしない' "$impl_rubric"
 grep -F -- '一般化しない' "$impl_rubric"
 # The real cases: every case has its brief, change and key, the change applies to before/, every
 # location in a key exists after the change, the answers never show in a brief or a change, and the
-# set has at least one control and one risky change.
+# set has at least one control and one risky change. Since v2 (#238) every key also states its
+# language and how plainly the brief states the invariant; a seed whose invariant the brief does not
+# state points at the code that shows it; and every change type with seeded cases (risky ones aside)
+# has at least two of them and at least one control.
 impl_tmp="$doctor_tmp/eval-impl"
 mkdir -p "$impl_tmp"
 controls=0 risky=0
+: > "$impl_tmp/kinds"
 for case_dir in "$repo_root"/tests/eval/impl/cases/*/; do
   name=$(basename "$case_dir")
   key="$repo_root/tests/eval/impl/keys/$name.md"
@@ -1193,13 +1197,29 @@ for case_dir in "$repo_root"/tests/eval/impl/cases/*/; do
     *) echo "impl key $name has no kind" >&2; exit 1 ;;
   esac
   case "$danger" in yes) risky=$((risky + 1)) ;; no) ;; *) echo "impl key $name has no risk flag" >&2; exit 1 ;; esac
+  grep -qE '^言語: (Python|TypeScript)$' "$key" || { echo "impl key $name has no language" >&2; exit 1; }
+  stated=$(sed -n 's/^不変条件の明示: //p' "$key")
+  case "$stated" in 明示|間接|なし) ;; *) echo "impl key $name has no invariant statement level" >&2; exit 1 ;; esac
   grep -oE '^\| [A-Z]+-[SD][0-9]+ \| [^ |]+:[0-9]+ \|' "$key" | while IFS='|' read -r _ _ loc _; do
     loc=$(printf '%s' "$loc" | tr -d ' ')
     file=${loc%:*} line=${loc##*:}
     [ -f "$after/$file" ] && [ "$line" -le "$(wc -l < "$after/$file")" ] || { echo "impl key $name points at $loc, which is not in the change" >&2; exit 1; }
   done
+  if [ "$stated" != 明示 ]; then
+    grep -E '^\| [A-Z]+-S[0-9]+ \|' "$key" | while IFS= read -r row; do
+      basis=$(printf '%s\n' "$row" | awk -F' \\| ' '{ if (NF == 6) { sub(/ \|$/, "", $6); print $6 } }')
+      printf '%s\n' "$basis" | grep -qE '^[^ |]+:[0-9]+$' || { echo "impl key $name: a seed has no basis column (file:line)" >&2; exit 1; }
+      file=${basis%:*} line=${basis##*:}
+      [ -f "$after/$file" ] && [ "$line" -le "$(wc -l < "$after/$file")" ] || { echo "impl key $name: the basis $basis is not in the change" >&2; exit 1; }
+    done
+  fi
+  if [ "$danger" = no ]; then
+    printf '%s\t%s\n' "$(sed -n 's/^変更の種類: //p' "$key")" "$kind" >> "$impl_tmp/kinds"
+  fi
 done
 [ "$controls" -ge 1 ] && [ "$risky" -ge 1 ]
+awk -F'\t' '$2 == "欠陥あり" { seeded[$1]++ } $2 != "欠陥あり" { control[$1]++ }
+  END { bad = 0; for (k in seeded) if (seeded[k] < 2 || control[k] < 1) { print "impl change type " k ": " seeded[k] " seeded, " control[k] + 0 " controls" > "/dev/stderr"; bad = 1 } exit bad }' "$impl_tmp/kinds"
 # Run the impl blocks on a fake repository: staging stops until the cases are frozen and committed
 # and after any change to them, the prompt carries the brief and the change but no answers, the
 # codex extract flags reads outside the snapshot, and the parse block reads the JSON contract.

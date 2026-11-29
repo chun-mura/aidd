@@ -1,0 +1,67 @@
+diff --git a/app/events.py b/app/events.py
+index 43035a3..d6a2d34 100644
+--- a/app/events.py
++++ b/app/events.py
+@@ -1,4 +1,5 @@
+ """Read-only queries on the events database (SQLite)."""
++import itertools
+ import sqlite3
+ from contextlib import closing
+ 
+@@ -8,3 +9,23 @@ def count_events(db_path: str, day: str) -> int:
+     with closing(sqlite3.connect(db_path)) as conn:
+         (n,) = conn.execute("SELECT COUNT(*) FROM events WHERE day = ?", (day,)).fetchone()
+     return n
++
++
++def _iter_events(db_path: str, day: str):
++    """Yield (ts, kind) of the day's events in time order.
++
++    The connection is closed when the generator is exhausted or closed.
++    """
++    conn = sqlite3.connect(db_path)
++    try:
++        yield from conn.execute(
++            "SELECT ts, kind FROM events WHERE day = ? ORDER BY ts", (day,)
++        )
++    finally:
++        conn.close()
++
++
++def first_events(db_path: str, day: str, limit: int) -> list:
++    """Return the day's first `limit` events as (ts, kind), oldest first."""
++    with closing(_iter_events(db_path, day)) as events:
++        return list(itertools.islice(events, limit))
+diff --git a/tests/test_events.py b/tests/test_events.py
+index d65f95f..14ea189 100644
+--- a/tests/test_events.py
++++ b/tests/test_events.py
+@@ -3,7 +3,7 @@ import sqlite3
+ import tempfile
+ from contextlib import closing
+ 
+-from app.events import count_events
++from app.events import count_events, first_events
+ 
+ 
+ def make_db(directory, rows):
+@@ -20,3 +20,19 @@ def test_count_events_of_a_day():
+         path = make_db(d, [("2026-11-01", 1, "open"), ("2026-11-01", 2, "close"), ("2026-11-02", 3, "open")])
+         assert count_events(path, "2026-11-01") == 2
+         assert count_events(path, "2026-11-03") == 0
++
++
++ROWS = [("2026-11-01", 3, "close"), ("2026-11-01", 1, "open"), ("2026-11-01", 2, "read"), ("2026-11-02", 4, "open")]
++
++
++def test_first_events_in_time_order():
++    with tempfile.TemporaryDirectory() as d:
++        path = make_db(d, ROWS)
++        assert first_events(path, "2026-11-01", 2) == [(1, "open"), (2, "read")]
++
++
++def test_first_events_with_a_limit_past_the_end():
++    with tempfile.TemporaryDirectory() as d:
++        path = make_db(d, ROWS)
++        assert first_events(path, "2026-11-01", 10) == [(1, "open"), (2, "read"), (3, "close")]
++        assert first_events(path, "2026-11-03", 10) == []
