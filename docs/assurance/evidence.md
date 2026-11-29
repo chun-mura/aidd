@@ -99,7 +99,7 @@ release の tag (`refs/tags/v*`) の作成・移動・削除は、tag を対象�
      --attestations provenance.json test-result.json
    ```
 
-`verify_evidence.py` は署名を検証しない。`gh attestation verify` を通っていない JSON に使わない。同じ workflow run (`runInvocationURI`) の attestation の組ごとに判定し、どれか1組がすべての規則を通れば配布してよい。通らなければ最も新しい組の理由を出す。
+`verify_evidence.py` は署名を検証しない。`gh attestation verify` を通っていない JSON に使わない。同じ workflow run (`runInvocationURI`) の attestation の組ごとに判定し、どれか1組がすべての規則を通れば配布してよい。通った組が複数あれば、出力の `run` には最も新しい組を記録する。新しさは入力の並びに頼らず、`runInvocationURI` (`.../actions/runs/<run id>/attempts/<attempt>`) の run id、attempt 番号、透明性ログの時刻の順で比べる (`gh attestation verify` は新しい順に出す。#248)。通った組の `runInvocationURI` がこの形でなければ `invalid-input` にする。通らなければ最も新しい組の理由を出す。
 
 | 拒否する状況 | 理由のコード |
 |---|---|
@@ -203,7 +203,7 @@ L1 の要件のうち「適切な基盤を選ぶ」は判断で、「一貫し�
 | 対象リポジトリの workflow で署名したものは拒否される | 10:01 | 対象リポジトリで署名する workflow は承認された公開の内容に無いので、発行していない。代わりに、policy リポジトリが署名した v0.0.1 を `--signer-workflow aidd-assurance-lab/gate-target/.github/workflows/release.yml` で検証すると `Error: verifying with issuer "sigstore.dev"` で失敗した (呼んだ側の workflow は署名元として通らない) | `未確認` (逆向きだけ確認) |
 | 試験が失敗したら attestation が発行されない | 10:00〜10:03 | v0.0.3 (誤実装) の release で `build` success、`verify` failure、`attest` skipped。その配布物の digest (`b5ed16dd…`) で両方の predicate の `gh attestation verify` が `HTTP 404` | 確認 |
 | `build` の手順が署名の権限を使えない | 10:03 | job のログの token の権限: `build`・`verify` は `Contents: read`・`Metadata: read`、`attest` は `Attestations: write`・`Contents: read`・`Metadata: read` (ログに id-token の行は出ない)。`build` で OIDC token の取得を試すには `provenance.yml` の変更が要り、承認された内容の外なので試していない | `未確認` (権限の表示だけ確認) |
-| 透明性ログの時刻と `runInvocationURI` の扱い | 10:00〜10:03 | `gh run rerun` の attempt 2 で attestation がもう1組でき、`runInvocationURI` は `.../runs/46208885349/attempts/2` に変わった。時刻は `verifiedTimestamps` の `Tlog` (`https://rekor.sigstore.dev`) に入った。test-result の `url` は attempt を含まない。`verify_evidence.py` は2組をそれぞれ判定し `pass`。ただし出力の `run` は attempt 1 だった: `gh` は新しい順に出し、スクリプトは通った組のうち入力で最後の組 (`passing[-1]`) を報告するため。判定は変わらないが、`run` は最新の実行を指すとは限らない (既知の挙動。コードは変えていない) | 確認 |
+| 透明性ログの時刻と `runInvocationURI` の扱い | 10:00〜10:03 | `gh run rerun` の attempt 2 で attestation がもう1組でき、`runInvocationURI` は `.../runs/46208885349/attempts/2` に変わった。時刻は `verifiedTimestamps` の `Tlog` (`https://rekor.sigstore.dev`) に入った。test-result の `url` は attempt を含まない。`verify_evidence.py` は2組をそれぞれ判定し `pass`。実測の時点では出力の `run` が attempt 1 を指した (`gh` は新しい順に出し、スクリプトが入力で最後の組を記録していた)。#248 で attempt 番号から最新を選ぶように直し、この出力で `run` が attempt 2 を指すこと、並びを逆にしても同じことを `evidence-test.sh` の3で試験している | 確認 |
 | 保持とアクセス | 10:04 | 認証なしの `curl https://api.github.com/repos/aidd-assurance-lab/gate-target/attestations/sha256:5c1d3cf4…` が `200` (`x-ratelimit-limit: 60`) で4件を返した。削除は、公開したものを消さない決定のため試していない | 公開は確認。削除の可否は `未確認` |
 | SLSA の各要件 | — | [SLSA のレベル](#slsa-のレベル) の表 | 一部 |
 
