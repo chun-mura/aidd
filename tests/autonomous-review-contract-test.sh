@@ -8,8 +8,6 @@ grep -F -- '/aidd:autonomous-review [対象] [--base <branch>] [--head <branch>]
 grep -F -- '--reviewer codex|claude' "$command_file"
 grep -F -- '未指定時の既定値は `codex`' "$command_file"
 grep -F -- '--reviewer claude' "$command_file"
-grep -F -- '同一モデルによる自己レビュー' "$command_file"
-grep -F -- '最終判定は常に `human_required`' "$command_file"
 grep -F -- '--head <branch>' "$command_file"
 grep -F -- 'git diff' "$command_file"
 grep -F -- '<base>...HEAD' "$command_file"
@@ -33,23 +31,21 @@ grep -F -- '実行名 (`reviewer: codex`)・CLI の名前・既定の設定か�
 grep -F -- '`model: <値>` と `provider: <値>` の行だけを読み' "$command_file"
 grep -F -- 'どちらかが `null` なら `unknown`' "$command_file"
 grep -F -- '`null` も `false` と同じく `established` を `false` にする' "$command_file"
-grep -F -- '`established` が `true` でない `--reviewer codex` の run は `human_required` (`human_required_reason` は `review_incomplete`) とし、`auto_merge_eligible` にしない' "$command_file"
 grep -F -- 'ほかの run の `report.md`・`state.json`・最終判定と、この run の前のラウンドの verdict・指摘の判定・finding ID は渡さない (懸念点にも含めない' "$command_file"
 grep -F -- '| 新しい文脈 | `fresh_context` |' "$command_file"
-grep -F -- '| `false` (同じセッション) |' "$command_file"
 grep -F -- 'tests/eval/results/2026-11-25-impl.md' "$command_file"
 test -f "$repo_root/tests/eval/results/2026-11-25-impl.md"
 test -f "$repo_root/docs/superpowers/specs/2026-11-28-autonomous-review-independence-design.md"
-grep -F -- '- **残存リスク** (`--reviewer codex` の run では `residual_risks` に書く)' "$command_file"
+grep -F -- '- **残存リスク** (どちらのレビュー担当の run でも `residual_risks` に書く)' "$command_file"
 grep -F -- '| 対象 SHA の固定 | `target_pinned` | そのラウンドの `rounds[].snapshot.commit` が対象コミットの完全な SHA で、`created: true`、`diff_applied` が作業ツリー差分の run で `true` |' "$command_file"
 grep -F -- '| 過去の判定を渡さない | `prior_verdicts_withheld` | `reviewer-round<N>-prompt.txt` が 2 で決めたもの (対象差分・変更目的・不変条件・懸念点) だけで、懸念点に前のラウンドの verdict・指摘の判定・finding ID を含まず、スナップショットに `.aidd/` と `.git` が無い |' "$command_file"
 grep -F -- '| 読み取り専用のスナップショット | `read_only_snapshot` | `reviewer-round<N>-command.txt` が `--sandbox read-only --skip-git-repo-check -C <snapshot-dir>` を含み、' "$command_file"
 grep -F -- '高リスク領域 (下の「リスク別の最終判定」)、未実行・未確定の監査と必須品質ゲートは、独立レビューが成立しても今までどおり `human_required` にする' "$command_file"
 grep -F -- '`established` は4つがすべて `true` のときだけ `true`' "$command_file"
-grep -F -- '`--reviewer codex` で `review_independence.established` が `true` でない' "$command_file"
+grep -F -- '、`review_independence.established` が `true` でない、' "$command_file"
 # The records the four conditions are checked against are written every round (#212 review).
 grep -F -- '`reviewer-round<N>-prompt.txt` に、実行するコマンド行' "$command_file"
-grep -F -- '- 確かめた記録 (`reviewer-round<N>-command.txt`・`reviewer-round<N>-prompt.txt`・`rounds[].snapshot`) が無い・読めない条件は `null` にする' "$command_file"
+grep -F -- '- 確かめた記録 (`reviewer-round<N>-command.txt`・`reviewer-round<N>-prompt.txt`・`rounds[].snapshot`、`--reviewer claude` ではさらに `reviewer-round<N>-check.txt` とブロックの表示) が無い・読めない条件は `null` にする' "$command_file"
 grep -F -- '見出しより後ろ (プロンプトの写しとレビュー担当の出力) は読まない。' "$command_file"
 grep -F -- 'provider はホストが明示した場合だけ書き、明示しなければ `null` にする' "$command_file"
 if grep -F -- 'Claude Code なら `anthropic`' "$command_file"; then
@@ -66,7 +62,7 @@ grep -F -- '判定者 (このセッション) が、1 で読んだ差分の意�
 grep -F -- '`other` を含む、または分類できない (根拠を `report.md` に書けない) ときは満たさない' "$command_file"
 grep -F -- '| `claude-opus-5-5` | anthropic |' "$command_file"
 grep -F -- '評価した範囲の外の同種・系列不明の独立レビュー (`evaluated_scope.within` が `true` でない)' "$command_file"
-grep -F -- '同種・系列不明の場合は評価した範囲の内側 (`review_independence.evaluated_scope.within` が `true`' <<<"$(grep -F -- '`--reviewer claude` の場合は、自己レビューである残存リスク' "$command_file")"
+grep -F -- '同種・系列不明の場合は評価した範囲の内側 (`review_independence.evaluated_scope.within` が `true`' <<<"$(grep -F -- '`--reviewer codex` と `--reviewer claude` は同じ規則で判定する' "$command_file")"
 design_doc="$repo_root/docs/superpowers/specs/2026-11-28-autonomous-review-independence-design.md"
 grep -F -- '## ユーザー決定 (2026-11-28、PR #212 のレビュー後)' "$design_doc"
 grep -F -- '「境界」「例外の扱い」の変更以外、および評価していないモデルによるレビューは `human_required` (`human_judgment`) にする' "$design_doc"
@@ -75,10 +71,9 @@ if grep -F -- '| `claude-opus-5-5` |' "$design_doc"; then
   echo "the evaluated model list belongs only in the skill" >&2
   exit 1
 fi
-eligibility=$(grep -F -- '`--reviewer claude` の場合は、自己レビューである残存リスク' "$command_file")
+eligibility=$(grep -F -- '`--reviewer codex` と `--reviewer claude` は同じ規則で判定する' "$command_file")
 grep -F -- '独立レビュー完了 (`review_independence.established` が `true`)' <<<"$eligibility"
 grep -F -- 'モデルの系列が違うこと (`model_relation` が `different`) は条件にしない' <<<"$eligibility"
-grep -F -- '最終判定は常に `human_required`' <<<"$eligibility"
 if grep -F -- '異種' <<<"$eligibility"; then
   echo "eligibility must not depend on a heterogeneous model (#134)" >&2
   exit 1
@@ -319,7 +314,7 @@ grep -F -- '### スナップショットの作成' "$command_file"
 grep -F -- 'の生の blob を、上の「スナップショットの作成」のブロックで書き出す' "$command_file"
 grep -F -- '終了コードが0で、最後の行が `snapshot: created <件数> entries` のときだけ作成できたとする' "$command_file"
 grep -F -- 'レビュー担当を起動せず `human_required` (`human_required_reason` は `review_incomplete`) とする。差分を `git apply` で当てられない場合も同じ' "$command_file"
-grep -F -- 'codex 用のスナップショットを作れない・差分を当てられない' "$command_file"
+grep -F -- 'レビュー担当のスナップショットを作れない・差分を当てられない' "$command_file"
 grep -F -- '`core.bigFileThreshold` (既定 512MiB) を超える' "$command_file"
 if grep -E -- 'git archive --format' "$command_file"; then
   echo "the codex snapshot must not be made with git archive, which drops and rewrites files" >&2
@@ -558,7 +553,7 @@ grep -F -- 'Bash ツールの `timeout` パラメータ' "$command_file"
 grep -F -- 'codex login status < /dev/null' "$command_file"
 grep -F -- '--output-last-message' "$command_file"
 grep -F -- '`proceeding` を含む警告は失敗ではない' "$command_file"
-grep -F -- '現行は `6`' "$command_file"
+grep -F -- '現行は `7`' "$command_file"
 # Evidence bound to the reviewed diff and to a finished review (#122); tool-reminder.sh reads it.
 grep -F -- '| `human_required_reason` | string / null | 必須 |' "$command_file"
 grep -F -- '`review_incomplete` はレビューが成立していない' "$command_file"
@@ -816,7 +811,7 @@ fi
 sr_block=$(awk '/^# security-review run: /{on=1} on{print} /^# end security-review run$/{on=0}' "$command_file")
 grep -F -- '# end security-review run' <<<"$sr_block"
 grep -F -- 'cmd = ["claude", "-p", "/security-review", "--output-format", "stream-json", "--verbose", "--setting-sources", "user",' <<<"$sr_block"
-grep -F -- '"--strict-mcp-config", "--permission-mode", "dontAsk", "--disallowedTools", "Edit,Write,NotebookEdit"]' <<<"$sr_block"
+grep -F -- '"--strict-mcp-config", "--permission-mode", "dontAsk", "--disallowedTools", "Edit,Write,NotebookEdit", "--max-budget-usd", "2"]' <<<"$sr_block"
 grep -F -- 'proc = subprocess.Popen(cmd, cwd=clone, env=session_env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,' <<<"$sr_block"
 grep -F -- 'stderr=errf, start_new_session=True)' <<<"$sr_block"
 # Execute the block against a stub claude in throwaway repositories; the real CLI is never called.
@@ -1388,3 +1383,201 @@ DRIVER
 grep -F -- 'security-review run: launching' "$sr_tmp/out-signal"
 grep -F -- 'security-review run: not run: stopped by signal 15' "$sr_tmp/out-signal"
 sr_clear
+# #237: --reviewer claude is a review by a new claude -p process, checked from its records.
+grep -F -- '### 新しい文脈の claude -p によるレビュー' "$command_file"
+grep -F -- 'docs/superpowers/specs/2026-11-29-autonomous-review-fresh-claude-reviewer-design.md' "$command_file"
+test -f "$repo_root/docs/superpowers/specs/2026-11-29-autonomous-review-fresh-claude-reviewer-design.md"
+grep -F -- '#134 の決定を見直す理由 (所有者の承認)' "$repo_root/docs/superpowers/specs/2026-11-29-autonomous-review-fresh-claude-reviewer-design.md"
+# the same-session self-review is gone, and nothing falls back to it
+for gone in '同一モデルによる自己レビュー' '現在セッションの同一モデル' '`--reviewer claude` では同一モデルの自己レビュー' \
+  '| `false` (同じセッション) |' '自己レビュー時は `null`' '最終判定は常に `human_required`'; do
+  if grep -F -- "$gone" "$command_file"; then
+    echo "the same-session self-review is still described: $gone" >&2
+    exit 1
+  fi
+done
+grep -F -- 'このセッションでの自己レビューに代えない' "$command_file"
+grep -F -- '| 条件 | キー | 満たす場合 (`--reviewer codex`) | 満たす場合 (`--reviewer claude`) |' "$command_file"
+grep -F -- '`established` が `true` でない run は、レビュー担当に関わらず `human_required` (`human_required_reason` は `review_incomplete`) とし、`auto_merge_eligible` にしない' "$command_file"
+grep -F -- '`--reviewer claude` では `model_relation` を `different` にしない' "$command_file"
+grep -F -- '現行は `7`' "$command_file"
+# every claude -p the skill prescribes carries a budget
+python3 - "$command_file" <<'BUDGET'
+import re, sys
+text = open(sys.argv[1], encoding="utf-8").read()
+# every command list the skill's blocks start claude with, read up to its closing bracket
+cmds = re.findall(r'\["claude", "-p",[^\]]*\]', text)
+assert len(cmds) == 2, cmds
+for c in cmds:
+    assert '"--max-budget-usd", "2"' in c, c
+# prose naming a claude -p command line only describes how #131 evaluated (that run had a budget too)
+for m in re.findall(r"`claude -p --[^`]*`", text):
+    assert m == "`claude -p --tools Read,Grep,Glob`", m
+BUDGET
+grep -F -- '"--strict-mcp-config", "--permission-mode", "dontAsk", "--disallowedTools", "Edit,Write,NotebookEdit", "--max-budget-usd", "2"]' "$command_file"
+cr_block=$(awk '/^# claude review: /{on=1} on{print} /^# end claude review$/{on=0}' "$command_file")
+grep -Fx -- '# end claude review' <<<"$cr_block"
+grep -F -- '"--tools", "Read,Grep,Glob", "--disable-slash-commands", "--strict-mcp-config", "--permission-mode", "dontAsk",' <<<"$cr_block"
+grep -F -- '"--no-session-persistence", "--max-budget-usd", "2", "--settings", settings]' <<<"$cr_block"
+if grep -E -- '"--(resume|continue|fork-session|session-id)"' <<<"$cr_block"; then
+  echo "the claude review must start a new session every round" >&2
+  exit 1
+fi
+# Execute the block against a fake claude that prints canned stream-json; no model is ever called.
+cr_tmp=$(mktemp -d "${TMPDIR:-/tmp}/aidd-ar-237.XXXXXX")
+trap 'rm -rf "$hidden_tmp" "$t177_tmp" "$sc_tmp" "$cr_tmp"' EXIT
+cr_tmp=$(cd "$cr_tmp" && pwd -P)
+mkdir "$cr_tmp/bin" "$cr_tmp/work"
+cat >"$cr_tmp/bin/claude" <<'FAKE'
+#!/usr/bin/env python3
+import json, os, sys
+log, mode, snap = os.environ["CR_LOG"], os.environ["CR_MODE"], os.getcwd()
+with open(log + ".args", "w") as f:
+    f.write("\n".join(sys.argv[1:]) + "\n")
+with open(log + ".stdin", "wb") as f:
+    f.write(sys.stdin.buffer.read())
+with open(log + ".cwd", "w") as f:
+    f.write(snap + "\n")
+with open(log + ".env", "w") as f:
+    f.write("\n".join(sorted(os.environ)) + "\n")
+if mode == "exit1":
+    sys.exit(1)
+print("fake stderr", file=sys.stderr)
+init = {"type": "system", "subtype": "init", "session_id": "S-237", "cwd": snap, "model": "model-x",
+        "claude_code_version": "9.9.9", "permissionMode": "dontAsk", "tools": ["Read", "Grep", "Glob"],
+        "plugins": [], "mcp_servers": []}
+outside = os.environ["CR_OUTSIDE"]
+uses = [{"type": "tool_use", "id": "t1", "name": "Read", "input": {"file_path": "app.py"}},
+        {"type": "tool_use", "id": "t2", "name": "Grep", "input": {"pattern": "def ", "path": snap, "glob": "*.py"}},
+        {"type": "tool_use", "id": "t3", "name": "Glob", "input": {"pattern": snap + "/**/*.py"}}]
+result = {"type": "result", "subtype": "success", "is_error": False, "session_id": "S-237",
+          "result": '{"verdict": "approved", "findings": []}', "total_cost_usd": 0.1, "permission_denials": [],
+          "modelUsage": {"model-x": {"provider": "firstParty", "costUSD": 0.1}}}
+bad = {
+    "abs-outside": {"type": "tool_use", "name": "Read", "input": {"file_path": outside + "/.aidd/x/report.md"}},
+    "rel-escape": {"type": "tool_use", "name": "Read", "input": {"file_path": "../work/.aidd/x/report.md"}},
+    "home": {"type": "tool_use", "name": "Read", "input": {"file_path": "~/notes.md"}},
+    "glob-abs": {"type": "tool_use", "name": "Glob", "input": {"pattern": outside + "/**/*.md"}},
+    "grep-path": {"type": "tool_use", "name": "Grep", "input": {"pattern": "x", "path": outside}},
+    "upper": {"type": "tool_use", "name": "Read", "input": {"file_path": snap.upper() + "/app.py"}},
+    "bash": {"type": "tool_use", "name": "Bash", "input": {"command": "ls"}},
+}
+if mode in bad:
+    uses.append(bad[mode])
+if mode == "tools":
+    init["tools"].append("Bash")
+if mode == "cwd":
+    init["cwd"] = outside
+if mode == "plugins":
+    init["plugins"] = [{"name": "p", "path": "/x"}]
+if mode == "noplugins":
+    del init["plugins"]
+if mode == "perm":
+    init["permissionMode"] = "auto"
+if mode == "budget":
+    result.update(subtype="error_max_budget_usd", is_error=True)
+if mode == "two-models":
+    result["modelUsage"]["model-y"] = {"provider": "firstParty"}
+if mode == "other-model":
+    init["model"] = "model-z"
+events = [init, {"type": "assistant", "message": {"content": uses}},
+          {"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "t1", "content": "x"}]}}]
+if mode != "noresult":
+    events.append(result)
+for e in events:
+    print(json.dumps(e))
+if mode == "notjson":
+    print("not json")
+FAKE
+chmod +x "$cr_tmp/bin/claude"
+cr_n=0
+# cr_setup: a fresh snapshot (outside the work dir) and run dir with the prompt and names files
+cr_setup() {
+  cr_n=$((cr_n + 1))
+  cr_snap="$cr_tmp/snap$cr_n"
+  cr_run="$cr_tmp/work/.aidd/autonomous-review/run$cr_n"
+  mkdir -p "$cr_snap/src" "$cr_run"
+  printf 'print(1)\n' >"$cr_snap/app.py"
+  ln -s ../app.py "$cr_snap/src/link.py"
+  printf 'Review the diff below. Read files by relative paths only.\n--- a/app.py\n+++ b/app.py\n' >"$cr_run/reviewer-round1-prompt.txt"
+  printf 'app.py\0src/link.py\0' >"$cr_run/reviewer-round1-names.txt"
+}
+cr_exec() { # <mode>: run the documented block with the fake claude; prints its output
+  local block=${cr_block//"<snapshot>"/$cr_snap}
+  block=${block//"<rundir>"/$cr_run}
+  block=${block//"<round>"/1}
+  block=${block//"<workdir>"/$cr_tmp/work}
+  (cd "$cr_tmp/work" && CR_MODE=$1 CR_LOG="$cr_tmp/log$cr_n" CR_OUTSIDE="$cr_tmp/work" \
+    GIT_DIR=/nonexistent CLAUDE_PROJECT_DIR="$cr_tmp/work" PATH="$cr_tmp/bin:$PATH" bash -c "$block" 2>&1)
+}
+cr_setup
+out=$(cr_exec ok) || { echo "the claude review failed with a clean fake run: $out" >&2; exit 1; }
+[ "$(tail -n 1 <<<"$out")" = 'claude review: ok' ]
+grep -F -- 'claude review: model model-x' <<<"$out"
+grep -F -- 'claude review: provider firstParty' <<<"$out"
+grep -F -- 'claude review: session_id S-237' <<<"$out"
+grep -F -- 'claude review: tool uses 3 (all inside the snapshot)' <<<"$out"
+[ "$(cat "$cr_run/reviewer-round1.txt")" = '{"verdict": "approved", "findings": []}' ]
+grep -Fx -- 'model model-x' "$cr_run/reviewer-round1-check.txt"
+hash=$(sed -n 's/^claude review: exit 0; reviewer-round1-stream.txt sha256 \([0-9a-f]*\)$/\1/p' <<<"$out")
+[ "$(shasum -a 256 "$cr_run/reviewer-round1-stream.txt" | cut -d' ' -f1)" = "$hash" ]
+(cd "$cr_run" && shasum -a 256 -c reviewer-round1.sha256)
+[ ! -w "$cr_run/reviewer-round1.txt" ] && [ ! -w "$cr_run/reviewer-round1-command.txt" ]
+grep -Fx -- 'fake stderr' "$cr_run/reviewer-round1-stderr.txt"
+# what the fake claude received: a fresh, isolated, budgeted, read-only session in the snapshot
+args="$cr_tmp/log$cr_n.args"
+for a in -p --safe-mode --restricted --tools Read,Grep,Glob --disable-slash-commands --strict-mcp-config \
+  --no-session-persistence --max-budget-usd dontAsk; do
+  grep -Fx -- "$a" "$args"
+done
+grep -Fx -- "{\"permissions\": {\"deny\": [\"Read(/$cr_tmp/work/**)\"]}}" "$args"
+if grep -Ex -- '--(resume|continue|fork-session|session-id)|-[rc]' "$args"; then echo "not a new session" >&2; exit 1; fi
+[ "$(cat "$cr_tmp/log$cr_n.cwd")" = "$cr_snap" ]
+cmp "$cr_tmp/log$cr_n.stdin" "$cr_run/reviewer-round1-prompt.txt"
+if grep -E -- '^(GIT_|CLAUDE_PROJECT_DIR$|CLAUDE_ENV_FILE$|OLDPWD$)' "$cr_tmp/log$cr_n.env"; then
+  echo "the session inherited the judge's git or project variables" >&2
+  exit 1
+fi
+grep -F -- 'claude -p --output-format stream-json' "$cr_run/reviewer-round1-command.txt"
+grep -Fx -- "cwd: $cr_snap" "$cr_run/reviewer-round1-command.txt"
+# the model is recorded only when modelUsage names exactly the init model
+for mode in two-models other-model; do
+  cr_setup
+  out=$(cr_exec "$mode") || { echo "the claude review failed for $mode: $out" >&2; exit 1; }
+  grep -F -- 'claude review: model null' <<<"$out"
+  grep -F -- 'claude review: provider null' <<<"$out"
+done
+# a run whose records cannot show a read-only, snapshot-only, successful review never prints ok
+for mode in exit1 abs-outside rel-escape home glob-abs grep-path upper bash tools cwd plugins noplugins perm \
+  budget noresult notjson; do
+  cr_setup
+  if out=$(cr_exec "$mode"); then
+    echo "the claude review passed with $mode: $out" >&2
+    exit 1
+  fi
+  grep -E -- '^claude review: not run: ' <<<"$out"
+  if grep -Fx -- 'claude review: ok' <<<"$out"; then echo "ok printed for $mode" >&2; exit 1; fi
+  [ ! -e "$cr_run/reviewer-round1.txt" ]
+done
+# refused before the launch: the fake claude never runs
+cr_refused() { # <expected message>: run with ok and check it stopped before the launch
+  if out=$(cr_exec ok); then echo "the claude review ran: $out" >&2; exit 1; fi
+  grep -F -- "claude review: not run: $1" <<<"$out"
+  [ ! -e "$cr_tmp/log$cr_n.args" ]
+}
+cr_setup; printf 'CLAUDE.md\0' >"$cr_run/reviewer-round1-names.txt"
+cr_refused 'the diff changes files a new claude session loads'
+cr_setup; printf 'pkg/.Claude/settings.json\0' >"$cr_run/reviewer-round1-names.txt"
+cr_refused 'the diff changes files a new claude session loads'
+cr_setup; : >"$cr_run/reviewer-round1-names.txt"
+cr_refused 'no changed files in the names file'
+cr_setup; ln -s "$cr_tmp/work" "$cr_snap/escape"
+cr_refused 'a symbolic link in the snapshot leads outside it'
+cr_setup; mkdir "$cr_snap/.AIDD"
+cr_refused 'the snapshot has .git or .aidd'
+cr_setup; printf 'see %s/app.py\n' "$cr_tmp/work" >>"$cr_run/reviewer-round1-prompt.txt"
+cr_refused 'the prompt contains the work dir or the run dir'
+cr_setup; : >"$cr_run/reviewer-round1-stream.txt"
+cr_refused 'reviewer-round1-stream.txt already exists'
+cr_setup; cr_snap="$cr_tmp/work/snapin"; mkdir "$cr_snap"
+cr_refused 'the snapshot must be outside the work dir and the run dir'
