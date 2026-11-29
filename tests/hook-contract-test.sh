@@ -2855,3 +2855,198 @@ printf '%s\n' "$out" | grep -F 'git で列挙できなかった'
 [ "$(failing_hook ls-files "$ledger_repo" 'git commit -m x' | decision_of)" = none ]
 # Without a commit in the command nothing is listed, so a failing git does not matter.
 [ -z "$(failing_hook diff "$ledger_repo" 'git add app.sh')" ]
+
+# --- Home paths (#254, #255): git commit is denied when a file it takes holds this machine's home
+# directory, as a path or as Claude Code's temp dir form (/ and . become -). Only the hook user's
+# own HOME is matched; reasons give file:line, never the text.
+home_repo="$tmp_dir/home-repo"
+git init -q --template= -b main "$home_repo"
+echo base > "$home_repo/app.sh"
+git -C "$home_repo" add app.sh
+git -C "$home_repo" commit -qm 'chore: base'
+fake_home="$tmp_dir/Users/alice"
+mkdir -p "$fake_home"
+encoded=$(python3 -c 'import re, sys; print(re.sub(r"[^A-Za-z0-9]", "-", sys.argv[1]))' "$fake_home")
+home_hook() { HOME="$fake_home" hook "$@"; }
+# home_decision ARGS: the decision of home_hook, "none" for an empty reply.
+home_decision() { local out; out=$(home_hook "$@"); if [ -z "$out" ]; then echo none; else printf '%s\n' "$out" | decision_of; fi; }
+# home_denied ARGS: home_hook denies with the home path reason (other checks may deny too).
+home_denied() { home_hook "$@" | grep -Fq 'ホームディレクトリのパス (ユーザー名を含む)'; }
+home_reset() { git -C "$home_repo" reset -q; rm -f "$home_repo/notes.md" "$home_repo/new.md"; git -C "$home_repo" checkout -q -- app.sh; }
+
+# A staged file with the path or the temp dir form is denied; the reason shows file:line only.
+for leak in "$fake_home/work/app.sh" "/private/tmp/claude-501/${encoded}-workspace/x" "$(printf '%s' "$fake_home" | tr '[:lower:]' '[:upper:]')/x"; do
+  printf 'line one\nsee %s here\n' "$leak" > "$home_repo/notes.md"
+  git -C "$home_repo" add notes.md
+  out=$(home_hook PreToolUse "$home_repo" 'git commit -m x')
+  [ "$(printf '%s\n' "$out" | decision_of)" = deny ] || { echo "not denied: home form $leak" >&2; exit 1; }
+  printf '%s\n' "$out" | grep -F 'notes.md:2 (staged)'
+  if printf '%s\n' "$out" | grep -Fqi -e alice -e "$fake_home"; then
+    echo "home path denial echoed the matched text" >&2
+    exit 1
+  fi
+  home_reset
+done
+
+# Masked forms, other users' names and a longer name that starts with this one pass.
+printf '%s\n' '~/work/x' '/Users/<USER>/x' '-Users-<USER>-x' "${fake_home}x/work" "${encoded}x" '/home/user/app' > "$home_repo/notes.md"
+git -C "$home_repo" add notes.md
+[ "$(home_decision PreToolUse "$home_repo" 'git commit -m x')" = none ]
+home_reset
+
+# A HOME that is /, one level deep or unset holds no name: nothing is checked.
+printf '/root/x\n' > "$home_repo/notes.md"
+git -C "$home_repo" add notes.md
+for h in / /root ''; do
+  out=$(HOME="$h" hook PreToolUse "$home_repo" 'git commit -m x')
+  if printf '%s\n' "$out" | grep -Fq 'ホームディレクトリのパス'; then echo "checked with HOME=$h" >&2; exit 1; fi
+done
+home_reset
+
+# Files that git add / git commit in the same command will stage are read before they are staged.
+printf 'see %s\n' "$fake_home/x" > "$home_repo/new.md"
+for command in 'git add new.md && git commit -m x' 'git add . && git commit -m x' 'git add -A && git commit -m x' \
+  'git commit -m x -- new.md'; do
+  home_denied PreToolUse "$home_repo" "$command" || { echo "not denied: $command" >&2; exit 1; }
+done
+printf 'see %s\n' "$fake_home/x" >> "$home_repo/app.sh"
+for command in 'git commit -a -m x' 'git add -u && git commit -m x'; do
+  home_denied PreToolUse "$home_repo" "$command" || { echo "not denied: $command" >&2; exit 1; }
+done
+# git add alone is not judged; naming an unrelated clean path is not denied.
+[ -z "$(home_hook PreToolUse "$home_repo" 'git add new.md')" ]
+git -C "$home_repo" checkout -q -- app.sh
+[ "$(home_decision PreToolUse "$home_repo" 'git commit -m x -- app.sh')" = none ]
+home_reset
+
+# The index is read: fixing the working tree without restaging still denies.
+printf 'see %s\n' "$fake_home/x" > "$home_repo/notes.md"
+git -C "$home_repo" add notes.md
+printf 'fixed\n' > "$home_repo/notes.md"
+home_denied PreToolUse "$home_repo" 'git commit -m x'
+git -C "$home_repo" add notes.md
+[ "$(home_decision PreToolUse "$home_repo" 'git commit -m x')" = none ]
+# PostToolUse never denies.
+if home_hook PostToolUse "$home_repo" 'git commit -m x' | grep -Fq '"permissionDecision"'; then
+  echo "PostToolUse returned a permission decision" >&2
+  exit 1
+fi
+home_reset
+
+# A staged deletion leaks nothing.
+printf 'see %s\n' "$fake_home/x" > "$home_repo/notes.md"
+git -C "$home_repo" add notes.md
+git -C "$home_repo" commit -qm 'chore: leak'
+git -C "$home_repo" rm -q notes.md
+[ "$(home_decision PreToolUse "$home_repo" 'git commit -m x')" = none ]
+
+# When git cannot list the files, the commit is denied rather than passed unchecked.
+out=$(HOME="$fake_home" failing_hook diff "$home_repo" 'git commit -m x')
+[ "$(printf '%s\n' "$out" | decision_of)" = deny ]
+printf '%s\n' "$out" | grep -F 'ホームディレクトリのパスを検査できず'
+
+# Review round 1 (autonomous-review): what the commit can take is all read.
+home_reset
+# A file staged clean and changed afterwards: the same command's git add / commit -a takes the
+# working tree, so both versions are read.
+printf 'clean\n' > "$home_repo/notes.md"
+git -C "$home_repo" add notes.md
+printf 'see %s\n' "$fake_home/x" >> "$home_repo/notes.md"
+home_denied PreToolUse "$home_repo" 'git add notes.md && git commit -m x' || { echo "restaged working tree not read" >&2; exit 1; }
+home_hook PreToolUse "$home_repo" 'git add notes.md && git commit -m x' | grep -F 'notes.md:2 (working tree)'
+home_reset
+# A large file is read to the end, across chunk boundaries.
+python3 -c '
+import sys
+with open(sys.argv[1], "w") as f:
+    f.write(("x" * 99 + "\n") * 10485 + "y" * 70)
+    f.write(sys.argv[2] + "/tail\n")
+' "$home_repo/new.md" "$fake_home"
+home_denied PreToolUse "$home_repo" 'git add new.md && git commit -m x' || { echo "the end of a large file was not read" >&2; exit 1; }
+home_reset
+# A symbolic link is checked by its target text, even when the target does not exist.
+ln -s "$fake_home/nothere" "$home_repo/new.md"
+home_denied PreToolUse "$home_repo" 'git add new.md && git commit -m x' || { echo "link text not read" >&2; exit 1; }
+home_reset
+# Files git takes from a file or from the user cannot be listed: denied, not passed.
+printf 'see %s\n' "$fake_home/x" > "$home_repo/new.md"
+printf 'new.md\n' > "$tmp_dir/home-list"
+for command in "git add --pathspec-from-file=$tmp_dir/home-list && git commit -m x" "git add -p && git commit -m x" \
+  "git commit --pathspec-from-file=$tmp_dir/home-list -m x"; do
+  home_hook PreToolUse "$home_repo" "$command" | grep -Fq 'ホームディレクトリのパスを検査できず' || { echo "not denied as unlisted: $command" >&2; exit 1; }
+done
+home_reset
+# A git add after the commit stages nothing it takes.
+printf 'see %s\n' "$fake_home/x" > "$home_repo/new.md"
+if home_hook PreToolUse "$home_repo" 'git commit -m x && git add new.md' | grep -Fq 'ホームディレクトリ'; then
+  echo "an add after the commit was judged" >&2
+  exit 1
+fi
+home_reset
+# A commit in a directory that is not a repository cannot be checked: denied.
+mkdir -p "$tmp_dir/not-a-repo"
+home_hook PreToolUse "$tmp_dir/not-a-repo" 'git commit -m x' | grep -Fq 'ホームディレクトリのパスを検査できず' || { echo "unresolved repository passed" >&2; exit 1; }
+# A staged submodule is skipped, not failed.
+sub_src="$tmp_dir/home-sub-src"
+git init -q --template= -b main "$sub_src"
+git -C "$sub_src" commit -q --allow-empty -m 'chore: base'
+git -C "$home_repo" -c protocol.file.allow=always submodule add -q "$sub_src" sub
+[ "$(home_decision PreToolUse "$home_repo" 'git commit -m x')" = none ] || { echo "a staged submodule was not skipped" >&2; exit 1; }
+git -C "$home_repo" commit -qm 'chore: sub'
+# A type change (a link replaced by a file) is read.
+ln -s app.sh "$home_repo/kind"
+git -C "$home_repo" add kind
+git -C "$home_repo" commit -qm 'chore: link'
+rm "$home_repo/kind"
+printf 'see %s\n' "$fake_home/x" > "$home_repo/kind"
+home_denied PreToolUse "$home_repo" 'git add kind && git commit -m x' || { echo "a type change was not read" >&2; exit 1; }
+
+# Review round 2 (autonomous-review).
+home_reset
+# git commit -p stages interactively: it cannot be listed, so it is denied.
+home_hook PreToolUse "$home_repo" 'git commit -p -m x' | grep -Fq 'ホームディレクトリのパスを検査できず' || { echo "git commit -p passed" >&2; exit 1; }
+# A match that ends exactly at a chunk end waits for the next byte: a longer name is not denied,
+# and the real home path is still found there.
+chunk_file() {  # chunk_file TEXT AFTER: TEXT ends at byte 1 MiB, AFTER follows
+  python3 -c '
+import sys
+text, after = sys.argv[2].encode(), sys.argv[3].encode()
+with open(sys.argv[1], "wb") as f:
+    f.write(b"a" * (1024 * 1024 - len(text)) + text + after + b"\n")
+' "$home_repo/new.md" "$1" "$2"
+}
+chunk_file "$fake_home" 'x/work'
+[ "$(home_decision PreToolUse "$home_repo" 'git commit -m x -- new.md')" = none ] || { echo "a longer name at a chunk end was denied" >&2; exit 1; }
+chunk_file "$fake_home" '/work'
+home_denied PreToolUse "$home_repo" 'git commit -m x -- new.md' || { echo "a home path at a chunk end was missed" >&2; exit 1; }
+rm -f "$home_repo/new.md"
+# A HOME with non-ASCII characters is found across a chunk boundary (the overlap counts bytes).
+wide_home="$tmp_dir/Users/ああああああああああ"
+mkdir -p "$wide_home"
+python3 -c '
+import sys
+home = sys.argv[2].encode()
+with open(sys.argv[1], "wb") as f:
+    f.write(b"a" * (1024 * 1024 - len(home) + 2) + home + b"/x\n")
+' "$home_repo/new.md" "$wide_home"
+HOME="$wide_home" hook PreToolUse "$home_repo" 'git commit -m x -- new.md' | grep -Fq 'ホームディレクトリのパス (ユーザー名を含む)' \
+  || { echo "a non-ASCII home across a chunk boundary was missed" >&2; exit 1; }
+home_reset
+
+# Review round 3 (autonomous-review).
+home_reset
+# A repository or index named apart from the directory cannot be checked here: denied.
+for command in 'git --git-dir=.git --work-tree=. commit -m x' 'GIT_INDEX_FILE=alt git commit -m x'; do
+  home_hook PreToolUse "$home_repo" "$command" | grep -Fq 'ホームディレクトリのパスを検査できず' || { echo "not denied as unlisted: $command" >&2; exit 1; }
+done
+# Another user's home that starts with this one's name and goes on with any non-separator byte passes.
+printf '%s\n' "${fake_home}@other/x" "${fake_home}あ/x" "${fake_home}+x" > "$home_repo/notes.md"
+git -C "$home_repo" add notes.md
+[ "$(home_decision PreToolUse "$home_repo" 'git commit -m x')" = none ] || { echo "another user's home was denied" >&2; exit 1; }
+# The home path before a separator or at the end of the line is still found.
+for leak in "$fake_home" "\"$fake_home\"" "$fake_home:x" "${encoded}-workspace"; do
+  printf 'see %s\n' "$leak" > "$home_repo/notes.md"
+  git -C "$home_repo" add notes.md
+  home_denied PreToolUse "$home_repo" 'git commit -m x' || { echo "missed before a separator: $leak" >&2; exit 1; }
+done
+home_reset
