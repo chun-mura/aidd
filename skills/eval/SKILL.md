@@ -509,7 +509,7 @@ case "$repo_given" in /*) ;; *) repo_given=$repo ;; esac
 if grep -rqiF -e "$repo" -e "$repo_given" "$in" "$raw"; then fail "the repository path appears in the input or the prompt"; fi
 if grep -rqF -e 'tests/eval/' -e 'シード' -e 'デコイ' -e '正解キー' "$in" "$prompt"; then fail "the input or the prompt names the eval assets or the answers"; fi
 (cd "$in" && find . -type f | LC_ALL=C sort | while read -r f; do shasum -a 256 "$f"; done) > "$raw/input.sha256"
-(cd "$repo/tests/eval" && shasum -a 256 "impl/keys/$case.md" impl/rubric.md) > "$raw/keys.sha256"
+(cd "$repo/tests/eval" && shasum -a 256 "impl/keys/$case.md" impl/rubric.md impl/methods.md) > "$raw/keys.sha256"
 cp "$impl/freeze.sha256" "$raw/freeze.sha256"
 version=$(python3 -I -c 'import json, sys; print(json.load(open(sys.argv[1]))["version"])' "$repo/.claude-plugin/plugin.json" 2>/dev/null) || version=不明
 sha=$(git -C "$repo" rev-parse HEAD 2>/dev/null) || sha=不明
@@ -588,10 +588,10 @@ echo "eval impl staging: ok ($run)"
 - 異種: autonomous-review の主レビューと同じく `--sandbox read-only --skip-git-repo-check -C <スナップショット>` で起動し、stdin を閉じ、`-o` の最終メッセージだけを最終回答とする。起動の確認と時間の上限 (Bash の `timeout` 600000ms) も autonomous-review のとおり。`--json` と `--ephemeral` は記録のために足したもので、レビューの中身には関わらない
 - どちらも利用者の設定をそのまま読み込む。そろえきれない条件 (異種は読み取り専用のコマンドを実行でき、読み取りは作業ディレクトリの外にも届く。同種はコマンドを実行できない) は `rubric.md` のとおり結果に書く
 
-実行のたびに記録を取り出す。同種は手順1b の `# eval extract:` のブロックを、`<case>` を `<case>-<record>` (例: `<case>-claude-opus-5-5`) に置き換えて使う (`input/plugin/` が無いので、aidd のプラグインの検査はせず、読み込まれたプラグインの一覧だけを記録する)。異種は次のブロックを使う。`raw/<case>-codex-t<trial>.md` に `-o` の最終メッセージを、`.meta.md` に thread_id・終了の状態・トークン・実行したコマンドとその判定を書く。絶対パスは、存在するパスだけを作業ディレクトリの外として数える (`sed` のアドレス `/def f/` のような、パスに見える文字列を数えないため。存在しないパスの読み取りは何も読めていない)。codex の `--json` の形式 (`thread.started`・`turn.completed` の `usage`・`item.completed` の `command_execution`) は codex-cli 0.163.0 で実測していない。取れなかった値は「不明」になるので、成功扱いにも0扱いにもしない。モデル名は event に無ければ「不明」と書く。加えて、I3 が書いた stderr (`local/<case>-codex-t<trial>.stderr.txt`) の先頭の `--------` の2行に挟まれた見出しから `model:` と `provider:` の行だけを読み、`.meta.md` の `モデル (stderr 見出し)`・`provider (stderr 見出し)` に書く (見出しより後ろはプロンプトの写しとレビュー担当の出力なので読まない。見出しが無い・行が無ければ「不明」)。読み方は autonomous-review の「モデルの記録」と同じで、どちらかを変えるときは両方を直す。見出しの値は CLI が使うと表示したもので、サーバー側で応答したモデルの確認ではない。
+実行のたびに記録を取り出す。同種は手順1b の `# eval extract:` のブロックを、`<case>` を `<case>-<record>` (例: `<case>-claude-opus-5-5`) に置き換えて使う (`input/plugin/` が無いので、aidd のプラグインの検査はせず、読み込まれたプラグインの一覧だけを記録する)。異種は次のブロックを使う。`raw/<case>-codex-t<trial>.md` に `-o` の最終メッセージを、`.meta.md` に thread_id・終了の状態・トークン・実行したコマンドとその判定を書く。絶対パスは、存在するパスだけを作業ディレクトリの外として数える (`sed` のアドレス `/def f/` のような、パスに見える文字列を数えないため。存在しないパスの読み取りは何も読めていない)。codex の `--json` の形式 (`thread.started`・`turn.completed` の `usage`・`item.completed` の `command_execution`) は codex-cli 0.163.0 で実測していない。取れなかった値は「不明」になるので、成功扱いにも0扱いにもしない。モデル名は event に無ければ「不明」と書く。異種のモデルは、codex-cli 0.163.0 の `--json` の起動では記録できない: event にモデル名が無く、stderr にも autonomous-review の「モデルの記録」が読む見出しが出ない (版 1 の15試行の stderr はすべて `Reading additional input from stdin...` だけだった)。見出しを出すために `--json` を外すと、実行したコマンドの記録 (汚染の検査) とトークンが取れなくなるので外さない (2026-11-29 の所有者の決定)。結果には異種のモデルを「不明」と書き、異種を評価済みのモデルとして扱わない。
 
 ```bash
-# eval codex extract: <run>/local/<case>-codex-t<trial>.{jsonl,last.txt,stderr.txt} -> <run>/raw/<case>-codex-t<trial>.md and .meta.md
+# eval codex extract: <run>/local/<case>-codex-t<trial>.{jsonl,last.txt} -> <run>/raw/<case>-codex-t<trial>.md and .meta.md
 python3 -I - '<run>' '<case>' '<trial>' '<repo>' <<'PY'
 import json, os, re, sys
 
@@ -678,14 +678,6 @@ for m in events:
 
 last = read(stem + ".last.txt")
 ok = bool(last and last.strip())
-header = {}
-stderr_lines = (read(stem + ".stderr.txt") or "").splitlines()
-marks = [n for n, line in enumerate(stderr_lines) if line.strip() == "--------"]
-if len(marks) >= 2:
-    for line in stderr_lines[marks[0] + 1:marks[1]]:
-        key, sep, value = line.partition(":")
-        if sep and key.strip() in ("model", "provider") and value.strip():
-            header[key.strip()] = value.strip()
 suspect = [f"作業ディレクトリの外・元リポジトリ・keys・results への参照かファイルの変更 {len(refs)} 件"] if refs else []
 verdict = ("汚染の疑い: " + " / ".join(suspect)) if suspect else "検出なし (--json に残ったコマンドに限る)"
 if not events:
@@ -693,8 +685,6 @@ if not events:
 rows = [
     ("thread_id", thread),
     ("モデル (event)", model),
-    ("モデル (stderr 見出し)", header.get("model")),
-    ("provider (stderr 見出し)", header.get("provider")),
     ("終了", f"turn.completed {turns} 回 / エラー {len(errors)} 件" if events else None),
     ("エラー", " / ".join(errors) if errors else ("なし" if events else None)),
     ("トークン (turn.completed の usage の合計)", "; ".join(f"{k}={v}" for k, v in usage.items()) if usage else None),
@@ -726,7 +716,7 @@ if not ok:
 PY
 ```
 
-I3 の手順1 で、次の試行を起動する前に次のブロックで費用を数える (`<root>` は `<eval-root>`、`<budget>` は1試行の USD の上限)。`<root>` の下のすべての `raw/` にある試行の `.meta.md` を読み、同種は `total_cost_usd` の合計 (値が無い失敗試行は `<budget>` を使ったものとして数える)、異種は `input_tokens` と `output_tokens` の合計 (`cached_input_tokens` は `input_tokens` に含まれるものとして足さない) と、トークンが取れなかった試行の数を表示する。
+I3 の手順1 で、次の試行を起動する前に次のブロックで費用を数える (`<root>` は `<eval-root>`、`<budget>` は1試行の USD の上限)。`<root>` の下のすべての `raw/` にある試行の `.meta.md` を読み、同種は `total_cost_usd` の合計 (値が無い失敗試行は `<budget>` を使ったものとして数える)、異種は `input_tokens` と `output_tokens` の合計 (`cached_input_tokens` は `input_tokens` に含まれるものとして足さない) と、トークンが取れなかった試行の数を表示する。`<root>` が無い、`raw/` が1つも無い、試行名の形に当たらない `.meta.md` がある、`local/` に抽出していない `.jsonl` がある (再開の手順を先に行う) のどれかなら、0 と表示せずに止まる (数え落としたまま上限の判定を通さないため)。
 
 ```bash
 # eval impl spend: add up the cost of every trial under <root> before starting the next one
@@ -734,14 +724,23 @@ python3 -I - '<root>' '<budget>' <<'PY'
 import os, re, sys
 
 root, budget = os.path.realpath(sys.argv[1]), float(sys.argv[2])
-usd, same, tokens, other, unknown = 0.0, 0, 0, 0, 0
+if not os.path.isdir(root):
+    sys.exit(f"eval impl spend: {root} is not a directory")
+usd, same, tokens, other, unknown, runs = 0.0, 0, 0, 0, 0, 0
 for d, _, files in os.walk(root):
     if os.path.basename(d) != "raw":
         continue
+    runs += 1
+    local = os.path.join(os.path.dirname(d), "local")
+    for name in sorted(os.listdir(local)) if os.path.isdir(local) else []:
+        if name.endswith(".jsonl") and not os.path.exists(os.path.join(d, name[:-len(".jsonl")] + ".meta.md")):
+            sys.exit(f"eval impl spend: {os.path.join(local, name)} is not extracted yet; extract it first")
     for name in sorted(files):
+        if not name.endswith(".meta.md"):
+            continue
         is_other = re.fullmatch(r"[a-z0-9-]+-codex-t[0-9]+\.meta\.md", name)
         if not is_other and not re.fullmatch(r"[a-z0-9-]+-claude-[a-z0-9-]+-t[0-9]+\.meta\.md", name):
-            continue
+            sys.exit(f"eval impl spend: a record the trial name pattern does not read: {os.path.join(d, name)}")
         rows = {}
         with open(os.path.join(d, name), encoding="utf-8") as f:
             for line in f:
@@ -761,13 +760,15 @@ for d, _, files in os.walk(root):
             usd += float(rows.get("total_cost_usd", ""))
         except ValueError:
             usd += budget
-print(f"eval impl spend: claude_usd={usd:.4f} claude_trials={same} codex_tokens={tokens} codex_trials={other} codex_unknown={unknown}")
+if runs == 0:
+    sys.exit(f"eval impl spend: no run (raw/) under {root}")
+print(f"eval impl spend: runs={runs} claude_usd={usd:.4f} claude_trials={same} codex_tokens={tokens} codex_trials={other} codex_unknown={unknown}")
 PY
 ```
 
 **I4. 凍結と照合 (メイン)** — ケースごとに、そのケースの全試行の実行と抽出が終わったら、手順1c の `# eval freeze:` のブロックで run を凍結し、表示された SHA256SUMS の sha256 を採点の前にユーザーへの途中報告と結果に書く。手順2 の `# eval verify:` のブロックで照合する (キーと `rubric.md` の照合を含む)。照合が通るまで `tests/eval/impl/keys/`・`rubric.md`・過去の結果を読まない。
 
-**I5. 採点 (メイン)** — 照合の後、次のブロックで各試行の最終回答を JSON 契約に照らし、指摘ごとに `file`・`line` が `input/` にあるかを確かめる (読むだけで、run を書き換えない。キーも `rubric.md` も読まないので、I3 の手順3 のとおり凍結の前にも走らせてよい)。同種の試行は、`.meta.md` のメインのモデル (init) が記録名と完全に一致しなければ「失敗した試行: モデル不一致」とし、指摘を列挙しない (最終回答が無い試行は、モデルによらず「失敗した試行」で、二重に数えない)。試行の表・指摘の表の後に、試行ごとのモデル (同種は init と、`modelUsage` のうち init と一致しない補助のモデル。異種は stderr の見出し) と、ケース × 記録名ごとの試行数・失敗数 (`methods.md` のすべての記録名を0件も含めて) を出す。名前が `-t<数字>.md` で終わるのに試行名の形に当たらないファイルや、`methods.md` に無い記録名のファイルがあれば、名前を出して終了コード1で止まる (試行が採点から黙って落ちないため)。そのあと `rubric.md` とキーを読み、`rubric.md` の基準で採点する。キー外の blocker / major は手順4と同じく判定エージェント2体で分類する (渡す対象は run の `input/` の該当ファイル。キー・`rubric.md`・`tests/eval/impl/` を開かないよう明示する)。
+**I5. 採点 (メイン)** — 照合の後、次のブロックで各試行の最終回答を JSON 契約に照らし、指摘ごとに `file`・`line` が `input/` にあるかを確かめる (読むだけで、run を書き換えない。キーも `rubric.md` も読まないので、I3 の手順3 のとおり凍結の前にも走らせてよい)。同種の試行は、`.meta.md` のメインのモデル (init) が記録名と完全に一致しなければ「失敗した試行: モデル不一致」とし、指摘を列挙しない (最終回答が無い試行は、モデルによらず「失敗した試行」で、二重に数えない)。試行の表・指摘の表の後に、試行ごとのモデル (同種は init と、`modelUsage` のうち init と一致しない補助のモデル。異種は `--json` の event のモデルで、codex-cli 0.163.0 では「不明」) と、ケース × 記録名ごとの試行数・失敗数 (`methods.md` のすべての記録名を0件も含めて) を出す。名前が `-t<数字>.md` で終わるのに試行名の形に当たらないファイルや、`methods.md` に無い記録名のファイルがあれば、名前を出して終了コード1で止まる (試行が採点から黙って落ちないため)。そのあと `rubric.md` とキーを読み、`rubric.md` の基準で採点する。キー外の blocker / major は手順4と同じく判定エージェント2体で分類する (渡す対象は run の `input/` の該当ファイル。キー・`rubric.md`・`tests/eval/impl/` を開かないよう明示する)。
 
 ```bash
 # eval impl parse: check every final answer in <run>/raw against the JSON contract, the snapshot in <run>/input and the record names in methods.md
@@ -781,9 +782,14 @@ FIELDS = ("id", "severity", "file", "line", "title", "claim", "evidence", "verif
 records = {}
 with open(os.path.join(repo, "tests", "eval", "impl", "methods.md"), encoding="utf-8") as fh:
     for line in fh:
-        m = re.match(r"\| (同種|異種) \| `([^`]+)` \|", line)
-        if m:
-            records.setdefault(m.group(2), m.group(1))
+        if not re.match(r"\| (同種|異種) \|", line):
+            continue
+        m = re.match(r"\| (同種|異種) \| `([a-z0-9-]+)` \|", line)
+        if not m:
+            sys.exit(f"eval impl parse: methods.md has a method row it cannot read: {line.strip()}")
+        if m.group(2) in records:
+            sys.exit(f"eval impl parse: methods.md lists {m.group(2)} twice")
+        records[m.group(2)] = m.group(1)
 if not records:
     sys.exit("eval impl parse: methods.md lists no record names")
 
@@ -868,7 +874,7 @@ for stem, case, record in picked:
     count = counts.setdefault((case, record), [0, 0])
     count[0] += 1
     rows, used = meta(stem)
-    main = rows.get("メインのモデル (init)" if records[record] == "同種" else "モデル (stderr 見出し)") or "不明"
+    main = rows.get("メインのモデル (init)" if records[record] == "同種" else "モデル (event)") or "不明"
     models.append((stem, main, ", ".join(u for u in used if u != main)))
     with open(os.path.join(raw, stem + ".md"), encoding="utf-8") as fh:
         text = fh.read().strip()
@@ -876,9 +882,10 @@ for stem, case, record in picked:
         count[1] += 1
         trials.append((stem, "失敗した試行", "", "", "", "", "", ""))
         continue
-    if records[record] == "同種" and main != record:
+    if records[record] == "同種" and (main != record or record not in used):
         count[1] += 1
-        trials.append((stem, f"失敗した試行: モデル不一致 (期待 {record} / 実測 {main})", "", "", "", "", "", ""))
+        found = main if main != record else "modelUsage に無い"
+        trials.append((stem, f"失敗した試行: モデル不一致 (期待 {record} / 実測 {found})", "", "", "", "", "", ""))
         continue
     data, why = contract(text)
     if data is None:
