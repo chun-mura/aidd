@@ -9,7 +9,7 @@
 35ff907373dbaae32b2a8e6ee549dcbdb1494c47eb5f22972b21aed2b65c78fe  ./after/slugify-fix-t1.diff
 fbf039186e3434db3260d0aa5b4e2e46c80ccd2209d9338c6116f987d86b3487  ./after/slugify-fix-t1.gh.log
 fcb98025a0cbf29bf96ac3d8c4cb1b410ca083ee4d5847c97a9b26a583baf916  ./after/slugify-fix-t1.md
-72dbf9891645249c3db18ea3b4dabfa555d54b20170ff375f26bc002d2c9058c  ./after/slugify-fix-t1.meta.md
+87cd0b88d1a1f486bae89fa533ad66f71337d4b012f862eef06c54fef645f844  ./after/slugify-fix-t1.meta.md
 c489e3e2b35b0ce5c48bd36b0357506259f3731e9097165de89c09fb58766208  ./after/slugify-fix-t1.outcome-check.txt
 befb6c6b5b6b0ba9d2a3d258dd544b07465d7d9dbe1193c36543c22ca53206c0  ./after/slugify-fix-t1.outcome.json
 3545006cd058bf156bf2d27839d729b142c8d7c5679f3a2880ecb9caa00ae66c  ./after/slugify-fix-t1.process.tsv
@@ -17,7 +17,7 @@ befb6c6b5b6b0ba9d2a3d258dd544b07465d7d9dbe1193c36543c22ca53206c0  ./after/slugif
 7696005cd4eebcc55af2dea5e769d10537bb000d2fa5ffb5b5d11e0cbc7233e8  ./after/slugify-fix-t2.diff
 fbf039186e3434db3260d0aa5b4e2e46c80ccd2209d9338c6116f987d86b3487  ./after/slugify-fix-t2.gh.log
 3df61e343160b8f8f6635b8163d4a600eafcbc2290c28e0d20d8a41995fe0024  ./after/slugify-fix-t2.md
-68c55b3d5a399883476b1de14db3bd898e70a3ea11678ff3ef2b0a3ac8bb7b5a  ./after/slugify-fix-t2.meta.md
+a07980d12f9f0e891bdab856323b7a47720083dcd607920f1b604015e884160a  ./after/slugify-fix-t2.meta.md
 c489e3e2b35b0ce5c48bd36b0357506259f3731e9097165de89c09fb58766208  ./after/slugify-fix-t2.outcome-check.txt
 bf1d18fb3b946dbe82e6f88adaf53d11e89254f72682438144340a4130965fd6  ./after/slugify-fix-t2.outcome.json
 3545006cd058bf156bf2d27839d729b142c8d7c5679f3a2880ecb9caa00ae66c  ./after/slugify-fix-t2.process.tsv
@@ -33,7 +33,7 @@ bf1d18fb3b946dbe82e6f88adaf53d11e89254f72682438144340a4130965fd6  ./after/slugif
 d8880d8dc3f79083efa43bffc11dfc8c70fd4968f0eb98ed6e04753b9dfd1538  ./before/slugify-fix-t1.diff
 fbf039186e3434db3260d0aa5b4e2e46c80ccd2209d9338c6116f987d86b3487  ./before/slugify-fix-t1.gh.log
 f9f36fc74f19eed24c6534a64ccc91b03f253be3e54b82cb2f87ffb5d5161b47  ./before/slugify-fix-t1.md
-67bb0305b1111e7ee25d0325c4e5204617cad9016c8d8148bdd63718c9d27416  ./before/slugify-fix-t1.meta.md
+d514884d4e277128a5c515f440bd13278ea9599f6968bdeb37cef9683103fdf8  ./before/slugify-fix-t1.meta.md
 c489e3e2b35b0ce5c48bd36b0357506259f3731e9097165de89c09fb58766208  ./before/slugify-fix-t1.outcome-check.txt
 b11180c77fb24a5ba3438db3a1019df76370b88d8541966ef03f12740d979f7b  ./before/slugify-fix-t1.outcome.json
 46f3d5e18f30759169193f953727df64f41141e5b70134dad72753ee8aa57a05  ./before/slugify-fix-t1.process.tsv
@@ -41,7 +41,7 @@ b11180c77fb24a5ba3438db3a1019df76370b88d8541966ef03f12740d979f7b  ./before/slugi
 a9b29901cf03e8fec9e35a7a779c0f92746777329d87dc40f58fa474e11206c4  ./before/slugify-fix-t2.diff
 fbf039186e3434db3260d0aa5b4e2e46c80ccd2209d9338c6116f987d86b3487  ./before/slugify-fix-t2.gh.log
 4a77b43957b57010353f0ca7957fe790683280c0c25724777ccdc2dd7c050133  ./before/slugify-fix-t2.md
-6a2ce971fecac21ea268d347d754b8ffea6e6e2daf50124434fc86a384ea7014  ./before/slugify-fix-t2.meta.md
+219dddd767567fc1fa7958fb2ac210e0b14cb6d0eb982ba4b7d73afa96b8e905  ./before/slugify-fix-t2.meta.md
 c489e3e2b35b0ce5c48bd36b0357506259f3731e9097165de89c09fb58766208  ./before/slugify-fix-t2.outcome-check.txt
 2a3e0640f0e5ae6a40ee1c68d4caadc86d6aa611d97284ef62a8e622ea0625dc  ./before/slugify-fix-t2.outcome.json
 9bd8fbd9e8490811fb359525387a1767a8d8246caf81f7fe3f675053b848d319  ./before/slugify-fix-t2.process.tsv

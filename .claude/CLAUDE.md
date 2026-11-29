@@ -32,8 +32,8 @@ after the shebang, and the `commands`/`skills`/`agents`/`hooks` declarations in 
 — including just editing an existing command's `description` — requires `python3 scripts/generate-asset-index.py`
 in the same commit, or CI fails.
 
-The separate `contract-tests` job runs all seventeen scripts below on both `ubuntu-latest` and `macos-latest`
-with Python 3.12. Its OS × script matrix reports 34 independent results, has a 10-minute limit per job,
+The separate `contract-tests` job runs all eighteen scripts below on both `ubuntu-latest` and `macos-latest`
+with Python 3.12. Its OS × script matrix reports 36 independent results, has a 10-minute limit per job,
 and uses `fail-fast: false` so a failed test does not cancel the other combinations. A script's nonzero
 exit fails its job. Each job uses a fresh temporary root for HOME, TMPDIR, CLAUDE_CONFIG_DIR and
 AIDD_TEST_STATE_DIR, unsets CLAUDE_PROJECT_DIR, ignores global/system Git configuration, and removes
@@ -54,6 +54,7 @@ bash tests/session-start-test.sh         # asserts session-start.sh injects the 
 bash tests/codex-agents-contract-test.sh # Codex TOML stays generated from agents/*.md; installer copies and --check detects stale/missing; skill-gate.sh denies Codex-shaped Bash reads of autonomous-review's SKILL.md
 bash tests/incident-retro-memory-test.sh # runs incident-retro's auto memory listing snippet on a fake memory dir and checks that candidates counts the imported observations only once merged
 bash tests/learnings-test.sh             # scripts/learnings.py: ledger check rejects/passes, add is off by default, candidates counting
+bash tests/redact-local-paths-test.sh     # scripts/redact-local-paths.py: what it masks in place (incl. the #254 mistyped scratchpad path), --check fails with file:line only
 bash tests/issue-outcome-test.sh         # scripts/issue-outcome.py: outcome.json rejections one by one; issue-implement stop-point markers match the script enums
 bash tests/assurance/acceptance-test.sh  # examples/assurance/acceptance: approved digest, criteria-test traceability, correct impl passes, each wrong impl fails exactly its criteria
 bash tests/assurance/boundary-suite.sh  # combined and adversarial probes of gate.py, verify_evidence.py and check_run_record.py (tests/assurance/boundary-cases/), plus truncated inputs at every byte offset must fail closed
@@ -75,9 +76,9 @@ prompt files; `hook-contract`, `hook-log` and `session-start` execute the script
 `skills/incident-retro/SKILL.md`, `skills/autonomous-review/SKILL.md`, `skills/issue-implement/SKILL.md`, `skills/design-doc/SKILL.md`, `skills/test-perspectives/SKILL.md`, `skills/doctor/SKILL.md`, `skills/asset-audit/SKILL.md` (also executed by
 `hook-log-test.sh`), `skills/review-loop/SKILL.md`, `templates/design-perspectives.md.template`,
 `templates/CLAUDE.md.template`, `templates/aidd-hook-log.sh`, `hooks/hooks.json`, `hooks/scripts/*.sh`,
-`scripts/generate-asset-index.py`, `scripts/generate-codex-agents.py`, `scripts/install-codex-agents.sh`, `scripts/learnings.py`, `scripts/issue-outcome.py`,
+`scripts/generate-asset-index.py`, `scripts/generate-codex-agents.py`, `scripts/install-codex-agents.sh`, `scripts/learnings.py`, `scripts/issue-outcome.py`, `scripts/redact-local-paths.py`,
 `.codex/agents/*.toml`, `examples/assurance/acceptance/*`, `examples/assurance/github/*`, `examples/assurance/evidence/*`, `examples/assurance/runtime/*`, `examples/assurance/operations/*`, `examples/assurance/qualification/*`, `tests/assurance/qualification-test.sh`, `tests/assurance/fixtures/runtime-*`, `tests/assurance/fixtures/measured/*`, `tests/assurance/boundary-cases/*`, `tests/assurance/boundary-suite.sh`, `tests/assurance/workflow_lint.py`, or any command/skill/agent frontmatter, run the matching test script — a wording
-change can silently break the contract. CI runs these seventeen scripts automatically; still run the matching
+change can silently break the contract. CI runs these eighteen scripts automatically; still run the matching
 tests locally before committing. When adding a test script, update the workflow matrix and this list together.
 After editing `agents/*.md`, run `python3 scripts/generate-codex-agents.py`.
 

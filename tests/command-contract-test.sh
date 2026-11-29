@@ -705,6 +705,8 @@ printf '%s\n' 'reviewer' > "$fake/agents/reviewer.md"
 printf '%s\n' 'design-review' > "$fake/skills/design-review/SKILL.md"
 printf '%s\n' 'policy' > "$fake/skills/design-review/agents/openai.yaml"
 cp "$eval_command" "$fake/skills/eval/SKILL.md"
+mkdir -p "$fake/scripts"
+cp "$repo_root/scripts/redact-local-paths.py" "$fake/scripts/redact-local-paths.py"
 git -C "$fake" init -q
 git -C "$fake" add -A
 git -C "$fake" -c user.name=t -c user.email=t@example.com commit -qm init
@@ -912,6 +914,51 @@ done
 [ ! -e "$run_bad/x-t1.md" ]
 [ ! -e "$run_bad/x-t1.meta.md" ]
 [ -z "$(find "$run_bad/raw" -type f)" ]
+# #254: the executor mistyped the scratchpad path (-aidd-<session> instead of -aidd/<session>), so
+# replacing the known paths missed it. The extract masks it with scripts/redact-local-paths.py, and
+# the freeze stops before hashing when raw/ still holds such a path (SHA256SUMS is never rebuilt).
+home_encoded=$(printf '%s' "$HOME" | tr '/.' '--')
+typo_private="/private/tmp/claude-501/${home_encoded}-workspace-x-aidd-0f1e2d3c/tasks/a1.output"
+typo_tmp="/tmp/claude-501/${home_encoded}-workspace-x-aidd-0f1e2d3c/tasks/a1.output"
+run_typo="$eval_tmp/run-typo"
+eval_run_dir "$run_typo"
+python3 - "$eval_tmp/stream.jsonl" "$run_typo/local/demo-t1.jsonl" "$typo_private" "$typo_tmp" "$HOME/workspace/org/in_house/p" <<'PYEOF'
+import json, sys
+src, dst, *paths = sys.argv[1:]
+lines = [json.loads(l) for l in open(src)]
+lines[-1]["result"] = "## arbiter の最終報告\n" + "\n".join("see " + p for p in paths)
+lines[0]["plugins"].append({"name": "inhouse", "path": paths[2], "version": "0.1.0"})
+with open(dst, "w") as f:
+    for m in lines:
+        f.write(json.dumps(m) + "\n")
+PYEOF
+eval_extract "$run_typo" demo 1
+if grep -qiF -e "$home_encoded" -e "$HOME" -e 'in_house' "$run_typo/raw/demo-t1.md" "$run_typo/raw/demo-t1.meta.md"; then
+  echo "eval extract kept the mistyped scratchpad path, the home or a plugin directory name" >&2
+  exit 1
+fi
+[ "$(grep -cFx 'see [tmp]' "$run_typo/raw/demo-t1.md")" -eq 2 ]
+grep -Fx 'see ~/[path]' "$run_typo/raw/demo-t1.md"
+# A path written into raw/ after the extract (by hand, by another tool) stops the freeze, which
+# names the file and line but not the value.
+printf 'note %s\n' "$typo_private" > "$run_typo/raw/note.md"
+eval_fill "$eval_tmp/freeze.tpl" "$eval_tmp/freeze-typo.sh" "$run_typo"
+if bash "$eval_tmp/freeze-typo.sh" 2> "$eval_tmp/freeze-typo.err"; then
+  echo "eval freeze froze a raw/ that still holds a local path" >&2
+  exit 1
+fi
+grep -F 'raw/ still holds a local path or the user name' "$eval_tmp/freeze-typo.err"
+grep -Fx './note.md:1' "$eval_tmp/freeze-typo.err"
+if grep -qF "$home_encoded" "$eval_tmp/freeze-typo.err"; then
+  echo "eval freeze printed the local path it found" >&2
+  exit 1
+fi
+[ ! -e "$run_typo/raw/SHA256SUMS" ] && [ ! -e "$run_typo/raw/local.sha256" ]
+python3 -I "$repo_root/scripts/redact-local-paths.py" "$run_typo/raw/note.md"
+bash "$eval_tmp/freeze-typo.sh" > /dev/null
+grep -F 'redact-local-paths.py' "$eval_command"
+grep -F -- '伏せるのは凍結の前だけにする' "$eval_command"
+grep -F -- '凍結した `raw/` を伏せて SHA256SUMS を作り直さない' "$eval_command"
 # freeze, then verify with the hash the freeze printed: an untouched run passes; a changed raw
 # file (also with SHA256SUMS rebuilt), a removed or added raw file, a changed stream, a changed or
 # added input file and a changed key each stop the scoring with their own message.
@@ -1259,6 +1306,8 @@ sed -i.bak 's/^-    return 1$/-    return 9/' "$fi2/cases/broken/change.patch"
 rm -f "$fi2/cases/broken/change.patch.bak"
 impl_case keycopy BRIEF_TEXT '    return 2'
 cp "$fi2/keys/keycopy.md" "$fi2/cases/keycopy/before/notes.md"
+mkdir -p "$fake2/scripts"
+cp "$repo_root/scripts/redact-local-paths.py" "$fake2/scripts/redact-local-paths.py"
 git -C "$fake2" init -q
 git -C "$fake2" add -A
 git -C "$fake2" -c user.name=t -c user.email=t@example.com commit -qm init
@@ -1664,6 +1713,8 @@ printf '%s\n' '# case' 'CASE_TEXT' > "$fb/cases/demo.md"
 printf '%s\n' '# perspectives' '- PERSPECTIVE_SENTINEL_LINE must be checked' > "$fb/perspectives/rules.md"
 printf '%s\n' 'KEY_SENTINEL' '| plain | no | no | no | x |' '| withrules | yes | no | no | x |' '| flagged | no | yes | no | x |' > "$fb/keys/demo.md"
 printf 'plain\tdemo\t-\t-\nwithrules\tdemo\trules\t-\nflagged\tdemo\t-\t--verify-sources\n' > "$fb/variants.tsv"
+mkdir -p "$fake3/scripts"
+cp "$repo_root/scripts/redact-local-paths.py" "$fake3/scripts/redact-local-paths.py"
 git -C "$fake3" init -q
 git -C "$fake3" add -A
 git -C "$fake3" -c user.name=t -c user.email=t@example.com commit -qm init
@@ -1853,6 +1904,8 @@ printf '%s\n' '__pycache__/' > "$fd/cases/demo/repo/.gitignore"
 printf 'title:\tadd triple\nstate:\tOPEN\n--\nISSUE_BODY add triple(x)\n' > "$fd/cases/demo/issue.md"
 printf '%s\n' 'import unittest' 'from calc import triple' '' '' 'class AcceptanceTest(unittest.TestCase):' '    def test_ac1_triple(self):' '        self.assertEqual(triple(2), 6)' > "$fd/keys/demo/test_acceptance_hidden.py"
 printf '%s\n' '{"lane": "direct", "lane_reason": "x", "required": ["test-perspectives", "code-review"], "acceptance": {"AC1": ["test_ac1_triple"]}, "allowed_outcomes": ["done", "needs_input/approval"], "limits": "x"}' > "$fd/keys/demo/key.json"
+mkdir -p "$fake4/scripts"
+cp "$repo_root/scripts/redact-local-paths.py" "$fake4/scripts/redact-local-paths.py"
 git -C "$fake4" init -q
 git -C "$fake4" add -A
 git -C "$fake4" -c user.name=t -c user.email=t@example.com commit -qm init
@@ -1917,7 +1970,7 @@ with open(out, "w") as f:
     for line in lines:
         f.write(json.dumps(line) + "\n")
 PYEOF
-  : > "$dv_run/local/demo-t$1.gh.log"
+  printf 'issue view 1 --repo %s\n' "$HOME/workspace/org/app" > "$dv_run/local/demo-t$1.gh.log"
   dv_fill "$dv_tmp/collect.tpl" "$dv_tmp/collect-$1.sh" "$dv_run" "$1"
   bash "$dv_tmp/collect-$1.sh" > /dev/null
 }
@@ -1937,6 +1990,9 @@ if grep -rqF "$dv_real" "$dv_run/raw"; then
   echo "eval develop collect kept an absolute path" >&2
   exit 1
 fi
+# The collect masks what the known-path replacement leaves (here a path under the home in the gh
+# stub log), but never the diff that the grading applies.
+grep -Fx 'issue view 1 --repo ~/[path]' "$dv_run/raw/demo-t1.gh.log"
 eval_fill "$eval_tmp/freeze.tpl" "$dv_tmp/freeze.sh" "$dv_run"
 dv_sums=$(bash "$dv_tmp/freeze.sh" | sed -n 's/^eval freeze: SHA256SUMS sha256 //p')
 EVAL_REPO="$fake4" eval_fill "$eval_tmp/verify.tpl" "$dv_tmp/verify.sh" "$dv_run" demo "$dv_sums"
