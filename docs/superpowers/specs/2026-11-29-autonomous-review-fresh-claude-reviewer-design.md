@@ -1,0 +1,107 @@
+# autonomous-review の `--reviewer claude` を新しい `claude -p` による独立レビューにする (#237)
+
+- 日付: 2026-11-29
+- 対象: `skills/autonomous-review/SKILL.md`、`tests/autonomous-review-contract-test.sh`、README、CHANGELOG、3つの plugin.json
+- 関連: #134 (見直す決定)、#131 (評価記録 `tests/eval/results/2026-11-25-impl.md`)、#171 (別プロセスの起動の仕組み)、前の設計 `2026-11-28-autonomous-review-independence-design.md`
+
+## 問題
+
+`--reviewer claude` は「今のセッションでの自己レビュー」なので、独立レビューの4条件 (`fresh_context`・`target_pinned`・`prior_verdicts_withheld`・`read_only_snapshot`) は常に `false` で、最終判定は常に `human_required` だった。#131 で同種側として評価したのは、新しい文脈の `claude -p --tools Read,Grep,Glob` で、そのモデル `claude-opus-5-5` は SKILL.md の評価済みモデルの表にすでに載っている。それなのに、評価と同じ形の Claude のレビューを skill から使う経路が無く、Codex を使えない環境では自動マージの判定まで進めなかった。
+
+## #134 の決定を見直す理由 (所有者の承認)
+
+#134 (2026-11-22 のユーザー決定) は次の2つを決めていた。
+
+- `--reviewer claude` は同一セッションの自己レビューのまま (`human_required`)
+- 新しい CLI バックエンドは足さない
+
+所有者は #237 で、この2つを見直すことを明示的に承認した。理由:
+
+- #134 の時点では、新しい文脈の Claude による独立レビューの評価が無かった。#131 の評価 (2026-11-25) で、新しい文脈の `claude -p` は、測った範囲で `codex exec` と同じ結果 (シード検出・深刻度・対照の通過・誤検出0) を出した。2026-11-28 のユーザー決定 (同種・系列不明は評価した範囲に限る) で、その範囲だけを適格にする規則もできた
+- `claude -p` は新しい種類の CLI ではない。#171 の `/security-review` と #131 の eval で、この skill の利用者の環境ですでに使っている。足すのは「レビュー担当を新しいプロセスで起動して記録を検査する」手順で、新しい runtime や外部サービスではない
+- 自己レビューは独立レビューの条件をどれも満たさず、`approved` を出しても判定に効かない。残しておく利点が小さい (下の「決定 3」)
+
+変えないもの: 「評価した範囲に限る」(2026-11-28 のユーザー決定)、高リスク領域の扱い、観点別レビュー、品質ゲート、push・PR 作成・マージをしない境界、既定のレビュー担当 (`codex`)。
+
+## 設計
+
+### 起動の形
+
+ラウンドごとに、`--reviewer codex` と同じ手順でスナップショット (`.git` と `.aidd/` の無い、対象コミットの生の blob。作業ツリー差分なら差分を当てたもの) を作り、そのディレクトリを作業ディレクトリにして、新しい `claude -p` を次の固定の引数で起動する (SKILL.md の「新しい文脈の claude -p によるレビュー」のブロック)。
+
+```
+claude -p --output-format stream-json --verbose --safe-mode --restricted --tools Read,Grep,Glob
+  --disable-slash-commands --strict-mcp-config --permission-mode dontAsk --no-session-persistence
+  --max-budget-usd 2 --settings '{"permissions":{"deny":["Read(/<作業ディレクトリ>/**)"]}}'
+```
+
+プロンプトは判定者が書いた `reviewer-round<N>-prompt.txt` を stdin で渡す (codex と同じ中身の規則)。ブロックは起動の前に `reviewer-round<N>-command.txt` を自分で書き、stdout を受けながら sha256 を取って `reviewer-round<N>-stream.txt` に書き、stderr を `reviewer-round<N>-stderr.txt` に書く。新しいプロセスはプロセスグループの先頭として起動し、終わったらグループをまとめて止める (#171 と同じ)。最後の result の本文を、判定者ではなくブロックが `reviewer-round<N>.txt` (codex の `-o` と同じ名前) に書き、判定者はそれを 3 の JSON 契約で読む。
+
+各フラグは Claude Code 2.1.332 の `claude --help` (モデルを呼ばない) に載っていることを確かめた。本物の `claude -p` でこの組み合わせを動かしたことは無い (未実測)。どれかのフラグが受け付けられない、または組み合わせが拒否されれば、プロセスが0以外で終わるか init の検査で落ち、`human_required` (`review_incomplete`) になる。誤って適格になる方向には倒れない。
+
+### 決定 1: 読み取り専用の強さ
+
+`--tools Read,Grep,Glob` だけでは、スナップショットの外を絶対パスで読む (元のリポジトリの `.aidd/` の過去の判定、判定者の会話の記録など) ことを止められない。次の3段で扱う。
+
+1. 防ぐ (起動の形): スナップショットはリポジトリの外の一時ディレクトリで、そこを作業ディレクトリにする。`--restricted` は help によれば、コマンドを実行する道具を外し、user・project・local の設定ファイルを読まず、ファイルの道具を作業ディレクトリに閉じ込める。加えて `--settings` の `permissions.deny` で、判定者の作業ディレクトリ全体の `Read` を拒否する (`Read` の規則が Grep・Glob にも当たるかは未実測)。`-p` では検証に通らない設定ファイルが黙って無視されるので、規則は文書にある `Read(//<絶対パス>/**)` の形だけにする
+2. 確かめる (記録の検査、これが条件を `true` にする拠り所): 道具が Read・Grep・Glob だけなら、新しいセッションは自分の stdout にイベントを書き足せない (書く・実行する道具が無い)。そのためブロックは stream-json を検査し、すべての `tool_use` が Read・Grep・Glob で、パスの引数 (`file_path`・`path`、Glob の `pattern` と Grep の `glob` の絶対パスの部分) が `realpath` でスナップショットの中にあり、`~` や `..` を含まないことを確かめる。拒否された呼び出しも数える (外を読もうとした run は条件を満たさないとする)。init の `tools` が Read・Grep・Glob と同じ集合、`cwd` がスナップショット、`permissionMode` が `dontAsk`、`plugins` と `mcp_servers` が空であることも確かめる
+3. 起動しない: スナップショットの中のシンボリックリンクが `realpath` でスナップショットの外を指す場合は起動しない (Read がリンクをたどると、パスの検査を通ったまま外を読めるため)。プロンプトに作業ディレクトリ・実行IDディレクトリの絶対パスが入っている場合も起動しない
+
+残存リスク: `--restricted`・`--safe-mode`・deny の効き目は help の記述だけで、実測していない。検査は CLI が stream-json に書いた `tool_use` を信じるので、CLI 自身が記録せずにファイルを読む経路 (起動時の設定・記憶の読み込みなど) は見えない。管理者の設定 (managed settings) と managed plugin の hook は、どのフラグでも外れない。
+
+### 決定 2: 入れ子のセッションが読み込むもの
+
+新しい `claude -p` は、何もしなければ利用者のプラグイン・hooks・MCP と、作業ディレクトリ (スナップショット) の `CLAUDE.md`・`.claude/` を読み込む。差分がそれらを変えると、第三者の書いた指示がレビュー担当の system prompt に入りうる。2つを重ねる。
+
+- 設定を切り離す: `--safe-mode` (help: CLAUDE.md・skill・プラグイン・hooks・MCP・独自のコマンドと agent を無効にし、認証とモデルの選択は通常どおり)、`--restricted` (user・project・local の設定ファイルを読まない)、`--strict-mcp-config`、`--disable-slash-commands`。`--bare` は使わない: OAuth とキーチェーンを読まず `ANTHROPIC_API_KEY` だけを使うので、サブスクリプションの利用者が使えなくなる
+- #171 と同じ防御: 判定者がそのラウンドの差分の変更ファイル (`--name-only -z`) を `reviewer-round<N>-names.txt` に保存し、ブロックは、パスのどこかに `.claude` がある・`.mcp.json`・`CLAUDE.md`・`CLAUDE.local.md` (大文字小文字を区別しない) を変える差分では起動しない。`--safe-mode` が実測されていないので、変更された指示ファイルが読まれる経路は起動しないことで塞ぐ。変更していない (base にあった) `CLAUDE.md` は利用者自身のものとして扱う
+
+`--setting-sources` は使わない。`--restricted` が user・project・local をすべて読まないと help にあり、空の値を受け付けるかは確かめていないため。
+
+### 決定 3: 同一セッションの自己レビューは置き換える
+
+`--reviewer claude` を新しい `claude -p` の独立レビューに置き換え、同一セッションの自己レビューは残さない (別の名前も作らない)。
+
+- 自己レビューは4条件をどれも満たさず、判定を良くしない。判定者は 5 の現物検証で指摘を読むので、自己レビューの役割はすでに判定者の手順に含まれる
+- 選択肢を増やすと、`reviewer` の値ごとの扱い・テスト・文書が増える。後方互換は要らない (所有者の指示)
+- `claude` CLI が無い・起動できない・検査に通らない場合は、codex と同じく自己レビューへ黙ってフォールバックせず `human_required` (`review_incomplete`) にする
+
+`state.json` のキーは変えないが、`reviewer: claude` の意味が変わるので `schema_version` を 7 にする (`tool-reminder.sh` の PR 前の確認は 5 以上を数えるので影響しない)。`reviewer_command` と `rounds[].snapshot` は `claude` でも値を持つ。
+
+### 決定 4: `model_relation` と評価した範囲
+
+- レビュー担当のモデル: 最後の result の `modelUsage` にモデルがちょうど1つあり、その名前が init の `model` と同じときだけ、その名前を `review_independence.reviewer.model` に書く (`source` は `claude -p stream-json modelUsage`)。provider は `modelUsage` のそのモデルの `provider` (`firstParty` など) をそのまま書く。2つ以上ある・一致しない場合は `null` (評価した範囲の「評価したモデル」を満たさないので `human_judgment`)。CLI が使ったと記録した値で、サーバー側の確認ではない
+- `model_relation`: `--reviewer claude` では `different` にしない。`claude -p` の provider の表記 (`firstParty`) はホストが示す provider の表記と同じ語彙ではなく、比べると「違う」と誤って出うるため。判定者のモデル ID が取れてレビュー担当と同じなら `same`、それ以外は `unknown`。Claude Code のホスト (判定者 `claude-opus-5-5`) で同じモデルが応答すれば `same` になる
+- 評価した範囲の規則は変えずにそのまま当たる: `same` も `unknown` も「同種・系列不明の独立レビューは評価した範囲に限る」の対象で、`reviewer.model` が表の `claude-opus-5-5` と完全に一致し、判定者が差分を `boundary` / `exception_handling` だけに分類できたときだけ `within: true`。それ以外は `human_required` (`human_judgment`)
+- 評価時との違い (`--safe-mode`・`--restricted`・`dontAsk`・deny・スナップショット、CLI の版) は、表の「評価した条件」と同じではない。範囲の規則を変えずに、`residual_risks` に記録する
+
+### 4条件の拠り所 (`--reviewer claude`)
+
+| 条件 | `true` にする記録 |
+|---|---|
+| `fresh_context` | `reviewer-round<N>-command.txt` がブロックの固定の引数 (`--resume`・`--continue`・`--fork-session`・`--session-id` を含まない、`--no-session-persistence` を含む) で、`reviewer-round<N>-check.txt` の `session_id` が前のラウンドとも判定者のセッションとも違う |
+| `target_pinned` | codex と同じ (`rounds[].snapshot` の `commit`・`created`・`diff_applied`) |
+| `prior_verdicts_withheld` | codex と同じプロンプトの規則、スナップショットに `.aidd/` と `.git` が無い、ブロックが `claude review: ok` で終わった (すべての `tool_use` がスナップショットの中、外へのリンクが無い、プロンプトに作業ディレクトリの絶対パスが無い) |
+| `read_only_snapshot` | `reviewer-round<N>-command.txt` が `--restricted --tools Read,Grep,Glob` を含み cwd がスナップショット、ブロックが `claude review: ok` で終わった (init の `tools` が3つと同じ、ほかの道具の `tool_use` が無い) |
+
+どれかの記録が無い・読めない条件は `null`。`established` が `true` でない run は、レビュー担当に関わらず `human_required` (`review_incomplete`)。
+
+### 費用の上限
+
+この skill が書くすべての `claude -p` に `--max-budget-usd` を付ける。レビュー担当は1ラウンド 2 USD (#131 の同種の起動と同じ値。15試行の合計が約 1.57 USD)。#171 の `/security-review` のブロックにも同じ 2 USD を付ける (実測は約 0.39 USD)。上限に達すると result が `success` にならず、検査で落ちて `review_incomplete` になる。
+
+## テスト
+
+`tests/autonomous-review-contract-test.sh` で、SKILL.md から `# claude review:` のブロックを取り出し、PATH の先頭に置いた偽の `claude` (決まった stream-json を出すだけの python。本物のモデルは呼ばない) で実行する。
+
+- 正常: `claude review: ok` で終わり、`reviewer-round<N>.txt`・`-check.txt`・`-stream.txt`・`.sha256` ができ、モデルと provider が記録される。偽の `claude` が受け取った引数に `--max-budget-usd`・`--safe-mode`・`--restricted`・`--tools Read,Grep,Glob` があり、`--resume` が無く、stdin がプロンプト、cwd がスナップショット、環境に `GIT_*`・`CLAUDE_PROJECT_DIR` が無い
+- 1で終わる: スナップショットの外の絶対パスの Read、`..` で外に出る相対パス、`~`、Glob の絶対パターン、Bash の `tool_use`、init の道具が多い、cwd が違う、`plugins` が空でない、`permissionMode` が違う、result が失敗 (予算超過を含む)、終了コードが0以外、JSON でない行
+- 起動しない: 差分が `CLAUDE.md`・`.claude/` を変える、スナップショットの外を指すリンク、プロンプトに作業ディレクトリの絶対パス、スナップショットが作業ディレクトリの中、出力ファイルがすでにある
+- モデルが2つある・init と違う場合は `model: null` で ok
+- 文言: 自己レビューの記述が残っていない、4条件の表に `--reviewer claude` の列がある、適格の文が `--reviewer` を区別しない、`/security-review` のブロックにも `--max-budget-usd` がある
+
+## 未実測・残存リスク
+
+- 本物の `claude -p` でこのブロックを動かしていない (所有者の予算の承認が要る)。特に、`--safe-mode` と `--restricted` と `-p` の組み合わせが受け付けられるか、init の `tools`・`plugins`・`mcp_servers`・`permissionMode` が上の検査どおりに出るか (道具が Read・Grep・Glob の3つ以外も出るなら毎回 `review_incomplete` になる)、`dontAsk` で作業ディレクトリの Read が許されるか (#171 では subagent の Read が通った)、`modelUsage` にモデルが1つだけ出るか
+- 評価 (#131) は主レビューだけ・小さな Python 差分・3試行の1標本で、起動のフラグも今回と違う
+- managed settings と managed plugin の hook は外せない
