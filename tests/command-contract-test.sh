@@ -2237,6 +2237,10 @@ grep -F -- '- `proposals` は0〜5件。' "$knowledge_proposal"
 grep -F -- '`max_added_lines` 以下' "$knowledge_proposal"
 grep -F -- '`max_bytes` 以下' "$knowledge_proposal"
 grep -F -- '**既存の節に足すことを優先する**' "$knowledge_proposal"
+grep -F -- '**`change` の1行目は必ず Markdown の見出し行**' "$knowledge_proposal"
+grep -F -- 'ファイルの中に **ちょうど1回だけ** 現れる見出し行と完全に一致するとき' "$knowledge_proposal"
+grep -F -- '退けられた・見送られた指摘は、何回出ても候補にしない' "$knowledge_proposal"
+grep -F -- '呼び出し元はこの最終の応答を読む。ファイルには書かない。' "$knowledge_proposal"
 grep -F -- '書き換え・削除・既存の行の繰り返しを含めない' "$knowledge_proposal"
 grep -F -- '{"proposals": [], "summary": "<理由>"}' "$knowledge_proposal"
 awk '/^```json$/ { inside = 1; next } inside && /^```$/ { exit } inside { print }' "$knowledge_proposal" \
@@ -2250,6 +2254,7 @@ for p in data["proposals"]:
     assert set(p) == {"path", "rationale", "evidence", "change"}, p
     assert all(isinstance(p[k], str) for k in ("path", "rationale", "change")), p
     assert isinstance(p["evidence"], list) and p["evidence"] and all(isinstance(e, str) for e in p["evidence"]), p
+    assert p["change"].split("\n", 1)[0].startswith("#"), p
 ' || { echo "skills/knowledge-proposal/SKILL.md: the JSON example does not match the autopilot contract" >&2; exit 1; }
 # doctor item 13 checks the .aidd/ commit policy in the consumer .gitignore and never edits it.
 grep -F -- '**`.gitignore` は書き換えない**' "$doctor"
