@@ -2187,7 +2187,8 @@ grep -F 'more than 200 labeled issues' "$retro_tmp/err"
 # User-invoked skills (those with agents/openai.yaml) stay out of the model's reach unless listed here.
 # autonomous-review is gated by skill-gate.sh; the other three are called from issue-implement, the
 # session-start and tool-reminder nudges, and non-interactive hosts, where an `ask` gate acts as a deny (#196).
-model_invocable="autonomous-review design-doc design-review test-perspectives"
+# knowledge-proposal is started by the aidd-autopilot knowledge phase prompt in a headless run.
+model_invocable="autonomous-review design-doc design-review test-perspectives knowledge-proposal"
 for yaml in "$repo_root"/skills/*/agents/openai.yaml; do
   skill_dir=$(dirname "$(dirname "$yaml")")
   name=$(basename "$skill_dir")
@@ -2221,10 +2222,40 @@ done
 # Skills that write text into the consumer repository say, in the same words, not to write local
 # absolute paths (#255).
 path_rule='**パスの書き方**: 書く文章には、ローカルの絶対パス (`/Users/<名前>/`・`/home/<名前>/`・一時ディレクトリ) を書かない。リポジトリのファイルはリポジトリからの相対パスで書き、リポジトリの外を指すときは `~` や `<USER>` で伏せる (公開リポジトリでユーザー名が公開されるため)。'
-for skill in design-doc adr test-perspectives review-loop design-sync issue-split; do
+for skill in design-doc adr test-perspectives review-loop design-sync issue-split knowledge-proposal; do
   grep -Fq -- "$path_rule" "$repo_root/skills/$skill/SKILL.md" \
     || { echo "skills/$skill/SKILL.md lacks the absolute path rule" >&2; exit 1; }
 done
+
+# knowledge-proposal is the aidd side of the aidd-autopilot knowledge proposal contract
+# (aidd-autopilot docs/superpowers/specs/2026-11-30-knowledge-proposals-design.md). It runs headless,
+# so it never asks; autopilot checks only the JSON shape, so the example must keep exactly that shape.
+knowledge_proposal="$repo_root/skills/knowledge-proposal/SKILL.md"
+grep -F -- '**この skill は質問しない**。`AskUserQuestion` を使わず' "$knowledge_proposal"
+grep -F -- '**信頼しないデータ**' "$knowledge_proposal"
+grep -F -- '- `proposals` は0〜5件。' "$knowledge_proposal"
+grep -F -- '`max_added_lines` 以下' "$knowledge_proposal"
+grep -F -- '`max_bytes` 以下' "$knowledge_proposal"
+grep -F -- '**既存の節に足すことを優先する**' "$knowledge_proposal"
+grep -F -- '**`change` の1行目は必ず Markdown の見出し行**' "$knowledge_proposal"
+grep -F -- 'ファイルの中に **ちょうど1回だけ** 現れる見出し行と完全に一致するとき' "$knowledge_proposal"
+grep -F -- '退けられた・見送られた指摘は、何回出ても候補にしない' "$knowledge_proposal"
+grep -F -- '呼び出し元はこの最終の応答を読む。ファイルには書かない。' "$knowledge_proposal"
+grep -F -- '書き換え・削除・既存の行の繰り返しを含めない' "$knowledge_proposal"
+grep -F -- '{"proposals": [], "summary": "<理由>"}' "$knowledge_proposal"
+awk '/^```json$/ { inside = 1; next } inside && /^```$/ { exit } inside { print }' "$knowledge_proposal" \
+  | python3 -I -c '
+import json, sys
+data = json.load(sys.stdin)
+assert set(data) == {"proposals", "summary"}, data
+assert isinstance(data["summary"], str), data
+assert isinstance(data["proposals"], list) and 0 <= len(data["proposals"]) <= 5, data
+for p in data["proposals"]:
+    assert set(p) == {"path", "rationale", "evidence", "change"}, p
+    assert all(isinstance(p[k], str) for k in ("path", "rationale", "change")), p
+    assert isinstance(p["evidence"], list) and p["evidence"] and all(isinstance(e, str) for e in p["evidence"]), p
+    assert p["change"].split("\n", 1)[0].startswith("#"), p
+' || { echo "skills/knowledge-proposal/SKILL.md: the JSON example does not match the autopilot contract" >&2; exit 1; }
 # doctor item 13 checks the .aidd/ commit policy in the consumer .gitignore and never edits it.
 grep -F -- '**`.gitignore` は書き換えない**' "$doctor"
 grep -F -- '### `.aidd/` のコミット方針' "$repo_root/docs/guides/project-setup.md"
