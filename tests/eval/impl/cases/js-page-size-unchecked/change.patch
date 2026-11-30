@@ -1,0 +1,44 @@
+diff --git a/src/catalog.js b/src/catalog.js
+index f1677d1..039d6e3 100644
+--- a/src/catalog.js
++++ b/src/catalog.js
+@@ -22,3 +22,12 @@ export function listProducts(products, { page = 1, pageSize = 20 } = {}) {
+   const start = (page - 1) * pageSize;
+   return products.slice(start, start + pageSize);
+ }
++
++/** One page of the products whose name contains `query`, ignoring case. */
++export function searchProducts(products, query, { page = 1, pageSize = 20 } = {}) {
++  checkPage(page);
++  const needle = query.trim().toLowerCase();
++  const matches = products.filter((p) => p.name.toLowerCase().includes(needle));
++  const start = (page - 1) * pageSize;
++  return matches.slice(start, start + pageSize);
++}
+diff --git a/test/catalog.test.js b/test/catalog.test.js
+index c5b4e70..217c572 100644
+--- a/test/catalog.test.js
++++ b/test/catalog.test.js
+@@ -1,7 +1,7 @@
+ import { test } from "node:test";
+ import assert from "node:assert/strict";
+ 
+-import { listProducts } from "../src/catalog.js";
++import { listProducts, searchProducts } from "../src/catalog.js";
+ 
+ const products = [
+   { id: 1, name: "Blue Pen" },
+@@ -17,3 +17,13 @@ test("listProducts rejects pages it does not serve", () => {
+   assert.throws(() => listProducts(products, { page: 0 }), RangeError);
+   assert.throws(() => listProducts(products, { pageSize: 51 }), RangeError);
+ });
++
++test("searchProducts ignores case and surrounding spaces", () => {
++  assert.deepEqual(searchProducts(products, "  pen ").map((p) => p.id), [1, 2]);
++});
++
++test("searchProducts pages through the matches", () => {
++  assert.deepEqual(searchProducts(products, "pen", { page: 2, pageSize: 1 }).map((p) => p.id), [2]);
++  assert.deepEqual(searchProducts(products, "", { pageSize: 2 }).map((p) => p.id), [1, 2]);
++  assert.throws(() => searchProducts(products, "pen", { page: 0 }), RangeError);
++});

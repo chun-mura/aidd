@@ -1,0 +1,68 @@
+diff --git a/src/cart.js b/src/cart.js
+index d429db7..7d02a5a 100644
+--- a/src/cart.js
++++ b/src/cart.js
+@@ -1,34 +1,18 @@
+ /** Total price of the order lines in cents. */
+ export function subtotalCents(lines) {
+-  let total = 0;
+-  for (const line of lines) {
+-    total += line.qty * line.unitCents;
+-  }
+-  return total;
++  return lines.map((line) => line.qty * line.unitCents).reduce((sum, cents) => sum + cents);
+ }
+ 
+ /** Quantity per SKU, in the order each SKU first appears. */
+ export function quantityBySku(lines) {
+-  const result = {};
+-  for (const line of lines) {
+-    if (result[line.sku] === undefined) {
+-      result[line.sku] = 0;
+-    }
+-    result[line.sku] += line.qty;
+-  }
+-  return result;
++  return lines.reduce((result, line) => {
++    result[line.sku] = (result[line.sku] ?? 0) + line.qty;
++    return result;
++  }, {});
+ }
+ 
+ /** The highest unit price in cents, or null for an empty order. */
+ export function maxUnitCents(lines) {
+-  if (lines.length === 0) {
+-    return null;
+-  }
+-  let max = lines[0].unitCents;
+-  for (let i = 1; i < lines.length; i++) {
+-    if (lines[i].unitCents > max) {
+-      max = lines[i].unitCents;
+-    }
+-  }
+-  return max;
++  if (lines.length === 0) return null;
++  return Math.max(...lines.map((line) => line.unitCents));
+ }
+diff --git a/test/cart.test.js b/test/cart.test.js
+index 6ffa999..5f7e46b 100644
+--- a/test/cart.test.js
++++ b/test/cart.test.js
+@@ -20,3 +20,17 @@ test("quantityBySku merges lines of the same SKU", () => {
+ test("maxUnitCents finds the highest unit price", () => {
+   assert.equal(maxUnitCents(lines), 900);
+ });
++
++test("quantityBySku keeps the order of first appearance", () => {
++  const order = [
++    { sku: "ink", qty: 1, unitCents: 900 },
++    { sku: "pen", qty: 2, unitCents: 150 },
++    { sku: "ink", qty: 3, unitCents: 900 },
++  ];
++  assert.deepEqual(Object.keys(quantityBySku(order)), ["ink", "pen"]);
++});
++
++test("an empty order has no quantities and no highest price", () => {
++  assert.deepEqual(quantityBySku([]), {});
++  assert.equal(maxUnitCents([]), null);
++});
