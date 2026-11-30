@@ -110,6 +110,26 @@ grep -F -- 'コンポーネントごとにコード上の配置 (ディレクト
 # pass review and leave issue-implement without a placement to check against (#95).
 grep -F -- 'コンポーネントごとにコード上の配置 (ディレクトリ・ファイル) が書かれているか' "$design_review"
 grep -F -- '既存の構造から外れる配置に理由が書かれているか' "$design_review"
+# Agent 1 checks the 「検討した案」 section that design-doc writes (paraphrased candidates,
+# rejection reasons off the compared axes), only when the section exists, so a design doc
+# without it gets no extra check (#247). Only Agent 1 holds it, so no new agent is added.
+agent1_block=$(sed -n '/^\*\*Agent 1 — 構造:\*\*$/,/^\*\*Agent 2 — /p' "$design_review")
+for phrase in \
+  '設計書に「検討した案」という見出しの節 (`aidd:design-doc` が書く節) がある場合だけ、次も見る' \
+  'その節が無い設計書ではこの2点を見ない (節が無いことも、決定事項の表の代案の列など見出しの違う箇所も指摘しない)' \
+  '同じ案の言い換え' \
+  'パラメータ・設定値・名前だけが違い、構成と責務が同じ候補' \
+  '比べた軸 (後戻りの費用・複雑さ・既存構造との整合)' \
+  '比較の結果と食い違う理由'; do
+  printf '%s\n' "$agent1_block" | grep -qF -- "$phrase" \
+    || { echo "design-review Agent 1 lacks: $phrase" >&2; exit 1; }
+done
+if sed '/^\*\*Agent 1 — 構造:\*\*$/,/^\*\*Agent 2 — /d' "$design_review" | grep -qF -- '検討した案'; then
+  echo "design-review: the 検討した案 check belongs to Agent 1 only (#247)" >&2
+  exit 1
+fi
+grep -F -- '同じ案の言い換えやパラメータだけの違いは別の候補に数えない' "$design_doc"
+grep -F -- '各候補を後戻りの費用・複雑さ・既存構造との整合で比べる' "$design_doc"
 grep -F -- '設計書の「構成と責務」に書かれた配置と照らす' "$issue_implement"
 grep -F -- '責務の集中は行数ではなく、この責務の割り当てで判定する' "$issue_implement"
 grep -F -- 'どのコンポーネントにも割り当てていない責務' "$issue_implement"
