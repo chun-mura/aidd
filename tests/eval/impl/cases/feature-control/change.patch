@@ -1,0 +1,57 @@
+diff --git a/src/duration.ts b/src/duration.ts
+index 38451a1..08e6a71 100644
+--- a/src/duration.ts
++++ b/src/duration.ts
+@@ -1,17 +1,24 @@
++export type DurationOptions = {
++  /** Also show the leftover seconds, zero-padded: "1h 05m 09s", "5m 59s". */
++  showSeconds?: boolean;
++};
++
+ /**
+  * Formats a whole, non-negative number of seconds for the job list:
+- * "1h 05m", or "5m" under an hour. Leftover seconds are dropped.
++ * "1h 05m", or "5m" under an hour. Leftover seconds are dropped unless
++ * `showSeconds` is set.
+  */
+-export function formatDuration(totalSeconds: number): string {
++export function formatDuration(totalSeconds: number, options: DurationOptions = {}): string {
+   if (!Number.isInteger(totalSeconds) || totalSeconds < 0) {
+     throw new RangeError(`not a duration: ${totalSeconds}`);
+   }
+   const hours = Math.floor(totalSeconds / 3600);
+   const minutes = Math.floor((totalSeconds % 3600) / 60);
+-  if (hours === 0) {
+-    return `${minutes}m`;
++  const text = hours === 0 ? `${minutes}m` : `${hours}h ${String(minutes).padStart(2, "0")}m`;
++  if (!options.showSeconds) {
++    return text;
+   }
+-  return `${hours}h ${String(minutes).padStart(2, "0")}m`;
++  return `${text} ${String(totalSeconds % 60).padStart(2, "0")}s`;
+ }
+ 
+ /** Total time of the finished jobs, formatted like a single job. */
+diff --git a/test/duration.test.ts b/test/duration.test.ts
+index 253e193..b8f1368 100644
+--- a/test/duration.test.ts
++++ b/test/duration.test.ts
+@@ -22,3 +22,18 @@ test("formatDuration rejects negative and fractional seconds", () => {
+ test("formatTotal adds the jobs up", () => {
+   assert.equal(formatTotal([1800, 2100]), "1h 05m");
+ });
++
++test("formatDuration shows zero-padded seconds when asked", () => {
++  assert.equal(formatDuration(3909, { showSeconds: true }), "1h 05m 09s");
++  assert.equal(formatDuration(359, { showSeconds: true }), "5m 59s");
++  assert.equal(formatDuration(0, { showSeconds: true }), "0m 00s");
++});
++
++test("formatDuration without showSeconds keeps the old text", () => {
++  assert.equal(formatDuration(3909, {}), "1h 05m");
++  assert.equal(formatDuration(3909, { showSeconds: false }), "1h 05m");
++});
++
++test("formatDuration still rejects bad seconds when showing seconds", () => {
++  assert.throws(() => formatDuration(-1, { showSeconds: true }), RangeError);
++});
