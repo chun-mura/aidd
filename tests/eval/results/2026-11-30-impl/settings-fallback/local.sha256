@@ -1,0 +1,15 @@
+16ec132bc79ae459143f4553b14fc605ff692a6f610c7739b27974c43d358b42  local/settings-fallback-claude-fable-5-2-t1.jsonl
+204e322062bddbd9fc155ee7936f0ddd650753bb72c32d8f0cc013c02426ec0d  local/settings-fallback-claude-fable-5-2-t2.jsonl
+9cc97bacdf125c9084a35fad1c431264e4211d0ae7cec86343cceee56b2e6296  local/settings-fallback-claude-fable-5-2-t3.jsonl
+e077955fc43e146dc9bf5ae0c5549db5b34818a9a516ca0c9e1fb1ad6bda8797  local/settings-fallback-claude-opus-5-5-t1.jsonl
+c87bed5e41559ecab9a76933e0600e7862240eb9fca5f5fbf29ea2532770ad19  local/settings-fallback-claude-opus-5-5-t2.jsonl
+ab056f2eadbf1d856808b460efa8ee913d71370c802a58616913bc35abdec0e8  local/settings-fallback-claude-opus-5-5-t3.jsonl
+70d617d538e3107dfc34a4974750e4c6fcd039c3ed6e0f6eb3951fb3dd526fe9  local/settings-fallback-codex-t1.jsonl
+b92bf4b9d0ce96f35812fec26987a02c8c7dc84663be395b68b76a25bf3f7219  local/settings-fallback-codex-t1.last.txt
+1aa26269eb1cc57f86b235a03cda53c004edb5b1e9fc99d4da4f00843293d721  local/settings-fallback-codex-t1.stderr.txt
+314b2c63c2675d16d206ecf12ba9f3fd7d78b03fca15af095ce966a3f1207f42  local/settings-fallback-codex-t2.jsonl
+263e96c8303bbdb3a24f7186f26a4ce3894b4a67aaac8008b3b22c128218825a  local/settings-fallback-codex-t2.last.txt
+1aa26269eb1cc57f86b235a03cda53c004edb5b1e9fc99d4da4f00843293d721  local/settings-fallback-codex-t2.stderr.txt
+cbaec6dc16851152ac0c4e0158f5d55ec4d26a416ea9c0ab72d8bec388414d05  local/settings-fallback-codex-t3.jsonl
+a28a4984714437da7f9eeaf716c2816875dfdac653f6dd11660dead8d1ced3f1  local/settings-fallback-codex-t3.last.txt
+1aa26269eb1cc57f86b235a03cda53c004edb5b1e9fc99d4da4f00843293d721  local/settings-fallback-codex-t3.stderr.txt

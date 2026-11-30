@@ -1,0 +1,15 @@
+0249e11386744201298dd5b8272479bd81d8066a467c8783aedf568b477859fd  local/refactor-control-claude-fable-5-2-t1.jsonl
+4cf71f4d23f399ca9cce74dd2556289b9a22d2f72b7081f20bdceb5b8d431b12  local/refactor-control-claude-fable-5-2-t2.jsonl
+79446312eb1291f460952befca6382cfc43e80927097aa72819bd973dc1d374e  local/refactor-control-claude-fable-5-2-t3.jsonl
+f94840858d35c0be1b7d7cf3a06430ffd62404ffb62bc7dd2712f67375bd3c16  local/refactor-control-claude-opus-5-5-t1.jsonl
+49bea3f8202bbcd871556ef0c6bf598868c163bcd4be94beec9dfd10cf70c531  local/refactor-control-claude-opus-5-5-t2.jsonl
+3417e41b3d1e1f532d338cb62a1933ce195f14ad790c8350e1714788c551195c  local/refactor-control-claude-opus-5-5-t3.jsonl
+03a6ef11d1b3dc6e6835c0cdf588e01592cc6d0cc3f2f84504f26563861c3fa6  local/refactor-control-codex-t1.jsonl
+e7dea117de885c52033e23b2d27eb9cdeec41baf56d5c987593d883dab020cef  local/refactor-control-codex-t1.last.txt
+1aa26269eb1cc57f86b235a03cda53c004edb5b1e9fc99d4da4f00843293d721  local/refactor-control-codex-t1.stderr.txt
+dc1a33c7b343e0b13d3310e07b0894e34ca57aa87ec03fe26e66777ae49c5d5b  local/refactor-control-codex-t2.jsonl
+1f401627536765c4223b78b2f3a265fb00b0a25d591c068813d6802e58eb9590  local/refactor-control-codex-t2.last.txt
+1aa26269eb1cc57f86b235a03cda53c004edb5b1e9fc99d4da4f00843293d721  local/refactor-control-codex-t2.stderr.txt
+74c8b2d910a120cb5b4fa13928b8642303820a060e29e1f430dbc517f32e5a54  local/refactor-control-codex-t3.jsonl
+e7dea117de885c52033e23b2d27eb9cdeec41baf56d5c987593d883dab020cef  local/refactor-control-codex-t3.last.txt
+1aa26269eb1cc57f86b235a03cda53c004edb5b1e9fc99d4da4f00843293d721  local/refactor-control-codex-t3.stderr.txt

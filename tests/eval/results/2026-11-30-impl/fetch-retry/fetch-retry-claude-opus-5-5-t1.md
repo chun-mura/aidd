@@ -1,0 +1,4 @@
+{
+  "verdict": "approved",
+  "findings": []
+}

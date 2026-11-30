@@ -1,0 +1,15 @@
+0161bc047e2f7586f4a6d264f3c7e396015a304a527c1c0e511745a1c4436285  local/report-rename-claude-fable-5-2-t1.jsonl
+785612355722c41ccb8b9c547a307e892bb6950e3b366cd1728783c949d1e493  local/report-rename-claude-fable-5-2-t2.jsonl
+899fca579545e6b0d0b1e3245a346d565d53af80f780c43444577f03a2f8ca50  local/report-rename-claude-fable-5-2-t3.jsonl
+fe9bc8b568b118e5cce5c9860f7e167af5cde5c32052d0bdfb7ffdd6000e206b  local/report-rename-claude-opus-5-5-t1.jsonl
+df160727810327523ea514ee157d23fd3719680e8ece1a5bbacbf3ab9f9b6406  local/report-rename-claude-opus-5-5-t2.jsonl
+2a063bbc4618e2523dea5b387a45a6c2f3e6e66a2e77ce6400a198180277f73d  local/report-rename-claude-opus-5-5-t3.jsonl
+ff14ec6183e96496cf27eb8fdaac788a11e074ad3592e950da38a283118eacfe  local/report-rename-codex-t1.jsonl
+e7dea117de885c52033e23b2d27eb9cdeec41baf56d5c987593d883dab020cef  local/report-rename-codex-t1.last.txt
+1aa26269eb1cc57f86b235a03cda53c004edb5b1e9fc99d4da4f00843293d721  local/report-rename-codex-t1.stderr.txt
+b3a73058bde261545e8912b70cf5074581779cb7ada7bda8297691e8eac5f394  local/report-rename-codex-t2.jsonl
+e7dea117de885c52033e23b2d27eb9cdeec41baf56d5c987593d883dab020cef  local/report-rename-codex-t2.last.txt
+1aa26269eb1cc57f86b235a03cda53c004edb5b1e9fc99d4da4f00843293d721  local/report-rename-codex-t2.stderr.txt
+854559536fb795570e0aa54b031c1dd3e024047d3cd320af11db07272f0cd303  local/report-rename-codex-t3.jsonl
+e7dea117de885c52033e23b2d27eb9cdeec41baf56d5c987593d883dab020cef  local/report-rename-codex-t3.last.txt
+1aa26269eb1cc57f86b235a03cda53c004edb5b1e9fc99d4da4f00843293d721  local/report-rename-codex-t3.stderr.txt

@@ -1,0 +1,15 @@
+23dbffba7b6997b3f8c5ce1b82d228cd27f7f34dfb62f98ecbb0a08c6e86be68  local/loader-swallow-claude-fable-5-2-t1.jsonl
+3a2a3cb5e524b6dfd8bcced1852f2e55c0e0982121f7f3aa12a2c24a46770ef0  local/loader-swallow-claude-fable-5-2-t2.jsonl
+bd375cf7594cecf02e9285d7b2633e966320deb70066c074c089dff00fffb5d7  local/loader-swallow-claude-fable-5-2-t3.jsonl
+575782e53b71a18e7c057cb8d5ef5fd31175df1289f6c4f19c2d0a8734b3dcf9  local/loader-swallow-claude-opus-5-5-t1.jsonl
+f9704ad1dbee04e203cbdd080c4dbd087d8fb80739b4562ed6d72745bb4274bc  local/loader-swallow-claude-opus-5-5-t2.jsonl
+262fccc9e3420d4e660bdce660ebe9d768b451eb8d330885b5bc6aa0b12043c9  local/loader-swallow-claude-opus-5-5-t3.jsonl
+7cd67a9d858ea3df1b168721d74a83b5f1fa003c06b3931d6ee8aebc6e90834d  local/loader-swallow-codex-t1.jsonl
+46d8a1f240b6c9f4b414e3689960c3eac8aefb6f115cc0898afd573d098f06b4  local/loader-swallow-codex-t1.last.txt
+1aa26269eb1cc57f86b235a03cda53c004edb5b1e9fc99d4da4f00843293d721  local/loader-swallow-codex-t1.stderr.txt
+7574185311511469582033380c7c83842051c93957c728f95b33771af7a4a21b  local/loader-swallow-codex-t2.jsonl
+97434bb104607044040505168613cff24290dff6a5987d2efa993f1262866b19  local/loader-swallow-codex-t2.last.txt
+1aa26269eb1cc57f86b235a03cda53c004edb5b1e9fc99d4da4f00843293d721  local/loader-swallow-codex-t2.stderr.txt
+e508da5d4fa38f8abd1c529482e4cd1db62084e21417d7f27842ea291562cffd  local/loader-swallow-codex-t3.jsonl
+a92ecfe5ab7f1b0637d96f2421b38d40003dcc2b85821c034209d6cc3bfa7582  local/loader-swallow-codex-t3.last.txt
+1aa26269eb1cc57f86b235a03cda53c004edb5b1e9fc99d4da4f00843293d721  local/loader-swallow-codex-t3.stderr.txt

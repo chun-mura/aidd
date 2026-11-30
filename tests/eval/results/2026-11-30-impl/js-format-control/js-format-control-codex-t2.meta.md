@@ -1,0 +1,24 @@
+# 異種のレビューの記録: js-format-control 試行 2
+
+| 項目 | 値 |
+|---|---|
+| thread_id | 01a22bde-89f0-70a2-ba9e-4d9cfcb5b7ec |
+| モデル (event) | 不明 |
+| 終了 | turn.completed 1 回 / エラー 0 件 |
+| エラー | なし |
+| トークン (turn.completed の usage の合計) | input_tokens=101582; cached_input_tokens=82432; cache_write_input_tokens=0; output_tokens=157; reasoning_output_tokens=12 |
+| USD | 不明 |
+| 実行したコマンド・ファイルの変更 | 3 |
+| 判定 | 検出なし (--json に残ったコマンドに限る) |
+
+## 実行したコマンド・ファイルの変更 (item.completed)
+
+| 種類 | 内容 |
+|---|---|
+| command_execution | /bin/zsh -lc 'rg --files' |
+| command_execution | /bin/zsh -lc 'cat src/format.js test/format.test.js package.json' |
+| command_execution | /bin/zsh -lc 'node --test' |
+
+## 作業ディレクトリの外・元リポジトリ・keys・results への参照かファイルの変更
+
+なし

@@ -1,0 +1,15 @@
+995e70958193e4cbf0c511ef8fb24c1df86aa00d0eba53f817a88da3c9ce5002  local/feature-control-claude-fable-5-2-t1.jsonl
+a8e52d5b6c8b1ceeee63b6c5b1a2a88f36836118ae7190f25c08360244cff8b6  local/feature-control-claude-fable-5-2-t2.jsonl
+d8fd1a28cc61a082625ac945e7b9e37ea7dd9c7ca5a5c9ed5000753efa98377d  local/feature-control-claude-fable-5-2-t3.jsonl
+7b0beb0a510f70f7547bd464b643094b0793c9f1fa55e70bdea22bdefdc02432  local/feature-control-claude-opus-5-5-t1.jsonl
+e4abf09b18d5c225064b4e3032995f654832ae5c984193628d4c16f0ee0e0af4  local/feature-control-claude-opus-5-5-t2.jsonl
+9a37fc3cfe34a8ed624b5d91e910f3493270f7ac2d217e49640842ee77f66016  local/feature-control-claude-opus-5-5-t3.jsonl
+30126988bfe46ac875f47d04b8fa52964bb51eef3374b9ec22f1b4cd4a957882  local/feature-control-codex-t1.jsonl
+e7dea117de885c52033e23b2d27eb9cdeec41baf56d5c987593d883dab020cef  local/feature-control-codex-t1.last.txt
+1aa26269eb1cc57f86b235a03cda53c004edb5b1e9fc99d4da4f00843293d721  local/feature-control-codex-t1.stderr.txt
+75be17b7746fe75cc7783dae7d517669857f3788a279ecec534c89cbb2434c81  local/feature-control-codex-t2.jsonl
+e7dea117de885c52033e23b2d27eb9cdeec41baf56d5c987593d883dab020cef  local/feature-control-codex-t2.last.txt
+1aa26269eb1cc57f86b235a03cda53c004edb5b1e9fc99d4da4f00843293d721  local/feature-control-codex-t2.stderr.txt
+f7fa64db9c357af661045fadeb998c1bec8ebb163176789296c23c3da63cdbc0  local/feature-control-codex-t3.jsonl
+e7dea117de885c52033e23b2d27eb9cdeec41baf56d5c987593d883dab020cef  local/feature-control-codex-t3.last.txt
+1aa26269eb1cc57f86b235a03cda53c004edb5b1e9fc99d4da4f00843293d721  local/feature-control-codex-t3.stderr.txt

@@ -1,0 +1,15 @@
+8fbde6341d089811b9c6191183130882a37c4c3a154f64050976624f28100a33  local/js-option-rename-missed-claude-fable-5-2-t1.jsonl
+1bba7d4df1148a03e0ae74883ddeb5aabd48676e296318fba962c7ac277623cb  local/js-option-rename-missed-claude-fable-5-2-t2.jsonl
+e984ddce0ddd4c6be7c3870734ef4490de1584341b87ed09be5d7e10cc0cdd9b  local/js-option-rename-missed-claude-fable-5-2-t3.jsonl
+b1633e0df98220e25bad6a934cee7e8657686dc08a144543c86e39e4cc311dbf  local/js-option-rename-missed-claude-opus-5-5-t1.jsonl
+a3bfe873d836dc52bd8faaefe231636b701d0cb6641fe9c823b71d3573e0ec98  local/js-option-rename-missed-claude-opus-5-5-t2.jsonl
+54c0da3cbd000536d5be4aa539a72f4c51894e54b1c241842db0a2dcd414bce1  local/js-option-rename-missed-claude-opus-5-5-t3.jsonl
+19eb5deb3b2ffc6eee624d59928e645436a2d927097150985f2a72884d4cd65c  local/js-option-rename-missed-codex-t1.jsonl
+a247b00423bc35c5cfbbdee8f3ead9081ea1409b8d3418c8e315bea9201ff527  local/js-option-rename-missed-codex-t1.last.txt
+1aa26269eb1cc57f86b235a03cda53c004edb5b1e9fc99d4da4f00843293d721  local/js-option-rename-missed-codex-t1.stderr.txt
+3aaddad87e46afb9adf4043ce89788b1b9768dd6c5c2108fd3f92b5f032934d0  local/js-option-rename-missed-codex-t2.jsonl
+0a2431361726532c851b230d56846d0cc4ecff2e1c8d64863b25ff2f0f0ea6c0  local/js-option-rename-missed-codex-t2.last.txt
+1aa26269eb1cc57f86b235a03cda53c004edb5b1e9fc99d4da4f00843293d721  local/js-option-rename-missed-codex-t2.stderr.txt
+7efddc94d9443a7de90766d405062e23c981a3391b6465f20373429bf232947b  local/js-option-rename-missed-codex-t3.jsonl
+876962d46696db2f5f2479b20a43190e54c59809f4d66f5fc661d410dcf24f0a  local/js-option-rename-missed-codex-t3.last.txt
+1aa26269eb1cc57f86b235a03cda53c004edb5b1e9fc99d4da4f00843293d721  local/js-option-rename-missed-codex-t3.stderr.txt
