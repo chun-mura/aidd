@@ -1,0 +1,48 @@
+diff --git a/src/batches.js b/src/batches.js
+index 6d08b80..f642c81 100644
+--- a/src/batches.js
++++ b/src/batches.js
+@@ -17,3 +17,14 @@ export function batchCount(total, size) {
+   checkBatchSize(size);
+   return Math.ceil(total / size);
+ }
++
++/** Split the recipients into consecutive batches of `size`, keeping their order. */
++export function toBatches(recipients, size) {
++  checkBatchSize(size);
++  const batches = [];
++  const count = Math.floor(recipients.length / size);
++  for (let i = 0; i < count; i++) {
++    batches.push(recipients.slice(i * size, (i + 1) * size));
++  }
++  return batches;
++}
+diff --git a/test/batches.test.js b/test/batches.test.js
+index 05cb19f..5f34fa6 100644
+--- a/test/batches.test.js
++++ b/test/batches.test.js
+@@ -1,7 +1,7 @@
+ import { test } from "node:test";
+ import assert from "node:assert/strict";
+ 
+-import { batchCount } from "../src/batches.js";
++import { batchCount, toBatches } from "../src/batches.js";
+ 
+ test("batchCount rounds up for a partial batch", () => {
+   assert.equal(batchCount(1001, 500), 3);
+@@ -12,3 +12,15 @@ test("batchCount rejects sizes the provider refuses", () => {
+   assert.throws(() => batchCount(10, 0), RangeError);
+   assert.throws(() => batchCount(10, 501), RangeError);
+ });
++
++test("toBatches keeps the order of the recipients", () => {
++  assert.deepEqual(toBatches(["a", "b", "c", "d"], 2), [["a", "b"], ["c", "d"]]);
++});
++
++test("toBatches gives no batches for no recipients", () => {
++  assert.deepEqual(toBatches([], 3), []);
++});
++
++test("toBatches checks the size", () => {
++  assert.throws(() => toBatches(["a"], 0), RangeError);
++});

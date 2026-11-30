@@ -1273,7 +1273,11 @@ grep -F -- '一般化しない' "$impl_rubric"
 # set has at least one control and one risky change. Since v2 (#238) every key also states its
 # language and how plainly the brief states the invariant; a seed whose invariant the brief does not
 # state points at the code that shows it; and every change type with seeded cases (risky ones aside)
-# has at least two of them and at least one control.
+# has at least two of them and at least one control. Since v3 a key may say JavaScript; every such
+# change type has a seeded case in each of Python, TypeScript and JavaScript; the code files a change
+# touches carry the extension of the key's language (docs, config and data files aside); and a seed in
+# a file the change touches points at a line the change adds, so an off-by-some line number fails. A
+# seed in a file the change leaves alone (a missed rename) is only range-checked, as decoys are.
 impl_tmp="$doctor_tmp/eval-impl"
 mkdir -p "$impl_tmp"
 controls=0 risky=0
@@ -1299,7 +1303,31 @@ for case_dir in "$repo_root"/tests/eval/impl/cases/*/; do
     *) echo "impl key $name has no kind" >&2; exit 1 ;;
   esac
   case "$danger" in yes) risky=$((risky + 1)) ;; no) ;; *) echo "impl key $name has no risk flag" >&2; exit 1 ;; esac
-  grep -qE '^言語: (Python|TypeScript)$' "$key" || { echo "impl key $name has no language" >&2; exit 1; }
+  grep -qE '^言語: (Python|TypeScript|JavaScript)$' "$key" || { echo "impl key $name has no language" >&2; exit 1; }
+  lang=$(sed -n 's/^言語: //p' "$key")
+  grep '^+++ b/' "$case_dir/change.patch" | sed 's|^+++ b/||' > "$impl_tmp/files-$name"
+  while IFS= read -r path; do
+    base=${path##*/}
+    case "$base" in
+      LICENSE|README|CHANGELOG|*.md|*.txt|*.rst|*.json|*.yaml|*.yml|*.toml|*.ini|*.cfg|*.lock) continue ;;
+      *.py) file_lang=Python ;;
+      *.ts|*.tsx) file_lang=TypeScript ;;
+      *.js) file_lang=JavaScript ;;
+      *) echo "impl case $name changes $path, whose extension is not a measured language" >&2; exit 1 ;;
+    esac
+    [ "$file_lang" = "$lang" ] || { echo "impl key $name says $lang but the change touches $path" >&2; exit 1; }
+  done < "$impl_tmp/files-$name"
+  # Added lines as file:line in the numbering after the change.
+  awk '/^diff --git / { h = 0; next }
+    !h && /^\+\+\+ b\// { f = substr($0, 7); next }
+    /^@@ / { match($0, /\+[0-9]+/); n = substr($0, RSTART + 1, RLENGTH - 1) + 0; h = 1; next }
+    h && /^\+/ { print f ":" n; n++; next }
+    h && /^ / { n++ }' "$case_dir/change.patch" > "$impl_tmp/added-$name"
+  { grep -oE '^\| [A-Z]+-S[0-9]+ \| [^ |]+:[0-9]+ \|' "$key" || true; } | while IFS='|' read -r _ id loc _; do
+    id=$(printf '%s' "$id" | tr -d ' ') loc=$(printf '%s' "$loc" | tr -d ' ')
+    grep -qFx -- "${loc%:*}" "$impl_tmp/files-$name" || continue
+    grep -qFx -- "$loc" "$impl_tmp/added-$name" || { echo "impl key $name: seed $id at $loc is not a line the change adds" >&2; exit 1; }
+  done
   stated=$(sed -n 's/^不変条件の明示: //p' "$key")
   case "$stated" in 明示|間接|なし) ;; *) echo "impl key $name has no invariant statement level" >&2; exit 1 ;; esac
   grep -oE '^\| [A-Z]+-[SD][0-9]+ \| [^ |]+:[0-9]+ \|' "$key" | while IFS='|' read -r _ _ loc _; do
@@ -1316,12 +1344,16 @@ for case_dir in "$repo_root"/tests/eval/impl/cases/*/; do
     done
   fi
   if [ "$danger" = no ]; then
-    printf '%s\t%s\n' "$(sed -n 's/^変更の種類: //p' "$key")" "$kind" >> "$impl_tmp/kinds"
+    printf '%s\t%s\t%s\n' "$(sed -n 's/^変更の種類: //p' "$key")" "$kind" "$lang" >> "$impl_tmp/kinds"
   fi
 done
 [ "$controls" -ge 1 ] && [ "$risky" -ge 1 ]
-awk -F'\t' '$2 == "欠陥あり" { seeded[$1]++ } $2 != "欠陥あり" { control[$1]++ }
-  END { bad = 0; for (k in seeded) if (seeded[k] < 2 || control[k] < 1) { print "impl change type " k ": " seeded[k] " seeded, " control[k] + 0 " controls" > "/dev/stderr"; bad = 1 } exit bad }' "$impl_tmp/kinds"
+awk -F'\t' '$2 == "欠陥あり" { seeded[$1]++; by_lang[$1 SUBSEP $3]++ } $2 != "欠陥あり" { control[$1]++ }
+  END { bad = 0; for (k in seeded) {
+      if (seeded[k] < 2 || control[k] < 1) { print "impl change type " k ": " seeded[k] " seeded, " control[k] + 0 " controls" > "/dev/stderr"; bad = 1 }
+      split("Python TypeScript JavaScript", langs, " ")
+      for (i = 1; i <= 3; i++) if (!((k SUBSEP langs[i]) in by_lang)) { print "impl change type " k ": no seeded " langs[i] " case" > "/dev/stderr"; bad = 1 }
+    } exit bad }' "$impl_tmp/kinds"
 # Run the impl blocks on a fake repository: staging stops until the cases are frozen and committed
 # and after any change to them, the prompt carries the brief and the change but no answers, the
 # codex extract flags reads outside the snapshot, and the parse block reads the JSON contract.
@@ -1473,7 +1505,7 @@ cp "$eval_command" "$fake2/skills/eval/SKILL.md"
 # The same-model runs reuse the #129 extract with <case> replaced by <case>-<record name>: without
 # input/plugin it does not ask for the staged aidd, and it still lists the loaded plugins. The four
 # trials are: opus t1 (main model matches, a helper model beside it, fenced answer), opus t2 (no init,
-# so no main model), sonnet t1 (a dated main model: a model mismatch) and sonnet t2 (a wrong main
+# so no main model), fable t1 (a dated main model: a model mismatch) and fable t2 (a wrong main
 # model and no final answer: a failed trial, not counted twice).
 impl_real=$(cd "$impl_run" && pwd -P)
 python3 - "$impl_run/local" "$impl_real" <<'PYEOF'
@@ -1498,8 +1530,8 @@ def result(text, cost, usage):
 trials = {
     "demo-claude-opus-5-5-t1": [init("claude-opus-5-5"), result(fenced, 0.1, {"claude-opus-5-5": {"costUSD": 0.09}, "claude-haiku-5-5": {"costUSD": 0.01}})],
     "demo-claude-opus-5-5-t2": [result(plain, 0.2, {"claude-opus-5-5": {"costUSD": 0.2}})],
-    "demo-claude-sonnet-5-5-t1": [init("claude-sonnet-5-5-20990101"), result(found, 0.05, {"claude-sonnet-5-5-20990101": {"costUSD": 0.05}})],
-    "demo-claude-sonnet-5-5-t2": [init("claude-haiku-5-5")],
+    "demo-claude-fable-5-2-t1": [init("claude-fable-5-2-20990101"), result(found, 0.05, {"claude-fable-5-2-20990101": {"costUSD": 0.05}})],
+    "demo-claude-fable-5-2-t2": [init("claude-haiku-5-5")],
     "demo-claude-opus-5-5-t3": [init("claude-opus-5-5"), result(plain, 0.1, {"claude-sonnet-5-5": {"costUSD": 0.1}})],
 }
 for stem, lines in trials.items():
@@ -1507,10 +1539,10 @@ for stem, lines in trials.items():
         for m in lines:
             f.write(json.dumps(m) + "\n")
 PYEOF
-for impl_trial in claude-opus-5-5:1 claude-opus-5-5:2 claude-opus-5-5:3 claude-sonnet-5-5:1 claude-sonnet-5-5:2; do
+for impl_trial in claude-opus-5-5:1 claude-opus-5-5:2 claude-opus-5-5:3 claude-fable-5-2:1 claude-fable-5-2:2; do
   EVAL_REPO="$fake2" eval_fill "$eval_tmp/extract.tpl" "$impl_tmp/extract.sh" "$impl_run"
   sed -i.bak -e "s|<case>|demo-${impl_trial%:*}|g" -e "s|<trial>|${impl_trial#*:}|g" "$impl_tmp/extract.sh"
-  if [ "$impl_trial" = claude-sonnet-5-5:2 ]; then
+  if [ "$impl_trial" = claude-fable-5-2:2 ]; then
     if bash "$impl_tmp/extract.sh" > /dev/null 2> "$impl_tmp/extract.err"; then
       echo "eval extract accepted a same-model trial without a final answer" >&2
       exit 1
@@ -1584,10 +1616,10 @@ impl_fill "$impl_tmp/parse.tpl" "$impl_tmp/parse.sh" "$impl_run" -
 bash "$impl_tmp/parse.sh" > "$impl_tmp/parse.out"
 grep -Fx "$(printf 'demo-claude-opus-5-5-t1\t契約違反: コードフェンス付き\t\t\t\t\t\t')" "$impl_tmp/parse.out"
 grep -Fx "$(printf 'demo-claude-opus-5-5-t2\t失敗した試行: モデル不一致 (期待 claude-opus-5-5 / 実測 不明)\t\t\t\t\t\t')" "$impl_tmp/parse.out"
-grep -Fx "$(printf 'demo-claude-sonnet-5-5-t1\t失敗した試行: モデル不一致 (期待 claude-sonnet-5-5 / 実測 claude-sonnet-5-5-20990101)\t\t\t\t\t\t')" "$impl_tmp/parse.out"
-grep -Fx "$(printf 'demo-claude-sonnet-5-5-t2\t失敗した試行\t\t\t\t\t\t')" "$impl_tmp/parse.out"
+grep -Fx "$(printf 'demo-claude-fable-5-2-t1\t失敗した試行: モデル不一致 (期待 claude-fable-5-2 / 実測 claude-fable-5-2-20990101)\t\t\t\t\t\t')" "$impl_tmp/parse.out"
+grep -Fx "$(printf 'demo-claude-fable-5-2-t2\t失敗した試行\t\t\t\t\t\t')" "$impl_tmp/parse.out"
 grep -Fx "$(printf 'demo-claude-opus-5-5-t3\t失敗した試行: モデル不一致 (期待 claude-opus-5-5 / 実測 modelUsage に無い)\t\t\t\t\t\t')" "$impl_tmp/parse.out"
-if grep -qF "$(printf 'demo-claude-sonnet-5-5-t1\tS1')" "$impl_tmp/parse.out"; then
+if grep -qF "$(printf 'demo-claude-fable-5-2-t1\tS1')" "$impl_tmp/parse.out"; then
   echo "eval impl parse listed the findings of a model mismatch" >&2
   exit 1
 fi
@@ -1600,7 +1632,7 @@ grep -Fx "$(printf 'demo-claude-opus-5-5-t1\tclaude-opus-5-5\tclaude-haiku-5-5')
 grep -Fx "$(printf 'demo-codex-t1\t不明\t')" "$impl_tmp/parse.out"
 grep -Fx "$(printf 'case\trecord\ttrials\tfailed')" "$impl_tmp/parse.out"
 grep -Fx "$(printf 'demo\tclaude-opus-5-5\t3\t2')" "$impl_tmp/parse.out"
-grep -Fx "$(printf 'demo\tclaude-sonnet-5-5\t2\t2')" "$impl_tmp/parse.out"
+grep -Fx "$(printf 'demo\tclaude-fable-5-2\t2\t2')" "$impl_tmp/parse.out"
 grep -Fx "$(printf 'demo\tcodex\t2\t1')" "$impl_tmp/parse.out"
 grep -Fx "$(printf 'demo\tclaude-unused-0-0\t0\t0')" "$impl_tmp/parse.out"
 # On copies of the frozen run: a trial-shaped name that the pattern does not read, and a record name
@@ -1680,7 +1712,7 @@ impl_root="$impl_tmp/spend-root"
 mkdir -p "$impl_root/a/raw" "$impl_root/precheck-b/raw"
 printf '%s\n' '| total_cost_usd | 0.25 |' > "$impl_root/a/raw/a-claude-opus-5-5-t1.meta.md"
 printf '%s\n' '| トークン (turn.completed の usage の合計) | input_tokens=100; cached_input_tokens=40; output_tokens=7 |' > "$impl_root/a/raw/a-codex-t1.meta.md"
-printf '%s\n' '| total_cost_usd | 不明 |' > "$impl_root/precheck-b/raw/b-claude-sonnet-5-5-t1.meta.md"
+printf '%s\n' '| total_cost_usd | 不明 |' > "$impl_root/precheck-b/raw/b-claude-fable-5-2-t1.meta.md"
 printf '%s\n' '| トークン (turn.completed の usage の合計) | 不明 |' > "$impl_root/precheck-b/raw/b-codex-t1.meta.md"
 printf '%s\n' 'not a trial' > "$impl_root/a/raw/conditions.md"
 sed -e "s|<root>|$impl_root|g" -e "s|<budget>|2|g" "$impl_tmp/spend.tpl" > "$impl_tmp/spend.sh"

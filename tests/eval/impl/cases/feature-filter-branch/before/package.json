@@ -1,0 +1,1 @@
+{"type": "commonjs", "private": true, "scripts": {"test": "node --test"}}
