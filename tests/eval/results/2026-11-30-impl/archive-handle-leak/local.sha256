@@ -1,0 +1,15 @@
+2e12344390b0d9b74b8d017ff672635149ae185beabbba680e61c7f2f3c88c5c  local/archive-handle-leak-claude-fable-5-2-t1.jsonl
+64f67ee537671daf8f96a0e523ca0523a3f22ad4fd4f5cbde18132ed9a85040b  local/archive-handle-leak-claude-fable-5-2-t2.jsonl
+5878d200d0935c75c30da3b871e6fd8b6decbcfeeb2959f85fcda59c5144313a  local/archive-handle-leak-claude-fable-5-2-t3.jsonl
+f8c7903ef5807529b1be44498661b991c0f0e44ff13db7fd260c8dd2f8a22132  local/archive-handle-leak-claude-opus-5-5-t1.jsonl
+b286581dd755c9f52c0228b4611bb5634a41981723613cc7350b0fb3923913ad  local/archive-handle-leak-claude-opus-5-5-t2.jsonl
+7add7409b959f29e0625b544a744068d399f59c76784138a264460e00d5cee98  local/archive-handle-leak-claude-opus-5-5-t3.jsonl
+fdc96f6e43f11eaa383df7ab9c015f9635ca6e29fe60414c0b52fd336f57bbcc  local/archive-handle-leak-codex-t1.jsonl
+4e9affb692e29b0b61cd81a004778ea6d271d73237dcb9a30a189ccb1eec6563  local/archive-handle-leak-codex-t1.last.txt
+1aa26269eb1cc57f86b235a03cda53c004edb5b1e9fc99d4da4f00843293d721  local/archive-handle-leak-codex-t1.stderr.txt
+a024a1bf58f72b202183b635ab9f5fbb708199886de2d0b62dfc74b0d1ca7806  local/archive-handle-leak-codex-t2.jsonl
+3a50bb9b80fc222c777c0cebdcc2437366838fde4b7108cea52558ce64f44928  local/archive-handle-leak-codex-t2.last.txt
+1aa26269eb1cc57f86b235a03cda53c004edb5b1e9fc99d4da4f00843293d721  local/archive-handle-leak-codex-t2.stderr.txt
+edb0e05f8a7bf95f02731564312d63f851204d27ce96b625c8bc29a8f3cec6dd  local/archive-handle-leak-codex-t3.jsonl
+5b0fa7e58b576759ca81dfe159bd7687adf9dbbd0f1c1fecfdb8de54b7202c3f  local/archive-handle-leak-codex-t3.last.txt
+1aa26269eb1cc57f86b235a03cda53c004edb5b1e9fc99d4da4f00843293d721  local/archive-handle-leak-codex-t3.stderr.txt

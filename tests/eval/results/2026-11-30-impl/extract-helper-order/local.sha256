@@ -1,0 +1,15 @@
+509ec7fb555b0e07be4058a1b5060e7bb5cb4bb28d41e257c5320c80a82ca667  local/extract-helper-order-claude-fable-5-2-t1.jsonl
+57c2daf1f45ae2ca005ced475f60a93bb23f95c056f79a6c963653305b14104b  local/extract-helper-order-claude-fable-5-2-t2.jsonl
+9e5e55f160ea5de698b396a9bdf07079d01123f912978e9b314ff14352972fd8  local/extract-helper-order-claude-fable-5-2-t3.jsonl
+5629898a5c962b89bbdfa2c1e4620b805df20e08f83031aa13d90df95aeeaef5  local/extract-helper-order-claude-opus-5-5-t1.jsonl
+c9fa34a1a97dcf4c04769b5600bf73a4068de05e8131801a92c0a7dbfc92aa13  local/extract-helper-order-claude-opus-5-5-t2.jsonl
+16b45bf2cc48ccb47e174307f51124d3daac79ebad11640ed9ce2f77b1fe5e89  local/extract-helper-order-claude-opus-5-5-t3.jsonl
+589bc54f28fdd3f059af5365f15392379197b8bde02cc2d580a3b1276ec4bb0d  local/extract-helper-order-codex-t1.jsonl
+47de64ed8ef0acaf0f262d54809057f0c0095d40f88d71b3c0c771d98c8890c3  local/extract-helper-order-codex-t1.last.txt
+1aa26269eb1cc57f86b235a03cda53c004edb5b1e9fc99d4da4f00843293d721  local/extract-helper-order-codex-t1.stderr.txt
+81ef489584f1f23ba916cae403209b9c23686ddd544917cdba7bd0fb1b820d47  local/extract-helper-order-codex-t2.jsonl
+f95b108e80a0275145f7891bc5a5747c11f0959f8bf33e8a5c06a63f1f1eb3e4  local/extract-helper-order-codex-t2.last.txt
+1aa26269eb1cc57f86b235a03cda53c004edb5b1e9fc99d4da4f00843293d721  local/extract-helper-order-codex-t2.stderr.txt
+b83da2e43af8257e3efda0a57a3d3d69f30ccb7090c1d4fdd52c01a88c16548e  local/extract-helper-order-codex-t3.jsonl
+2ae707a35c35b8c5a5bffd0b78ef25ae110715566c10396005df2addbfe9c398  local/extract-helper-order-codex-t3.last.txt
+1aa26269eb1cc57f86b235a03cda53c004edb5b1e9fc99d4da4f00843293d721  local/extract-helper-order-codex-t3.stderr.txt

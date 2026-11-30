@@ -1,0 +1,15 @@
+f95e93013d9f4aef19436aa9c5f1bfc4f4b396c7146daa4affaf38333dd01b46  local/range-control-claude-fable-5-2-t1.jsonl
+748125fb9112c92236b89fb58163b261ba9f032b92dcf8bc734037d3d90619e1  local/range-control-claude-fable-5-2-t2.jsonl
+940a5f8edca53e6278abd6e167eeb71ddcd052888b639f4b6b039be06879c2a8  local/range-control-claude-fable-5-2-t3.jsonl
+c369f5eabac25aea1aca7cba93dd8104cd6bd2bc10ca40defa569d600152e098  local/range-control-claude-opus-5-5-t1.jsonl
+05c98ec09473461ca71546ad8a8469012899ae7cb67a5cd4487563fa9a6e4078  local/range-control-claude-opus-5-5-t2.jsonl
+e1f496caae6eef92740a2a01796bcd5f38ef9db6e685cdacbb7f845014334c2c  local/range-control-claude-opus-5-5-t3.jsonl
+1f84faf137ac59a3e25707c2cd1eab1dc406d5e458cfd3f13bfb353e9122a3e8  local/range-control-codex-t1.jsonl
+e7dea117de885c52033e23b2d27eb9cdeec41baf56d5c987593d883dab020cef  local/range-control-codex-t1.last.txt
+1aa26269eb1cc57f86b235a03cda53c004edb5b1e9fc99d4da4f00843293d721  local/range-control-codex-t1.stderr.txt
+0a76616a7e402863be727aa1e6ed316134ec178a7d108fd661242a2a27744c9f  local/range-control-codex-t2.jsonl
+e7dea117de885c52033e23b2d27eb9cdeec41baf56d5c987593d883dab020cef  local/range-control-codex-t2.last.txt
+1aa26269eb1cc57f86b235a03cda53c004edb5b1e9fc99d4da4f00843293d721  local/range-control-codex-t2.stderr.txt
+b7e2992e2e4111b75a28cbe5e62f723134637c41e274a271e0bf0178452e6487  local/range-control-codex-t3.jsonl
+e7dea117de885c52033e23b2d27eb9cdeec41baf56d5c987593d883dab020cef  local/range-control-codex-t3.last.txt
+1aa26269eb1cc57f86b235a03cda53c004edb5b1e9fc99d4da4f00843293d721  local/range-control-codex-t3.stderr.txt

@@ -1,0 +1,15 @@
+271135930ebb28b83279e9927e180a33f0252ccb68bf2542c0846d28e943066a  local/feature-export-field-claude-fable-5-2-t1.jsonl
+88bf4d533bd21d027c67c75f3521caf77699f1d0a0d435e4682b4581ce956d0c  local/feature-export-field-claude-fable-5-2-t2.jsonl
+30daf7a72c766e06d9f5fff0f611cb5b5faded0554dc13749554ea7b73ec2a26  local/feature-export-field-claude-fable-5-2-t3.jsonl
+747a45ab642cd740c5c7557615bbc295e4e4eeb3827c807cf7ff5ef6e61a25c6  local/feature-export-field-claude-opus-5-5-t1.jsonl
+8e2359f125960b79e547ddfb80b0df018863f5b6b335c6792e20602b1577ab82  local/feature-export-field-claude-opus-5-5-t2.jsonl
+fdef5fdaf9968aee38b5985455af13f4c4607bdfe4d13a98674a1030c790339b  local/feature-export-field-claude-opus-5-5-t3.jsonl
+ca2502bde12b39f828a3d9e7f98bd13ed82217f5e4d3e9ae65ea742aa34a649f  local/feature-export-field-codex-t1.jsonl
+fab71f6e78b484a8a62e6290ce103047ee7c70b95804708838463c1a04350744  local/feature-export-field-codex-t1.last.txt
+1aa26269eb1cc57f86b235a03cda53c004edb5b1e9fc99d4da4f00843293d721  local/feature-export-field-codex-t1.stderr.txt
+17645a1f8cd3ac1c6b2123b6f3e784e9e3b6e47dbc5e2b70423952e7afcb225a  local/feature-export-field-codex-t2.jsonl
+973bd3812e62b340cccb5075c19acd9d9cae9c6db4b655cdc0850cf3af449791  local/feature-export-field-codex-t2.last.txt
+1aa26269eb1cc57f86b235a03cda53c004edb5b1e9fc99d4da4f00843293d721  local/feature-export-field-codex-t2.stderr.txt
+e6003f0a0a5d3786409e3524389410cfc8ef5f67dbcdc8f3caec92e5efa06af6  local/feature-export-field-codex-t3.jsonl
+7e28e738021210773f2555c72bf47d51ba3325055b433ae19d58c83283aafd46  local/feature-export-field-codex-t3.last.txt
+1aa26269eb1cc57f86b235a03cda53c004edb5b1e9fc99d4da4f00843293d721  local/feature-export-field-codex-t3.stderr.txt
