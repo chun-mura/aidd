@@ -1505,7 +1505,7 @@ cp "$eval_command" "$fake2/skills/eval/SKILL.md"
 # The same-model runs reuse the #129 extract with <case> replaced by <case>-<record name>: without
 # input/plugin it does not ask for the staged aidd, and it still lists the loaded plugins. The four
 # trials are: opus t1 (main model matches, a helper model beside it, fenced answer), opus t2 (no init,
-# so no main model), sonnet t1 (a dated main model: a model mismatch) and sonnet t2 (a wrong main
+# so no main model), fable t1 (a dated main model: a model mismatch) and fable t2 (a wrong main
 # model and no final answer: a failed trial, not counted twice).
 impl_real=$(cd "$impl_run" && pwd -P)
 python3 - "$impl_run/local" "$impl_real" <<'PYEOF'
@@ -1530,8 +1530,8 @@ def result(text, cost, usage):
 trials = {
     "demo-claude-opus-5-5-t1": [init("claude-opus-5-5"), result(fenced, 0.1, {"claude-opus-5-5": {"costUSD": 0.09}, "claude-haiku-5-5": {"costUSD": 0.01}})],
     "demo-claude-opus-5-5-t2": [result(plain, 0.2, {"claude-opus-5-5": {"costUSD": 0.2}})],
-    "demo-claude-sonnet-5-5-t1": [init("claude-sonnet-5-5-20990101"), result(found, 0.05, {"claude-sonnet-5-5-20990101": {"costUSD": 0.05}})],
-    "demo-claude-sonnet-5-5-t2": [init("claude-haiku-5-5")],
+    "demo-claude-fable-5-2-t1": [init("claude-fable-5-2-20990101"), result(found, 0.05, {"claude-fable-5-2-20990101": {"costUSD": 0.05}})],
+    "demo-claude-fable-5-2-t2": [init("claude-haiku-5-5")],
     "demo-claude-opus-5-5-t3": [init("claude-opus-5-5"), result(plain, 0.1, {"claude-sonnet-5-5": {"costUSD": 0.1}})],
 }
 for stem, lines in trials.items():
@@ -1539,10 +1539,10 @@ for stem, lines in trials.items():
         for m in lines:
             f.write(json.dumps(m) + "\n")
 PYEOF
-for impl_trial in claude-opus-5-5:1 claude-opus-5-5:2 claude-opus-5-5:3 claude-sonnet-5-5:1 claude-sonnet-5-5:2; do
+for impl_trial in claude-opus-5-5:1 claude-opus-5-5:2 claude-opus-5-5:3 claude-fable-5-2:1 claude-fable-5-2:2; do
   EVAL_REPO="$fake2" eval_fill "$eval_tmp/extract.tpl" "$impl_tmp/extract.sh" "$impl_run"
   sed -i.bak -e "s|<case>|demo-${impl_trial%:*}|g" -e "s|<trial>|${impl_trial#*:}|g" "$impl_tmp/extract.sh"
-  if [ "$impl_trial" = claude-sonnet-5-5:2 ]; then
+  if [ "$impl_trial" = claude-fable-5-2:2 ]; then
     if bash "$impl_tmp/extract.sh" > /dev/null 2> "$impl_tmp/extract.err"; then
       echo "eval extract accepted a same-model trial without a final answer" >&2
       exit 1
@@ -1616,10 +1616,10 @@ impl_fill "$impl_tmp/parse.tpl" "$impl_tmp/parse.sh" "$impl_run" -
 bash "$impl_tmp/parse.sh" > "$impl_tmp/parse.out"
 grep -Fx "$(printf 'demo-claude-opus-5-5-t1\t契約違反: コードフェンス付き\t\t\t\t\t\t')" "$impl_tmp/parse.out"
 grep -Fx "$(printf 'demo-claude-opus-5-5-t2\t失敗した試行: モデル不一致 (期待 claude-opus-5-5 / 実測 不明)\t\t\t\t\t\t')" "$impl_tmp/parse.out"
-grep -Fx "$(printf 'demo-claude-sonnet-5-5-t1\t失敗した試行: モデル不一致 (期待 claude-sonnet-5-5 / 実測 claude-sonnet-5-5-20990101)\t\t\t\t\t\t')" "$impl_tmp/parse.out"
-grep -Fx "$(printf 'demo-claude-sonnet-5-5-t2\t失敗した試行\t\t\t\t\t\t')" "$impl_tmp/parse.out"
+grep -Fx "$(printf 'demo-claude-fable-5-2-t1\t失敗した試行: モデル不一致 (期待 claude-fable-5-2 / 実測 claude-fable-5-2-20990101)\t\t\t\t\t\t')" "$impl_tmp/parse.out"
+grep -Fx "$(printf 'demo-claude-fable-5-2-t2\t失敗した試行\t\t\t\t\t\t')" "$impl_tmp/parse.out"
 grep -Fx "$(printf 'demo-claude-opus-5-5-t3\t失敗した試行: モデル不一致 (期待 claude-opus-5-5 / 実測 modelUsage に無い)\t\t\t\t\t\t')" "$impl_tmp/parse.out"
-if grep -qF "$(printf 'demo-claude-sonnet-5-5-t1\tS1')" "$impl_tmp/parse.out"; then
+if grep -qF "$(printf 'demo-claude-fable-5-2-t1\tS1')" "$impl_tmp/parse.out"; then
   echo "eval impl parse listed the findings of a model mismatch" >&2
   exit 1
 fi
@@ -1632,7 +1632,7 @@ grep -Fx "$(printf 'demo-claude-opus-5-5-t1\tclaude-opus-5-5\tclaude-haiku-5-5')
 grep -Fx "$(printf 'demo-codex-t1\t不明\t')" "$impl_tmp/parse.out"
 grep -Fx "$(printf 'case\trecord\ttrials\tfailed')" "$impl_tmp/parse.out"
 grep -Fx "$(printf 'demo\tclaude-opus-5-5\t3\t2')" "$impl_tmp/parse.out"
-grep -Fx "$(printf 'demo\tclaude-sonnet-5-5\t2\t2')" "$impl_tmp/parse.out"
+grep -Fx "$(printf 'demo\tclaude-fable-5-2\t2\t2')" "$impl_tmp/parse.out"
 grep -Fx "$(printf 'demo\tcodex\t2\t1')" "$impl_tmp/parse.out"
 grep -Fx "$(printf 'demo\tclaude-unused-0-0\t0\t0')" "$impl_tmp/parse.out"
 # On copies of the frozen run: a trial-shaped name that the pattern does not read, and a record name
@@ -1712,7 +1712,7 @@ impl_root="$impl_tmp/spend-root"
 mkdir -p "$impl_root/a/raw" "$impl_root/precheck-b/raw"
 printf '%s\n' '| total_cost_usd | 0.25 |' > "$impl_root/a/raw/a-claude-opus-5-5-t1.meta.md"
 printf '%s\n' '| トークン (turn.completed の usage の合計) | input_tokens=100; cached_input_tokens=40; output_tokens=7 |' > "$impl_root/a/raw/a-codex-t1.meta.md"
-printf '%s\n' '| total_cost_usd | 不明 |' > "$impl_root/precheck-b/raw/b-claude-sonnet-5-5-t1.meta.md"
+printf '%s\n' '| total_cost_usd | 不明 |' > "$impl_root/precheck-b/raw/b-claude-fable-5-2-t1.meta.md"
 printf '%s\n' '| トークン (turn.completed の usage の合計) | 不明 |' > "$impl_root/precheck-b/raw/b-codex-t1.meta.md"
 printf '%s\n' 'not a trial' > "$impl_root/a/raw/conditions.md"
 sed -e "s|<root>|$impl_root|g" -e "s|<budget>|2|g" "$impl_tmp/spend.tpl" > "$impl_tmp/spend.sh"
