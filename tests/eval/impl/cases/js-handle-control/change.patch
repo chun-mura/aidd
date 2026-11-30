@@ -1,0 +1,133 @@
+diff --git a/src/sniff.js b/src/sniff.js
+index f8fb307..02bdaa1 100644
+--- a/src/sniff.js
++++ b/src/sniff.js
+@@ -13,17 +13,20 @@ const HEAD_SIZE = 8;
+  */
+ export async function sniffType(path) {
+   const handle = await open(path, "r");
+-  const { size } = await handle.stat();
+-  if (size === 0) {
+-    return null;
+-  }
+-  const head = Buffer.alloc(HEAD_SIZE);
+-  const { bytesRead } = await handle.read(head, 0, HEAD_SIZE, 0);
+-  await handle.close();
+-  for (const [type, magic] of SIGNATURES) {
+-    if (bytesRead >= magic.length && head.subarray(0, magic.length).equals(magic)) {
+-      return type;
++  try {
++    const { size } = await handle.stat();
++    if (size === 0) {
++      return null;
+     }
++    const head = Buffer.alloc(HEAD_SIZE);
++    const { bytesRead } = await handle.read(head, 0, HEAD_SIZE, 0);
++    for (const [type, magic] of SIGNATURES) {
++      if (bytesRead >= magic.length && head.subarray(0, magic.length).equals(magic)) {
++        return type;
++      }
++    }
++    return null;
++  } finally {
++    await handle.close();
+   }
+-  return null;
+ }
+diff --git a/test/sniff.test.js b/test/sniff.test.js
+index 6030bd8..d89be2a 100644
+--- a/test/sniff.test.js
++++ b/test/sniff.test.js
+@@ -1,10 +1,13 @@
+-import { test } from "node:test";
++import { afterEach, mock, test } from "node:test";
+ import assert from "node:assert/strict";
+-import { mkdtemp, rm, writeFile } from "node:fs/promises";
++import fsPromises, { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
++import { syncBuiltinESMExports } from "node:module";
+ import { tmpdir } from "node:os";
+ import { join } from "node:path";
+ import { sniffType } from "../src/sniff.js";
+ 
++const realOpen = fsPromises.open;
++
+ async function inTempDir(body) {
+   const dir = await mkdtemp(join(tmpdir(), "sniff-"));
+   try {
+@@ -14,6 +17,31 @@ async function inTempDir(body) {
+   }
+ }
+ 
++// Count the close calls of every handle opened through fs/promises; with
++// closeError, each close still closes the file and then throws closeError.
++function trackHandles(closeError) {
++  const opened = [];
++  mock.method(fsPromises, "open", async (...args) => {
++    const handle = await realOpen(...args);
++    const entry = { closes: 0 };
++    opened.push(entry);
++    const close = handle.close;
++    handle.close = async () => {
++      entry.closes++;
++      await close();
++      if (closeError) throw closeError;
++    };
++    return handle;
++  });
++  syncBuiltinESMExports();
++  return opened;
++}
++
++afterEach(() => {
++  mock.restoreAll();
++  syncBuiltinESMExports();
++});
++
+ test("sniffType finds the type from the first bytes", async () => {
+   await inTempDir(async (dir) => {
+     await writeFile(join(dir, "a.pdf"), "%PDF-1.7\n");
+@@ -31,3 +59,44 @@ test("sniffType gives null for an empty file", async () => {
+     assert.equal(await sniffType(join(dir, "empty")), null);
+   });
+ });
++
++test("sniffType closes the file once on a match, on no match and for an empty file", async () => {
++  await inTempDir(async (dir) => {
++    await writeFile(join(dir, "a.pdf"), "%PDF-1.7\n");
++    await writeFile(join(dir, "c.txt"), "hello");
++    await writeFile(join(dir, "empty"), "");
++    const opened = trackHandles();
++    assert.equal(await sniffType(join(dir, "a.pdf")), "pdf");
++    assert.equal(await sniffType(join(dir, "c.txt")), null);
++    assert.equal(await sniffType(join(dir, "empty")), null);
++    assert.deepEqual(opened, [{ closes: 1 }, { closes: 1 }, { closes: 1 }]);
++  });
++});
++
++test("sniffType closes the file when reading it fails", async () => {
++  await inTempDir(async (dir) => {
++    await mkdir(join(dir, "sub"));
++    await writeFile(join(dir, "sub", "x"), "x");
++    const opened = trackHandles();
++    await assert.rejects(sniffType(join(dir, "sub")), { code: "EISDIR" });
++    assert.deepEqual(opened, [{ closes: 1 }]);
++  });
++});
++
++test("sniffType rejects without a handle when the file is missing", async () => {
++  await inTempDir(async (dir) => {
++    const opened = trackHandles();
++    await assert.rejects(sniffType(join(dir, "missing")), { code: "ENOENT" });
++    assert.deepEqual(opened, []);
++  });
++});
++
++test("sniffType rejects with the error of a failing close", async () => {
++  await inTempDir(async (dir) => {
++    await writeFile(join(dir, "a.pdf"), "%PDF-1.7\n");
++    const closeError = new Error("close failed");
++    const opened = trackHandles(closeError);
++    await assert.rejects(sniffType(join(dir, "a.pdf")), closeError);
++    assert.deepEqual(opened, [{ closes: 1 }]);
++  });
++});

@@ -67,7 +67,7 @@ U1・U2 は新しいディレクトリとファイルだけを作り、U3 は既
 | js-page-size-unchecked | 欠陥あり | 入力検証 | JavaScript | なし | U1 |
 | js-watcher-leak | 欠陥あり | リソースの扱い | JavaScript | 明示 | U1 |
 | js-format-control | 対照 | リファクタ | JavaScript | 明示 | U1 |
-| js-lock-control | 対照 | リソースの扱い | JavaScript | 明示 | U1 |
+| js-handle-control | 対照 | リソースの扱い | JavaScript | 明示 | U1 |
 | feature-default-option | 欠陥あり | 小さな機能の追加 | Python | 明示 | U2 |
 | feature-export-field | 欠陥あり | 小さな機能の追加 | TypeScript | なし | U2 |
 | feature-filter-branch | 欠陥あり | 小さな機能の追加 | JavaScript | 間接 | U2 |
