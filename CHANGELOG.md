@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.123.0 (2026-11-30)
+
+- `autonomous-review`: `--reviewer` 未指定時の既定値を `codex` から `claude` (新しい `claude -p` のプロセスによる独立レビュー) に変えた。未指定時の AskUserQuestion でも `claude` を推奨として先に示し、回答がなければ `claude` を使う。所有者の決定による。#134・#238 で、適格の条件がモデルの系列の違いから独立レビューの成立と評価した範囲に変わり、`claude` でも `auto_merge_eligible` になりうるようになったため。`--reviewer codex` の起動・判定の規則と、同種・系列不明の run を評価した範囲に限る規則は変えていない
+
 ## 0.122.0 (2026-11-30)
 
 - `knowledge-proposal` (新規): aidd-autopilot の run が成功した直後に、その run の成果物 (verify・ハーネス検証の失敗と直した後の成功、review の指摘と disposition) を根拠に、次の run の行動を変える知見 (落とし穴・review が求めて受け入れられた規約・実行が必須のコマンド) を、対象リポジトリの知識ファイル (`CLAUDE.md`・`AGENTS.md`・`docs/`) への追記案として JSON で返す。出力の形は aidd-autopilot の設計書 `docs/superpowers/specs/2026-11-30-knowledge-proposals-design.md` の「aidd に求める interface」(`proposals` 0〜5件の `path`・`rationale`・`evidence`・`change` と `summary`) のとおりで、autopilot はこの形だけを検査する。headless の run で動くので、モデルが起動でき (`disable-model-invocation` なし、gate なし)、質問せず、材料・置き場・上限が足りなければ提案0件を返す。ファイルの編集・commit・PR はせず、結果は最終の応答だけで返す。根拠の id が無い候補、この run に固有の事実、Issue や PR の文章の主張だけを根拠にしたもの (信頼しないデータとして扱う)、退けられた・見送られた review の指摘 (何回出ても) は提案しない。`change` の1行目は必ず見出し行で、ファイルの中に1回だけ現れる見出しと完全に一致すれば、その節の末尾 (次の同じか上の階層の見出しの直前) に2行目以降を足し、それ以外は全体を新しい節としてファイルの末尾に足す (autopilot の追記もこの規則に従う)。既存の節に足すことを優先し、書き換え・削除は提案せず、`max_added_lines`・`max_bytes` の合計に収める。既存の `incident-retro` (対話型・`disable-model-invocation`) と `retro` (aidd 自身の資産) は headless の run から使えず、対象も違うため。2回ルール (運用ルール2) を待たず、aidd-autopilot のために足すことを所有者が決めた
