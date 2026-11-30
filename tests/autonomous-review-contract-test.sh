@@ -6,7 +6,7 @@ command_file="$repo_root/skills/autonomous-review/SKILL.md"
 
 grep -F -- '/aidd:autonomous-review [対象] [--base <branch>] [--head <branch>] [--reviewer codex|claude]' "$command_file"
 grep -F -- '--reviewer codex|claude' "$command_file"
-grep -F -- '未指定時の既定値は `codex`' "$command_file"
+grep -F -- '未指定時の既定値は `claude`' "$command_file"
 grep -F -- '--reviewer claude' "$command_file"
 grep -F -- '--head <branch>' "$command_file"
 grep -F -- 'git diff' "$command_file"
