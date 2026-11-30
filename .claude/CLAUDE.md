@@ -46,7 +46,7 @@ in CI and locally:
 
 ```bash
 bash tests/autonomous-review-contract-test.sh  # grep-asserts required phrases in skills/autonomous-review/SKILL.md
-bash tests/command-contract-test.sh      # grep-asserts exact phrases exist in skills/design-review/SKILL.md, agents/reviewer.md, agents/refuter.md, skills/eval/SKILL.md, skills/review-loop/SKILL.md, skills/adr/SKILL.md, skills/incident-retro/SKILL.md, skills/asset-audit/SKILL.md, skills/issue-implement/SKILL.md, skills/design-doc/SKILL.md, skills/test-perspectives/SKILL.md, skills/doctor/SKILL.md
+bash tests/command-contract-test.sh      # grep-asserts exact phrases exist in skills/design-review/SKILL.md, agents/reviewer.md, agents/refuter.md, skills/eval/SKILL.md, skills/review-loop/SKILL.md, skills/adr/SKILL.md, skills/incident-retro/SKILL.md, skills/asset-audit/SKILL.md, skills/issue-implement/SKILL.md, skills/design-doc/SKILL.md, skills/test-perspectives/SKILL.md, skills/doctor/SKILL.md, skills/knowledge-proposal/SKILL.md (incl. its JSON example against the autopilot contract)
 bash tests/hook-contract-test.sh         # feeds fake hook-event JSON into hooks/scripts/*.sh via stdin, asserts output; also runs generate-asset-index.py --check
 bash tests/hook-log-test.sh              # exercises templates/aidd-hook-log.sh (pass-through, signals, per-hook markers)
 bash tests/redundancy-contract-test.sh   # asserts removed assets stay removed and de-duplication boundaries hold
@@ -126,6 +126,11 @@ the skill's `name:` frontmatter.
   `tests/eval/results/2026-11-28-codex-design-skills.md`).
   `tests/command-contract-test.sh` holds the allowlist; any other skill with `openai.yaml` must keep
   `disable-model-invocation: true`. Design: `docs/superpowers/specs/2026-11-28-model-invocable-design-skills-design.md`.
+- Third exception: `knowledge-proposal` has no `disable-model-invocation` and no gate. The
+  aidd-autopilot knowledge phase prompt starts it in a headless run, where nobody can answer. It never
+  asks, edits no file, and only returns JSON whose shape is the contract in aidd-autopilot
+  `docs/superpowers/specs/2026-11-30-knowledge-proposals-design.md` ("aidd に求める interface");
+  `tests/command-contract-test.sh` checks the example against that shape. It keeps `openai.yaml`.
 
 ## Architecture: how the asset types relate
 
@@ -134,11 +139,11 @@ the skill's `name:` frontmatter.
   orchestrate **agents** (`agents/*.md`) via parallel `Task`/dispatch, one message per wave,
   passing only the target + assigned perspective (never the full agent/command definition
   text, to keep dispatch payloads small).
-- **User-invoked skills** (`skills/design-review/`, `skills/eval/`, `skills/autonomous-review/`, `skills/issue-split/`, `skills/issue-select/`, `skills/retro/`, `skills/asset-audit/`, `skills/incident-retro/`, `skills/adr/`, `skills/design-doc/`, `skills/design-sync/`, `skills/doctor/`, `skills/infra-audit/`, `skills/issue-implement/`, `skills/test-perspectives/`) are the same kind of entry point,
+- **User-invoked skills** (`skills/design-review/`, `skills/eval/`, `skills/autonomous-review/`, `skills/issue-split/`, `skills/issue-select/`, `skills/retro/`, `skills/asset-audit/`, `skills/incident-retro/`, `skills/adr/`, `skills/design-doc/`, `skills/design-sync/`, `skills/doctor/`, `skills/infra-audit/`, `skills/issue-implement/`, `skills/test-perspectives/`, `skills/knowledge-proposal/`) are the same kind of entry point,
   already moved so Codex (`$aidd:<name>`) and Cursor (`/<name>`) can run them. They carry
   `disable-model-invocation: true` and Codex `allow_implicit_invocation: false`, except
   `autonomous-review` (model-invocable behind `skill-gate.sh`) and `test-perspectives` /
-  `design-doc` / `design-review` (model-invocable without a gate), see above.
+  `design-doc` / `design-review` / `knowledge-proposal` (model-invocable without a gate), see above.
 - **Auto-trigger skills** (`skills/adr-recall/` and the others) fire based on their `description`
   frontmatter matching the situation. They hold *reusable* judgment logic that would otherwise be
   duplicated across commands.

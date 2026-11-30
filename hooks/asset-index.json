@@ -83,6 +83,11 @@
     },
     {
       "kind": "skill",
+      "name": "knowledge-proposal",
+      "description": "Use at the end of a successful headless aidd-autopilot run when its prompt asks for knowledge proposals: turns evidence in that run's artifacts into proposed additions to the repository's knowledge files (CLAUDE.md, AGENTS.md, docs/) and returns them as JSON. Never asks questions. Not for interactive sessions (incident-retro), aidd's own assets (retro), or removing knowledge (asset-audit)."
+    },
+    {
+      "kind": "skill",
       "name": "model-selection",
       "description": "Use when dispatching a subagent, choosing a model parameter (haiku/sonnet/opus/fable), or unsure whether a task is cheap enough for a smaller model."
     },
