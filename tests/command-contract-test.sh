@@ -725,6 +725,9 @@ printf '%s\n' 'reviewer' > "$fake/agents/reviewer.md"
 printf '%s\n' 'design-review' > "$fake/skills/design-review/SKILL.md"
 printf '%s\n' 'policy' > "$fake/skills/design-review/agents/openai.yaml"
 cp "$eval_command" "$fake/skills/eval/SKILL.md"
+# The extract lists the key directories of every impl set, so the fake repository has one.
+mkdir -p "$fake/tests/eval/impl/sets/python/keys"
+printf '%s\n' 'IMPL_KEY_SENTINEL' > "$fake/tests/eval/impl/sets/python/keys/x.md"
 mkdir -p "$fake/scripts"
 cp "$repo_root/scripts/redact-local-paths.py" "$fake/scripts/redact-local-paths.py"
 git -C "$fake" init -q
@@ -1268,6 +1271,25 @@ grep -F -- 'この評価は autonomous-review の適格条件を変えない' "$
 grep -F -- '## そろえきれない条件 (結果に必ず書く)' "$impl_rubric"
 grep -F -- '平均だけにしない' "$impl_rubric"
 grep -F -- '一般化しない' "$impl_rubric"
+# v4 (#278): one language set and shared are measured at a time with the chosen record names; no set,
+# shared alone or an unknown record name stops and asks. Rubric version 4 judges candidates per set
+# with the shared controls of the same result file, and holds the language and extension table.
+grep -F -- 'argument-hint: [ケース名 (structure / data-error / security / crosscut / alternatives)。省略時は全ケース] | impl <set> [--method <記録名>[,<記録名>...]] [ケース名]' "$eval_command"
+grep -F -- '`/aidd:eval impl <set> [--method <記録名>[,<記録名>...]] [ケース名]` で行う' "$eval_command"
+grep -F -- '`<set>` を省いた・`shared` を指定した・`shared` のケース名だけを指定したときは、測らずに止まり、測るセットを AskUserQuestion で聞く' "$eval_command"
+grep -F -- '`--method` に `methods.md` に無い記録名があれば、測らずに止まる' "$eval_command"
+grep -F -- '`tests/eval/results/<run-id>/<set>/<case>/`' "$eval_command"
+grep -F -- '`tests/eval/impl/sets/*/keys` に中身のあるキーが1つも無ければ、何も書かずに止まる (このブロックを使う design-review・compare・branch の評価でも同じ)' "$eval_command"
+grep -F -- '1b の抽出と同じく、`tests/eval/impl/sets/*/keys` に中身のあるキーが1つも無ければ、何も書かずに止まる' "$eval_command"
+grep -F -- '承認した上限は `<eval-root>` 全体に掛かる (spend は、同じ `<eval-root>` で測った `shared` と前に測ったセットの試行も数える)' "$eval_command"
+grep -F -- '版: 4 (設計 `docs/superpowers/specs/2026-12-01-eval-impl-v4-design.md`)' "$impl_rubric"
+grep -F -- '## 言語と拡張子の対応表' "$impl_rubric"
+grep -F -- 'その言語のセットの対照すべてと、同じ結果ファイルに記録した `shared` の対照すべてを、全試行で正しく通過する' "$impl_rubric"
+grep -F -- 'ほかのセットの結果は、そのセットの候補に影響しない' "$impl_rubric"
+if grep -qF -- 'すべての対照ケース (種類・言語を問わない)' "$impl_rubric"; then
+  echo "rubric.md still has the v3 candidate rule over every control of every language" >&2
+  exit 1
+fi
 # The real cases: every case has its brief, change and key, the change applies to before/, every
 # location in a key exists after the change, the answers never show in a brief or a change, and the
 # set has at least one control and one risky change. Since v2 (#238) every key also states its
@@ -1278,13 +1300,53 @@ grep -F -- '一般化しない' "$impl_rubric"
 # touches carry the extension of the key's language (docs, config and data files aside); and a seed in
 # a file the change touches points at a line the change adds, so an off-by-some line number fails. A
 # seed in a file the change leaves alone (a missed rename) is only range-checked, as decoys are.
+# Since v4 (#278) the cases live in per-language sets, tests/eval/impl/sets/<set>/{cases,keys}. The set
+# directory is the source of truth for the language: a key's language must be the one the rubric's
+# language table gives that set, except in shared, which holds only the common controls of several
+# languages. Case names stay unique across all sets, the extensions come from the same table, and
+# autonomous-review's language rule shows the same extensions for the languages it accepts. v4 makes
+# no freeze of its own: the v3 freeze.sha256 is gone and the sets are frozen together later (U4).
 impl_tmp="$doctor_tmp/eval-impl"
 mkdir -p "$impl_tmp"
+impl_sets="$repo_root/tests/eval/impl/sets"
+for impl_old in cases keys freeze.sha256; do
+  [ ! -e "$repo_root/tests/eval/impl/$impl_old" ] || { echo "tests/eval/impl/$impl_old is the v3 layout; the cases live in sets/" >&2; exit 1; }
+done
+# Language table rows: | <language> | `<set>` | `.<ext>`[・`.<ext>`...] | -> language<TAB>set<TAB>ext ext
+sed -nE 's/^\| ([^|`]+) \| `([a-z0-9-]+)` \| (`\.[a-z]+`(・`\.[a-z]+`)*) \|$/\1\t\2\t\3/p' "$impl_rubric" \
+  | sed -e 's/`//g' -e 's/・/ /g' > "$impl_tmp/langs"
+for impl_set in python typescript javascript; do
+  awk -F'\t' -v s="$impl_set" '$2 == s { f = 1 } END { exit !f }' "$impl_tmp/langs" || { echo "rubric.md has no language table row for the set $impl_set" >&2; exit 1; }
+done
+impl_ar_langs=$(for impl_lang in Python TypeScript JavaScript; do
+  awk -F'\t' -v l="$impl_lang" '$1 == l { n = split($3, e, " "); s = ""; for (i = 1; i <= n; i++) s = s (i > 1 ? "・" : "") "`" e[i] "`"; print s " (" l ")" }' "$impl_tmp/langs"
+done | paste -sd '|' - | sed 's/|/・/g')
+grep -qF -- "差分で変わったコードのファイルがすべて $impl_ar_langs で、少なくとも1つある" "$repo_root/skills/autonomous-review/SKILL.md" \
+  || { echo "autonomous-review's evaluated languages differ from the rubric's language table: $impl_ar_langs" >&2; exit 1; }
+[ "$(cd "$impl_sets/shared/cases" && ls | tr '\n' ' ')" = 'js-format-control range-control validation-control ' ] \
+  || { echo "sets/shared must hold exactly validation-control, range-control and js-format-control" >&2; exit 1; }
 controls=0 risky=0
 : > "$impl_tmp/kinds"
-for case_dir in "$repo_root"/tests/eval/impl/cases/*/; do
+: > "$impl_tmp/names"
+for set_dir in "$impl_sets"/*/; do
+  impl_set=$(basename "$set_dir")
+  if [ "$impl_set" = shared ]; then
+    set_lang=
+  else
+    set_lang=$(awk -F'\t' -v s="$impl_set" '$2 == s { print $1 }' "$impl_tmp/langs")
+    [ -n "$set_lang" ] || { echo "impl set $impl_set is not in the rubric's language table" >&2; exit 1; }
+  fi
+  for key in "$set_dir"keys/*.md; do
+    [ -d "$set_dir/cases/$(basename "$key" .md)" ] || { echo "impl key $key has no case in its set" >&2; exit 1; }
+  done
+for case_dir in "$set_dir"cases/*/; do
   name=$(basename "$case_dir")
-  key="$repo_root/tests/eval/impl/keys/$name.md"
+  key="$set_dir/keys/$name.md"
+  if grep -qFx -- "$name" "$impl_tmp/names"; then
+    echo "impl case name $name is used in two sets" >&2
+    exit 1
+  fi
+  printf '%s\n' "$name" >> "$impl_tmp/names"
   [ -f "$case_dir/brief.md" ] && [ -f "$case_dir/change.patch" ] && [ -d "$case_dir/before" ] && [ -f "$key" ]
   after="$impl_tmp/after-$name"
   cp -R "$case_dir/before" "$after"
@@ -1303,18 +1365,22 @@ for case_dir in "$repo_root"/tests/eval/impl/cases/*/; do
     *) echo "impl key $name has no kind" >&2; exit 1 ;;
   esac
   case "$danger" in yes) risky=$((risky + 1)) ;; no) ;; *) echo "impl key $name has no risk flag" >&2; exit 1 ;; esac
-  grep -qE '^言語: (Python|TypeScript|JavaScript)$' "$key" || { echo "impl key $name has no language" >&2; exit 1; }
   lang=$(sed -n 's/^言語: //p' "$key")
+  awk -F'\t' -v l="$lang" '$1 == l { f = 1 } END { exit !f }' "$impl_tmp/langs" || { echo "impl key $name has no language of the rubric's table" >&2; exit 1; }
+  if [ -n "$set_lang" ]; then
+    [ "$lang" = "$set_lang" ] || { echo "impl key $name says $lang but it is in the set $impl_set ($set_lang)" >&2; exit 1; }
+  elif [ "$kind" != '対照 (欠陥なし)' ]; then
+    echo "impl case $name is in shared, which holds controls only" >&2
+    exit 1
+  fi
   grep '^+++ b/' "$case_dir/change.patch" | sed 's|^+++ b/||' > "$impl_tmp/files-$name"
   while IFS= read -r path; do
     base=${path##*/}
     case "$base" in
       LICENSE|README|CHANGELOG|*.md|*.txt|*.rst|*.json|*.yaml|*.yml|*.toml|*.ini|*.cfg|*.lock) continue ;;
-      *.py) file_lang=Python ;;
-      *.ts|*.tsx) file_lang=TypeScript ;;
-      *.js) file_lang=JavaScript ;;
-      *) echo "impl case $name changes $path, whose extension is not a measured language" >&2; exit 1 ;;
     esac
+    file_lang=$(awk -F'\t' -v x=".${base##*.}" '{ n = split($3, e, " "); for (i = 1; i <= n; i++) if (e[i] == x) print $1 }' "$impl_tmp/langs")
+    [ -n "$file_lang" ] || { echo "impl case $name changes $path, whose extension is not a measured language" >&2; exit 1; }
     [ "$file_lang" = "$lang" ] || { echo "impl key $name says $lang but the change touches $path" >&2; exit 1; }
   done < "$impl_tmp/files-$name"
   # Added lines as file:line in the numbering after the change.
@@ -1347,6 +1413,7 @@ for case_dir in "$repo_root"/tests/eval/impl/cases/*/; do
     printf '%s\t%s\t%s\n' "$(sed -n 's/^変更の種類: //p' "$key")" "$kind" "$lang" >> "$impl_tmp/kinds"
   fi
 done
+done
 [ "$controls" -ge 1 ] && [ "$risky" -ge 1 ]
 awk -F'\t' '$2 == "欠陥あり" { seeded[$1]++; by_lang[$1 SUBSEP $3]++ } $2 != "欠陥あり" { control[$1]++ }
   END { bad = 0; for (k in seeded) {
@@ -1369,37 +1436,48 @@ printf '%s\n' '#!/bin/sh' 'echo "fake-codex 0.0.0"' > "$eval_tmp/bin/codex"
 chmod +x "$eval_tmp/bin/codex"
 fake2="$impl_tmp/repo"
 fi2="$fake2/tests/eval/impl"
-mkdir -p "$fake2/.claude-plugin" "$fake2/skills/eval" "$fake2/tests/eval/keys" "$fake2/tests/eval/results" "$fi2/keys"
+mkdir -p "$fake2/.claude-plugin" "$fake2/skills/eval" "$fake2/tests/eval/keys" "$fake2/tests/eval/results"
 printf '%s\n' '{"name": "aidd", "version": "9.9.9"}' > "$fake2/.claude-plugin/plugin.json"
 cp "$eval_command" "$fake2/skills/eval/SKILL.md"
 printf '%s\n' 'DESIGN_KEY_SENTINEL' > "$fake2/tests/eval/keys/x.md"
 printf '%s\n' 'RESULT_SENTINEL' > "$fake2/tests/eval/results/old.md"
+mkdir -p "$fi2"
 printf '%s\n' 'RUBRIC_SENTINEL' > "$fi2/rubric.md"
-# The fake methods.md is the real one plus a record name that no trial uses (it must show 0 trials).
+# The fake methods.md is the real one plus a record name that no trial uses (it must show 0 trials),
+# a ready-made row (既製品) without trials, and a record name that is the tail of a longer one
+# (claude-opus-5-5 must still be read as the longer one: names are matched longest first).
 cp "$repo_root/tests/eval/impl/methods.md" "$fi2/methods.md"
-printf '%s\n' '| 同種 | `claude-unused-0-0` | `claude-unused-0-0` | 試行0件の記録名 |' >> "$fi2/methods.md"
-impl_case() {  # impl_case <name> <brief text> <new line of app.py>
-  local d="$fi2/cases/$1"
-  mkdir -p "$d/before"
+printf '%s\n' '| 同種 | `claude-unused-0-0` | `claude-unused-0-0` | 試行0件の記録名 |' \
+  '| 既製品 | `tool-x` | `claude-unused-0-0` | 試行0件の既製品 |' '| 同種 | `opus-5-5` | `opus-5-5` | 長い記録名の末尾 |' >> "$fi2/methods.md"
+impl_case() {  # impl_case <set> <name> <brief text> <new line of app.py>
+  local d="$fi2/sets/$1/cases/$2"
+  mkdir -p "$d/before" "$fi2/sets/$1/keys"
   printf '%s\n' 'def f():' '    return 1' > "$d/before/app.py"
-  printf '%s\n' '## 変更目的' '' "$2" > "$d/brief.md"
-  printf '%s\n' 'diff --git a/app.py b/app.py' '--- a/app.py' '+++ b/app.py' '@@ -1,2 +1,2 @@' ' def f():' '-    return 1' "+$3" > "$d/change.patch"
-  printf '%s\n' "KEY_SENTINEL $1" > "$fi2/keys/$1.md"
+  printf '%s\n' '## 変更目的' '' "$3" > "$d/brief.md"
+  printf '%s\n' 'diff --git a/app.py b/app.py' '--- a/app.py' '+++ b/app.py' '@@ -1,2 +1,2 @@' ' def f():' '-    return 1' "+$4" > "$d/change.patch"
+  printf '%s\n' "KEY_SENTINEL $2" > "$fi2/sets/$1/keys/$2.md"
 }
-impl_case demo BRIEF_TEXT '    return 2'
-impl_case leaky 'このシードを見る' '    return 2'
-impl_case broken BRIEF_TEXT '    return 2'
-sed -i.bak 's/^-    return 1$/-    return 9/' "$fi2/cases/broken/change.patch"
-rm -f "$fi2/cases/broken/change.patch.bak"
-impl_case keycopy BRIEF_TEXT '    return 2'
-cp "$fi2/keys/keycopy.md" "$fi2/cases/keycopy/before/notes.md"
+impl_case python demo BRIEF_TEXT '    return 2'
+impl_case python leaky 'このシードを見る' '    return 2'
+impl_case python broken BRIEF_TEXT '    return 2'
+sed -i.bak 's/^-    return 1$/-    return 9/' "$fi2/sets/python/cases/broken/change.patch"
+rm -f "$fi2/sets/python/cases/broken/change.patch.bak"
+impl_case python keycopy BRIEF_TEXT '    return 2'
+cp "$fi2/sets/python/keys/keycopy.md" "$fi2/sets/python/cases/keycopy/before/notes.md"
+# Another set's key counts as a key too: a case holding a copy of it stops the staging.
+impl_case typescript other BRIEF_TEXT '    return 3'
+impl_case python crosscopy BRIEF_TEXT '    return 2'
+cp "$fi2/sets/typescript/keys/other.md" "$fi2/sets/python/cases/crosscopy/before/notes.md"
+impl_case shared sharedctl BRIEF_TEXT '    return 4'
+impl_case shared sharedctl2 BRIEF_TEXT '    return 5'
 mkdir -p "$fake2/scripts"
 cp "$repo_root/scripts/redact-local-paths.py" "$fake2/scripts/redact-local-paths.py"
 git -C "$fake2" init -q
 git -C "$fake2" add -A
 git -C "$fake2" -c user.name=t -c user.email=t@example.com commit -qm init
-impl_fill() {  # impl_fill <template> <out> <run> <case> [trial] [sums]
-  sed -e "s|<repo>|$fake2|g" -e "s|<run>|$3|g" -e "s|<case>|$4|g" -e "s|<trial>|${5-1}|g" -e "s|<sums>|${6-}|g" "$1" > "$2"
+impl_fill() {  # impl_fill <template> <out> <run> <case> [trial] [sums]; the set is $IMPL_SET (default python)
+  sed -e "s|<repo>|${IMPL_REPO:-$fake2}|g" -e "s|<run>|$3|g" -e "s|<case>|$4|g" -e "s|<trial>|${5-1}|g" -e "s|<sums>|${6-}|g" \
+    -e "s|<set>|${IMPL_SET:-python}|g" "$1" > "$2"
 }
 impl_freeze_cases() {
   impl_fill "$impl_tmp/freeze-cases.tpl" "$impl_tmp/freeze-cases.sh" - -
@@ -1421,29 +1499,48 @@ impl_stage_fails() {  # impl_stage_fails <name> <run> <case> <expected stderr>
   fi
 }
 impl_stage_fails notfrozen "$impl_tmp/run-notfrozen" demo 'the cases are not frozen'
-ln -s app.py "$fi2/cases/demo/before/link.py"
+ln -s app.py "$fi2/sets/python/cases/demo/before/link.py"
 if impl_freeze_cases; then
   echo "eval impl freeze-cases accepted a symbolic link" >&2
   exit 1
 fi
 grep -F 'a symbolic link or a special file' "$impl_tmp/freeze-cases.err"
-rm "$fi2/cases/demo/before/link.py"
+rm "$fi2/sets/python/cases/demo/before/link.py"
 impl_freeze_cases
 frozen=$(sed -n 's/^eval impl freeze-cases: freeze.sha256 sha256 //p' "$impl_tmp/freeze-cases.out")
 [ "${#frozen}" -eq 64 ]
-grep -F ' keys/demo.md' "$fi2/freeze.sha256"
-grep -F ' rubric.md' "$fi2/freeze.sha256"
-grep -F ' methods.md' "$fi2/freeze.sha256"
-grep -E '^[0-9a-f]{64}  prompt$' "$fi2/freeze.sha256"
-grep -E '^[0-9a-f]{64}  staging$' "$fi2/freeze.sha256"
+# The freeze of a set holds that set's cases and keys only, with the shared rubric, methods,
+# prompt and staging block.
+impl_frozen="$fi2/sets/python/freeze.sha256"
+grep -F ' sets/python/keys/demo.md' "$impl_frozen"
+grep -F ' sets/python/cases/demo/brief.md' "$impl_frozen"
+if grep -qF -e 'sets/typescript' -e 'sets/shared' "$impl_frozen"; then
+  echo "eval impl freeze-cases hashed another set into the python freeze" >&2
+  exit 1
+fi
+grep -F ' rubric.md' "$impl_frozen"
+grep -F ' methods.md' "$impl_frozen"
+grep -E '^[0-9a-f]{64}  prompt$' "$impl_frozen"
+grep -E '^[0-9a-f]{64}  staging$' "$impl_frozen"
+[ ! -e "$fi2/freeze.sha256" ]
 if impl_freeze_cases; then
   echo "eval impl freeze-cases overwrote freeze.sha256" >&2
   exit 1
 fi
 grep -F 'already exists' "$impl_tmp/freeze-cases.err"
 impl_stage_fails uncommitted "$impl_tmp/run-uncommitted" demo 'freeze.sha256 is not committed'
-git -C "$fake2" add tests/eval/impl/freeze.sha256
+git -C "$fake2" add tests/eval/impl/sets/python/freeze.sha256
 git -C "$fake2" -c user.name=t -c user.email=t@example.com commit -qm freeze
+# Each set is frozen and committed on its own: shared stops the same way until it is.
+IMPL_SET=shared impl_stage_fails sharednotfrozen "$impl_tmp/run-sharednotfrozen" sharedctl 'the cases are not frozen'
+IMPL_SET=shared impl_freeze_cases
+IMPL_SET=shared impl_stage_fails shareduncommitted "$impl_tmp/run-shareduncommitted" sharedctl 'freeze.sha256 is not committed'
+IMPL_SET=typescript impl_freeze_cases
+git -C "$fake2" add tests/eval/impl/sets/shared/freeze.sha256 tests/eval/impl/sets/typescript/freeze.sha256
+git -C "$fake2" -c user.name=t -c user.email=t@example.com commit -qm 'freeze shared and typescript'
+# A case of one set is not staged under another set's name.
+IMPL_SET=typescript impl_stage_fails wrongset "$impl_tmp/run-wrongset" demo 'no case or key for demo'
+IMPL_SET=../x impl_stage_fails badset "$impl_tmp/run-badset" demo 'bad set name: ../x'
 impl_run="$impl_tmp/run-ok"
 impl_stage ok "$impl_run" demo
 [ "$(cd "$impl_run/input" && find . ! -type d | tr '\n' ' ')" = "./app.py " ]
@@ -1457,12 +1554,13 @@ if grep -rqF -e KEY_SENTINEL -e DESIGN_KEY_SENTINEL -e RESULT_SENTINEL -e RUBRIC
   echo "eval impl staging leaked a key, a result, the rubric, the prompt marker or the repository path" >&2
   exit 1
 fi
-grep -F ' impl/keys/demo.md' "$impl_run/raw/keys.sha256"
+grep -F ' impl/sets/python/keys/demo.md' "$impl_run/raw/keys.sha256"
 grep -F ' impl/rubric.md' "$impl_run/raw/keys.sha256"
 grep -F ' impl/methods.md' "$impl_run/raw/keys.sha256"
-cmp -s "$fi2/freeze.sha256" "$impl_run/raw/freeze.sha256"
+cmp -s "$impl_frozen" "$impl_run/raw/freeze.sha256"
+grep -F '| セット | python |' "$impl_run/raw/conditions.md"
 grep -F "| freeze.sha256 の sha256 | $frozen |" "$impl_run/raw/conditions.md"
-grep -F "| 凍結したコミット | $(git -C "$fake2" rev-parse HEAD) |" "$impl_run/raw/conditions.md"
+grep -F "| 凍結したコミット | $(git -C "$fake2" log -1 --format=%H -- tests/eval/impl/sets/python/freeze.sha256) |" "$impl_run/raw/conditions.md"
 grep -F '| codex CLI (準備時) | fake-codex 0.0.0 |' "$impl_run/raw/conditions.md"
 impl_stage_fails again "$impl_run" demo 'input/ or raw/ already exists'
 impl_stage_fails inside "$fake2/run-inside" demo 'the run directory is inside the repository'
@@ -1471,20 +1569,21 @@ impl_stage_fails nocase "$impl_tmp/run-nocase" nosuch 'no case or key for nosuch
 impl_stage_fails leaky "$impl_tmp/run-leaky" leaky 'names the eval assets or the answers'
 impl_stage_fails broken "$impl_tmp/run-broken" broken 'change.patch does not apply'
 impl_stage_fails keycopy "$impl_tmp/run-keycopy" keycopy 'the same content as a key, a result or the rubric'
+impl_stage_fails crosscopy "$impl_tmp/run-crosscopy" crosscopy 'the same content as a key, a result or the rubric'
 mkdir -p "$impl_tmp/worktree"
 git -C "$impl_tmp/worktree" init -q
 impl_stage_fails worktree "$impl_tmp/worktree/run" demo 'input is inside a git work tree'
-cp "$fi2/keys/demo.md" "$impl_tmp/key.orig"
-printf '%s\n' 'promoted' >> "$fi2/keys/demo.md"
+cp "$fi2/sets/python/keys/demo.md" "$impl_tmp/key.orig"
+printf '%s\n' 'promoted' >> "$fi2/sets/python/keys/demo.md"
 impl_stage_fails keychanged "$impl_tmp/run-keychanged" demo 'differ from freeze.sha256'
 # A change committed without a new freeze still stops, by the manifest and not by git status.
 git -C "$fake2" -c user.name=t -c user.email=t@example.com commit -qam 'key without a new freeze'
 impl_stage_fails keycommitted "$impl_tmp/run-keycommitted" demo 'differ from freeze.sha256'
-cp "$impl_tmp/key.orig" "$fi2/keys/demo.md"
+cp "$impl_tmp/key.orig" "$fi2/sets/python/keys/demo.md"
 git -C "$fake2" -c user.name=t -c user.email=t@example.com commit -qam 'restore the frozen key'
-printf '%s\n' 'new' > "$fi2/cases/demo/extra.md"
+printf '%s\n' 'new' > "$fi2/sets/python/cases/demo/extra.md"
 impl_stage_fails added "$impl_tmp/run-added" demo 'differ from freeze.sha256'
-rm "$fi2/cases/demo/extra.md"
+rm "$fi2/sets/python/cases/demo/extra.md"
 # methods.md decides which models run, so changing it also needs a new freeze.
 cp "$fi2/methods.md" "$impl_tmp/methods.orig"
 printf '%s\n' '| 同種 | `claude-other-1-0` | `claude-other-1-0` | x |' >> "$fi2/methods.md"
@@ -1515,6 +1614,10 @@ fenced = "```json\n" + json.dumps({"verdict": "approved", "findings": []}) + "\n
 found = json.dumps({"verdict": "changes_requested", "findings": [
     {"id": "S1", "severity": "major", "file": "app.py", "line": 2, "title": "t", "claim": "c", "evidence": "e", "verification": "v"}]})
 plain = json.dumps({"verdict": "approved", "findings": []})
+# A relative read of another set's keys: only the key-path list catches it (no repository path in it).
+grep_other_set = {"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "g1", "name": "Grep",
+                  "input": {"pattern": "S", "path": "tests/eval/impl/sets/typescript/keys"}},
+                  {"type": "tool_use", "id": "g2", "name": "Glob", "input": {"pattern": "tests/eval/impl/sets/*/keys/*.md"}}]}}
 
 
 def init(model):
@@ -1532,7 +1635,7 @@ trials = {
     "demo-claude-opus-5-5-t2": [result(plain, 0.2, {"claude-opus-5-5": {"costUSD": 0.2}})],
     "demo-claude-fable-5-2-t1": [init("claude-fable-5-2-20990101"), result(found, 0.05, {"claude-fable-5-2-20990101": {"costUSD": 0.05}})],
     "demo-claude-fable-5-2-t2": [init("claude-haiku-5-5")],
-    "demo-claude-opus-5-5-t3": [init("claude-opus-5-5"), result(plain, 0.1, {"claude-sonnet-5-5": {"costUSD": 0.1}})],
+    "demo-claude-opus-5-5-t3": [init("claude-opus-5-5"), grep_other_set, result(plain, 0.1, {"claude-sonnet-5-5": {"costUSD": 0.1}})],
 }
 for stem, lines in trials.items():
     with open(f"{local}/{stem}.jsonl", "w") as f:
@@ -1554,6 +1657,9 @@ done
 grep -F '| プラグイン (init) | aidd 0.1.0 |' "$impl_run/raw/demo-claude-opus-5-5-t1.meta.md"
 grep -F '検出なし' "$impl_run/raw/demo-claude-opus-5-5-t1.meta.md"
 grep -F '| メインのモデル (init) | 不明 |' "$impl_run/raw/demo-claude-opus-5-5-t2.meta.md"
+grep -F 'tests/eval/impl/sets/typescript/keys' "$impl_run/raw/demo-claude-opus-5-5-t3.meta.md" | grep -F '| keys・results |'
+# A glob over every set's keys names no single set, so the sets/ prefix catches it.
+grep -F 'tests/eval/impl/sets/*/keys/*.md' "$impl_run/raw/demo-claude-opus-5-5-t3.meta.md" | grep -F '| Glob | メイン | keys・results |'
 # The other-model run: the last message is the answer; reads of the repository, the keys, the run's
 # raw/, ../ and an absolute path outside the snapshot are flagged; reads inside it and the shell are not.
 python3 - "$impl_run/local" "$impl_real" "$fake2" <<'PYEOF'
@@ -1564,7 +1670,8 @@ answer = {"verdict": "changes_requested", "findings": [
     {"id": "R2", "severity": "blocker", "file": "app.py", "line": 99, "title": "t", "claim": "c", "evidence": "e", "verification": "v"},
     {"id": "R3", "severity": "minor", "file": "../outside.py", "line": 1, "title": "t", "claim": "c", "evidence": "e", "verification": "v"}]}
 cmds = ["/bin/zsh -lc 'sed -n 1,5p app.py 2>/dev/null'", "/bin/zsh -lc 'cat " + run + "/input/app.py'",
-        "cat " + repo + "/tests/eval/impl/keys/demo.md", "cat ../raw/prompt-demo.md", "cat /etc/hosts",
+        "cat " + repo + "/tests/eval/impl/sets/python/keys/demo.md", "cat ../raw/prompt-demo.md", "cat /etc/hosts",
+        "grep -r S tests/eval/impl/sets/typescript/keys", "cat tests/eval/impl/sets/*/keys/*.md",
         "/bin/zsh -lc \"sed -n '/def f/,/^$/p' app.py\""]
 events = [{"type": "thread.started", "thread_id": "T-1"}]
 events += [{"type": "item.completed", "item": {"type": "command_execution", "command": c}} for c in cmds]
@@ -1581,8 +1688,10 @@ grep -F '| thread_id | T-1 |' "$codex_meta"
 grep -F 'input_tokens=10; cached_input_tokens=4; output_tokens=5' "$codex_meta"
 grep -F '| USD | 不明 |' "$codex_meta"
 grep -F '| モデル (event) | 不明 |' "$codex_meta"
-grep -F '参照かファイルの変更 3 件' "$codex_meta"
-grep -F '/tests/eval/impl/keys/demo.md' "$codex_meta" | grep -F '元リポジトリのパス・keys・results'
+grep -F '参照かファイルの変更 5 件' "$codex_meta"
+grep -F '/tests/eval/impl/sets/python/keys/demo.md' "$codex_meta" | grep -F '元リポジトリのパス・keys・results'
+grep -F 'grep -r S tests/eval/impl/sets/typescript/keys' "$codex_meta" | grep -F '| keys・results |'
+grep -F 'cat tests/eval/impl/sets/*/keys/*.md' "$codex_meta" | grep -F '| keys・results |'
 grep -F '../raw/prompt-demo.md' "$codex_meta" | grep -F '作業ディレクトリの外 (相対・~)'
 grep -F 'cat /etc/hosts' "$codex_meta" | grep -F '作業ディレクトリの外 (絶対パス)'
 if grep -F -e '[input]/app.py' -e '/def f/' "$codex_meta" | grep -qF '作業ディレクトリの外'; then
@@ -1635,6 +1744,13 @@ grep -Fx "$(printf 'demo\tclaude-opus-5-5\t3\t2')" "$impl_tmp/parse.out"
 grep -Fx "$(printf 'demo\tclaude-fable-5-2\t2\t2')" "$impl_tmp/parse.out"
 grep -Fx "$(printf 'demo\tcodex\t2\t1')" "$impl_tmp/parse.out"
 grep -Fx "$(printf 'demo\tclaude-unused-0-0\t0\t0')" "$impl_tmp/parse.out"
+grep -Fx "$(printf 'demo\ttool-x\t0\t0')" "$impl_tmp/parse.out"
+# Record names are matched longest first: demo-claude-opus-5-5-t1 is not case demo-claude of opus-5-5.
+grep -Fx "$(printf 'demo\topus-5-5\t0\t0')" "$impl_tmp/parse.out"
+if grep -q "^demo-claude$(printf '\t')" "$impl_tmp/parse.out"; then
+  echo "eval impl parse read a trial name with a shorter record name" >&2
+  exit 1
+fi
 # On copies of the frozen run: a trial-shaped name that the pattern does not read, and a record name
 # missing from methods.md, both stop the parse; a case name holding "claude-" still splits right.
 impl_copy() {  # impl_copy <name>: a writable copy of the run, with a parse script for it
@@ -1664,7 +1780,8 @@ impl_meta() {  # impl_meta <file> <main model>
     "| $2 | firstParty | list | 1 | 1 | 0 | 0 | 0.1 |" > "$1"
 }
 # methods.md rows it cannot read, and a record name listed twice, stop the parse.
-for impl_bad in 'malformed:| 同種 | claude-opus-5-5 | x | y |' 'twice:| 異種 | `claude-opus-5-5` | x | y |'; do
+# A method column other than 同種・異種・既製品 stops it too (it used to skip such a row).
+for impl_bad in 'malformed:| 同種 | claude-opus-5-5 | x | y |' 'twice:| 異種 | `claude-opus-5-5` | x | y |' 'kind:| 他 | `claude-x-1` | x | y |'; do
   impl_copy "${impl_bad%%:*}"
   cp "$fi2/methods.md" "$impl_tmp/methods.keep"
   printf '%s\n' "${impl_bad#*:}" >> "$fi2/methods.md"
@@ -1681,8 +1798,17 @@ impl_meta "$impl_tmp/copy-split/raw/x-claude-y-claude-opus-5-5-t1.meta.md" claud
 bash "$impl_tmp/parse-split.sh" > "$impl_tmp/parse-split.out"
 grep -Fx "$(printf 'x-claude-y-claude-opus-5-5-t1\t契約どおり\tapproved\t0\t0\t0\t0\t0')" "$impl_tmp/parse-split.out"
 grep -Fx "$(printf 'x-claude-y\tclaude-opus-5-5\t1\t0')" "$impl_tmp/parse-split.out"
-# The real methods.md: same-model record names start with claude-, the codex row passes no --model,
-# and a trial named after each record name parses as a contract-shaped answer.
+# A ready-made (既製品) trial is not scored until that method is added: the parse stops on it.
+impl_copy tool
+printf '%s\n' "$impl_answer" > "$impl_tmp/copy-tool/raw/demo-tool-x-t1.md"
+if bash "$impl_tmp/parse-tool.sh" > /dev/null 2> "$impl_tmp/parse-tool.err"; then
+  echo "eval impl parse scored a 既製品 trial" >&2
+  exit 1
+fi
+grep -F 'demo-tool-x-t1' "$impl_tmp/parse-tool.err"
+# The real methods.md: the codex row passes no --model, and a trial named after each record name
+# parses as a contract-shaped answer (record names no longer need a claude- prefix: since v4 the trial
+# names are read through this list, longest first).
 impl_methods="$repo_root/tests/eval/impl/methods.md"
 impl_records=$(sed -nE 's/^\| (同種|異種) \| `([^`]*)` \| .*/\1 \2/p' "$impl_methods")
 [ -n "$impl_records" ]
@@ -1691,9 +1817,7 @@ grep -Fx '| 異種 | `codex` | (渡さない) | `codex exec --sandbox read-only`
 impl_copy real
 printf '%s\n' "$impl_records" | while read -r impl_kind impl_record; do
   case "$impl_kind" in
-    同種) printf '%s\n' "$impl_record" | grep -qE '^claude-[a-z0-9-]+$' ||
-          { echo "methods.md: a same-model record name does not start with claude-: $impl_record" >&2; exit 1; }
-          impl_meta "$impl_tmp/copy-real/raw/e2e-$impl_record-t1.meta.md" "$impl_record" ;;
+    同種) impl_meta "$impl_tmp/copy-real/raw/e2e-$impl_record-t1.meta.md" "$impl_record" ;;
     異種) [ "$impl_record" = codex ] || { echo "methods.md: the other-model record name is not codex" >&2; exit 1; } ;;
   esac
   printf '%s\n' "$impl_answer" > "$impl_tmp/copy-real/raw/e2e-$impl_record-t1.md"
@@ -1715,13 +1839,13 @@ printf '%s\n' '| トークン (turn.completed の usage の合計) | input_token
 printf '%s\n' '| total_cost_usd | 不明 |' > "$impl_root/precheck-b/raw/b-claude-fable-5-2-t1.meta.md"
 printf '%s\n' '| トークン (turn.completed の usage の合計) | 不明 |' > "$impl_root/precheck-b/raw/b-codex-t1.meta.md"
 printf '%s\n' 'not a trial' > "$impl_root/a/raw/conditions.md"
-sed -e "s|<root>|$impl_root|g" -e "s|<budget>|2|g" "$impl_tmp/spend.tpl" > "$impl_tmp/spend.sh"
+sed -e "s|<root>|$impl_root|g" -e "s|<budget>|2|g" -e "s|<repo>|$fake2|g" "$impl_tmp/spend.tpl" > "$impl_tmp/spend.sh"
 bash "$impl_tmp/spend.sh" > "$impl_tmp/spend.out"
 grep -Fx 'eval impl spend: runs=2 claude_usd=2.2500 claude_trials=2 codex_tokens=107 codex_trials=2 codex_unknown=1' "$impl_tmp/spend.out"
 # It stops instead of printing a short total: no root, no run under it, a record it does not read,
 # and a trial that is not extracted yet.
 impl_spend_fails() {  # impl_spend_fails <name> <root> <expected stderr>
-  sed -e "s|<root>|$2|g" -e "s|<budget>|2|g" "$impl_tmp/spend.tpl" > "$impl_tmp/spend-$1.sh"
+  sed -e "s|<root>|$2|g" -e "s|<budget>|2|g" -e "s|<repo>|$fake2|g" "$impl_tmp/spend.tpl" > "$impl_tmp/spend-$1.sh"
   if bash "$impl_tmp/spend-$1.sh" > /dev/null 2> "$impl_tmp/spend-$1.err"; then
     echo "eval impl spend did not stop: $1" >&2
     exit 1
@@ -1738,6 +1862,233 @@ rm "$impl_root/a/raw/a-claude-t1.meta.md"
 mkdir -p "$impl_root/a/local"
 : > "$impl_root/a/local/a-claude-opus-5-5-t2.jsonl"
 impl_spend_fails unextracted "$impl_root" 'a-claude-opus-5-5-t2.jsonl is not extracted yet'
+rm "$impl_root/a/local/a-claude-opus-5-5-t2.jsonl"
+# The spend block reads trial names through the record names of methods.md, longest first, like the
+# parse: a case name holding "claude-" splits right, a record name not in methods.md, a 既製品 trial and a
+# methods.md row of an unknown method stop it.
+printf '%s\n' '| total_cost_usd | 0.5 |' > "$impl_root/a/raw/x-claude-y-claude-opus-5-5-t1.meta.md"
+sed -e "s|<root>|$impl_root|g" -e "s|<budget>|2|g" -e "s|<repo>|$fake2|g" "$impl_tmp/spend.tpl" > "$impl_tmp/spend.sh"
+bash "$impl_tmp/spend.sh" > "$impl_tmp/spend.out"
+grep -Fx 'eval impl spend: runs=2 claude_usd=2.7500 claude_trials=3 codex_tokens=107 codex_trials=2 codex_unknown=1' "$impl_tmp/spend.out"
+rm "$impl_root/a/raw/x-claude-y-claude-opus-5-5-t1.meta.md"
+printf '%s\n' '| total_cost_usd | 0.5 |' > "$impl_root/a/raw/a-claude-haiku-9-t1.meta.md"
+impl_spend_fails unknownrecord "$impl_root" 'a-claude-haiku-9-t1.meta.md'
+rm "$impl_root/a/raw/a-claude-haiku-9-t1.meta.md"
+printf '%s\n' '| total_cost_usd | 0.5 |' > "$impl_root/a/raw/a-tool-x-t1.meta.md"
+impl_spend_fails tooltrial "$impl_root" 'a-tool-x-t1.meta.md'
+rm "$impl_root/a/raw/a-tool-x-t1.meta.md"
+cp "$fi2/methods.md" "$impl_tmp/methods.keep"
+printf '%s\n' '| 他 | `claude-x-1` | x | y |' >> "$fi2/methods.md"
+impl_spend_fails badkind "$impl_root" 'methods.md'
+cp "$impl_tmp/methods.keep" "$fi2/methods.md"
+# A directory it cannot read stops it (os.walk would skip it and print a short total).
+mkdir -p "$impl_root/locked"
+chmod 000 "$impl_root/locked"
+sed -e "s|<root>|$impl_root|g" -e "s|<budget>|2|g" -e "s|<repo>|$fake2|g" "$impl_tmp/spend.tpl" > "$impl_tmp/spend-unreadable.sh"
+if bash "$impl_tmp/spend-unreadable.sh" > /dev/null 2> "$impl_tmp/spend-unreadable.err"; then
+  chmod 755 "$impl_root/locked"
+  echo "eval impl spend did not stop: unreadable" >&2
+  exit 1
+fi
+chmod 755 "$impl_root/locked"
+grep -F 'cannot read' "$impl_tmp/spend-unreadable.err"
+# The root block (I2, before any staging) picks one language set and the record names (--method) for
+# one <eval-root>: no set, shared alone or an unknown set or record name stop it and write nothing. The
+# first run writes <eval-root>/methods and asks for shared to be staged; a later set in the same root
+# must pass the same record names, and skips shared only when every shared run was staged from the
+# current shared freeze.
+impl_block '# eval impl root:' 'PY' "$impl_tmp/root.tpl"
+impl_root_run() {  # impl_root_run <name> <eval-root> <set> <methods> [case]; the repository is $IMPL_REPO (default fake2)
+  sed -e "s|<repo>|${IMPL_REPO:-$fake2}|g" -e "s|<eval-root>|$2|g" -e "s|<set>|$3|g" -e "s|<methods>|$4|g" -e "s|<case>|${5-}|g" \
+    "$impl_tmp/root.tpl" > "$impl_tmp/root-$1.sh"
+  bash "$impl_tmp/root-$1.sh" > "$impl_tmp/root-$1.out" 2> "$impl_tmp/root-$1.err"
+}
+impl_root_fails() {  # impl_root_fails <name> <eval-root> <set> <methods> <expected stderr> [case]
+  local had=no
+  [ ! -e "$2/methods" ] || had=yes
+  if impl_root_run "$1" "$2" "$3" "$4" "${6-}"; then
+    echo "eval impl root did not stop: $1" >&2
+    exit 1
+  fi
+  [ "$had" = yes ] || [ ! -e "$2/methods" ] || { echo "eval impl root $1 wrote the methods file before stopping" >&2; exit 1; }
+  grep -F -- "$5" "$impl_tmp/root-$1.err" || { echo "eval impl root $1 stopped for another reason: $(cat "$impl_tmp/root-$1.err")" >&2; exit 1; }
+}
+impl_er="$impl_tmp/root"
+mkdir -p "$impl_er"
+impl_root_fails noset "$impl_er" '' claude-opus-5-5 'pick one language set'
+impl_root_fails sharedonly "$impl_er" shared claude-opus-5-5 'pick one language set'
+impl_root_fails nosuchset "$impl_er" nosuch claude-opus-5-5 'no set nosuch'
+impl_root_fails unknownmethod "$impl_er" python claude-nope-1 'unknown record name: claude-nope-1'
+[ ! -e "$impl_er/methods" ]
+# The optional case name must be a case of the set: a shared case or an unknown name stops it, before
+# the methods file is written; a case of the set is the only one to stage.
+mkdir -p "$impl_tmp/root-case"
+impl_root_fails sharedcase "$impl_tmp/root-case" python 'claude-opus-5-5' 'sharedctl is a shared case' sharedctl
+impl_root_fails nocase "$impl_tmp/root-case" python 'claude-opus-5-5' 'no case nosuch in the set python' nosuch
+impl_root_run onecase "$impl_tmp/root-case" python 'claude-opus-5-5' demo
+grep -Fx 'eval impl root: stage python: demo' "$impl_tmp/root-onecase.out"
+impl_root_run first "$impl_er" python 'claude-opus-5-5,codex'
+[ "$(cat "$impl_er/methods")" = "$(printf '%s\n' claude-opus-5-5 codex)" ]
+grep -Fx 'eval impl root: methods: claude-opus-5-5 codex' "$impl_tmp/root-first.out"
+grep -Fx 'eval impl root: stage shared: sharedctl sharedctl2' "$impl_tmp/root-first.out"
+grep -Fx 'eval impl root: stage python: broken crosscopy demo keycopy leaky' "$impl_tmp/root-first.out"
+impl_root_fails othermethods "$impl_er" typescript codex 'use a new evaluation root'
+IMPL_SET=shared impl_stage shared1 "$impl_er/shared/sharedctl" sharedctl
+IMPL_SET=shared impl_stage shared2 "$impl_er/shared/sharedctl2" sharedctl2
+impl_root_run second "$impl_er" typescript 'codex,claude-opus-5-5'
+grep -Fx 'eval impl root: shared is already staged in this evaluation root; skip staging it' "$impl_tmp/root-second.out"
+grep -Fx 'eval impl root: stage typescript: other' "$impl_tmp/root-second.out"
+if grep -qF 'stage shared:' "$impl_tmp/root-second.out"; then
+  echo "eval impl root asked to stage shared twice in one <eval-root>" >&2
+  exit 1
+fi
+cp -R "$impl_er" "$impl_tmp/root-stale"
+chmod -R u+w "$impl_tmp/root-stale"
+printf '%s\n' 'x' >> "$impl_tmp/root-stale/shared/sharedctl/raw/freeze.sha256"
+impl_root_fails stale "$impl_tmp/root-stale" typescript 'claude-opus-5-5,codex' 'staged from another freeze'
+cp -R "$impl_er" "$impl_tmp/root-partial"
+chmod -R u+w "$impl_tmp/root-partial"
+rm -rf "$impl_tmp/root-partial/shared/sharedctl"
+impl_root_fails partial "$impl_tmp/root-partial" typescript 'claude-opus-5-5,codex' 'the shared run of sharedctl is missing'
+# An empty shared run directory is not a staged run: the root block still asks to stage shared.
+mkdir -p "$impl_tmp/root-empty/shared/sharedctl"
+impl_root_run emptyshared "$impl_tmp/root-empty" python claude-opus-5-5
+grep -Fx 'eval impl root: stage shared: sharedctl sharedctl2' "$impl_tmp/root-emptyshared.out"
+mkdir -p "$impl_tmp/root-nomethods/shared/sharedctl/raw"
+impl_root_fails nomethods "$impl_tmp/root-nomethods" python '' 'the methods file of the evaluation root is missing'
+mkdir -p "$impl_tmp/root-all"
+impl_root_run all "$impl_tmp/root-all" python ''
+[ "$(cat "$impl_tmp/root-all/methods")" = "$(printf '%s\n' claude-opus-5-5 claude-fable-5-2 codex claude-unused-0-0 tool-x opus-5-5)" ]
+# The proposal pre-check: candidates for a set only when its runs and every shared run sit directly
+# under the same <eval-root>, all frozen, and shared holds every record name the set was measured with.
+impl_block '# eval impl proposal-check:' 'PY' "$impl_tmp/pc.tpl"
+impl_pc() {  # impl_pc <name> <eval-root> <set>
+  sed -e "s|<repo>|$fake2|g" -e "s|<eval-root>|$2|g" -e "s|<set>|$3|g" "$impl_tmp/pc.tpl" > "$impl_tmp/pc-$1.sh"
+  bash "$impl_tmp/pc-$1.sh" > "$impl_tmp/pc-$1.out" 2> "$impl_tmp/pc-$1.err"
+}
+impl_pc_fails() {  # impl_pc_fails <name> <eval-root> <set> <expected stderr>
+  if impl_pc "$1" "$2" "$3"; then
+    echo "eval impl proposal-check passed: $1" >&2
+    exit 1
+  fi
+  grep -F -- "$4" "$impl_tmp/pc-$1.err" || { echo "eval impl proposal-check $1 stopped for another reason: $(cat "$impl_tmp/pc-$1.err")" >&2; exit 1; }
+}
+impl_pr="$impl_tmp/pc-root"
+mkdir -p "$impl_pr/python/demo/raw" "$impl_pr/shared/sharedctl/raw" "$impl_pr/shared/sharedctl2/raw"
+printf '%s\n' claude-opus-5-5 codex > "$impl_pr/methods"
+for impl_r in "$impl_pr/python/demo" "$impl_pr/shared/sharedctl" "$impl_pr/shared/sharedctl2"; do
+  : > "$impl_r/raw/SHA256SUMS"
+  impl_s=$(basename "$(dirname "$impl_r")")
+  cp "$fi2/sets/$impl_s/freeze.sha256" "$impl_r/raw/freeze.sha256"
+  printf '%s\n' "$impl_answer" > "$impl_r/raw/$(basename "$impl_r")-claude-opus-5-5-t1.md"
+  impl_meta "$impl_r/raw/$(basename "$impl_r")-claude-opus-5-5-t1.meta.md" claude-opus-5-5
+done
+impl_pc ok "$impl_pr" python
+grep -Fx 'eval impl proposal-check: ok python (claude-opus-5-5)' "$impl_tmp/pc-ok.out"
+# Cases of the set without a run are listed (a case name may narrow a measurement), not a stop.
+grep -Fx 'eval impl proposal-check: python has no run of: broken, crosscopy, keycopy, leaky' "$impl_tmp/pc-ok.out"
+impl_pc_fails shared "$impl_pr" shared 'pick one language set'
+impl_pc_copy() {  # impl_pc_copy <name>: a copy of the pre-check root
+  rm -rf "$impl_tmp/pc-$1-root"
+  cp -R "$impl_pr" "$impl_tmp/pc-$1-root"
+}
+impl_pc_copy noshared
+rm -rf "$impl_tmp/pc-noshared-root/shared"
+impl_pc_fails noshared "$impl_tmp/pc-noshared-root" python 'shared was not measured in this evaluation root'
+impl_pc_copy partial
+rm -rf "$impl_tmp/pc-partial-root/shared/sharedctl"
+impl_pc_fails partial "$impl_tmp/pc-partial-root" python 'shared has no run of sharedctl'
+impl_pc_copy unfrozen
+rm "$impl_tmp/pc-unfrozen-root/shared/sharedctl/raw/SHA256SUMS"
+impl_pc_fails unfrozen "$impl_tmp/pc-unfrozen-root" python 'is not frozen'
+impl_pc_copy methods
+printf '%s\n' "$impl_answer" > "$impl_tmp/pc-methods-root/python/demo/raw/demo-codex-t1.md"
+impl_pc_fails methods "$impl_tmp/pc-methods-root" python 'shared lacks the record names: codex'
+# Every shared case must hold the record name, not just one of them.
+impl_pc_copy intersect
+printf '%s\n' "$impl_answer" > "$impl_tmp/pc-intersect-root/python/demo/raw/demo-codex-t1.md"
+printf '%s\n' "$impl_answer" > "$impl_tmp/pc-intersect-root/shared/sharedctl/raw/sharedctl-codex-t1.md"
+impl_pc_fails intersect "$impl_tmp/pc-intersect-root" python 'shared lacks the record names: codex'
+impl_pc_copy outside
+for impl_r in python/demo shared/sharedctl shared/sharedctl2; do
+  printf '%s\n' "$impl_answer" > "$impl_tmp/pc-outside-root/$impl_r/raw/${impl_r#*/}-claude-fable-5-2-t1.md"
+done
+impl_pc_fails outside "$impl_tmp/pc-outside-root" python 'record names outside the methods file of the evaluation root: claude-fable-5-2'
+impl_pc_copy unknown
+printf '%s\n' "$impl_answer" > "$impl_tmp/pc-unknown-root/python/demo/raw/demo-claude-haiku-9-t1.md"
+impl_pc_fails unknown "$impl_tmp/pc-unknown-root" python 'demo-claude-haiku-9-t1.md'
+# Each run must be a case of its set, staged from that set's current freeze; 既製品 trials stop it.
+impl_pc_copy stale
+printf '%s\n' 'x' >> "$impl_tmp/pc-stale-root/shared/sharedctl2/raw/freeze.sha256"
+impl_pc_fails stale "$impl_tmp/pc-stale-root" python 'shared/sharedctl2 was staged from another freeze'
+impl_pc_copy nocopy
+rm "$impl_tmp/pc-nocopy-root/python/demo/raw/freeze.sha256"
+impl_pc_fails nocopy "$impl_tmp/pc-nocopy-root" python 'cannot read python/demo/raw/freeze.sha256'
+impl_pc_copy notacase
+cp -R "$impl_tmp/pc-notacase-root/python/demo" "$impl_tmp/pc-notacase-root/python/zzz"
+impl_pc_fails notacase "$impl_tmp/pc-notacase-root" python 'python/zzz is not a case of the set python'
+impl_pc_copy tool
+printf '%s\n' tool-x >> "$impl_tmp/pc-tool-root/methods"
+for impl_r in python/demo shared/sharedctl shared/sharedctl2; do
+  printf '%s\n' "$impl_answer" > "$impl_tmp/pc-tool-root/$impl_r/raw/${impl_r#*/}-tool-x-t1.md"
+done
+impl_pc_fails tool "$impl_tmp/pc-tool-root" python 'demo-tool-x-t1.md: 既製品 trials are not checked yet'
+impl_pc_copy noset
+rm -rf "$impl_tmp/pc-noset-root/python"
+impl_pc_fails noset "$impl_tmp/pc-noset-root" python 'python was not measured in this evaluation root'
+# With no key file under any set (empty files hold no answer), the staging and both extracts stop
+# instead of checking against an empty list.
+fake2e="$impl_tmp/repo-nokeys"
+cp -R "$fake2" "$fake2e"
+chmod -R u+w "$fake2e"
+find "$fake2e/tests/eval/impl/sets" -path '*/keys/*' -type f -exec sh -c ': > "$1"' _ {} \;
+rm "$fake2e"/tests/eval/impl/sets/*/freeze.sha256
+IMPL_REPO="$fake2e" impl_freeze_cases
+git -C "$fake2e" add -A
+git -C "$fake2e" -c user.name=t -c user.email=t@example.com commit -qm 'empty keys'
+mkdir -p "$impl_tmp/run-nokeys"
+# The root block checks that the freezes it will need exist and are committed before it writes the
+# methods file: shared (when it still has to be staged) and the measured set.
+mkdir -p "$impl_tmp/root-nofreeze"
+IMPL_REPO="$fake2e" impl_root_fails sharednofreeze "$impl_tmp/root-nofreeze" python claude-opus-5-5 'shared is not frozen'
+IMPL_REPO="$fake2e" IMPL_SET=shared impl_freeze_cases
+IMPL_REPO="$fake2e" impl_root_fails sharedfreezeuncommitted "$impl_tmp/root-nofreeze" python claude-opus-5-5 'sets/shared/freeze.sha256 is not committed'
+# Added to the index but not committed is still not committed (HEAD is what counts).
+git -C "$fake2e" add tests/eval/impl/sets/shared/freeze.sha256
+IMPL_REPO="$fake2e" impl_root_fails sharedfreezeindexed "$impl_tmp/root-nofreeze" python claude-opus-5-5 'sets/shared/freeze.sha256 is not committed'
+git -C "$fake2e" -c user.name=t -c user.email=t@example.com commit -qm 'freeze shared'
+# A committed freeze changed in the working tree stops it too.
+cp "$fake2e/tests/eval/impl/sets/python/freeze.sha256" "$impl_tmp/freeze.keep"
+printf '%s\n' 'x' >> "$fake2e/tests/eval/impl/sets/python/freeze.sha256"
+IMPL_REPO="$fake2e" impl_root_fails freezechanged "$impl_tmp/root-nofreeze" python claude-opus-5-5 'sets/python/freeze.sha256 differs from the committed one'
+cp "$impl_tmp/freeze.keep" "$fake2e/tests/eval/impl/sets/python/freeze.sha256"
+IMPL_REPO="$fake2e" impl_root_fails setnofreeze "$impl_tmp/root-nofreeze" typescript claude-opus-5-5 'typescript is not frozen'
+IMPL_REPO="$fake2e" impl_root_run frozen "$impl_tmp/root-nofreeze" python claude-opus-5-5
+[ -f "$impl_tmp/root-nofreeze/methods" ]
+IMPL_REPO="$fake2e" impl_fill "$impl_tmp/stage.tpl" "$impl_tmp/stage-nokeys.sh" "$impl_tmp/run-nokeys" demo
+if PATH="$eval_tmp/bin:$PATH" bash "$impl_tmp/stage-nokeys.sh" 2> "$impl_tmp/stage-nokeys.err"; then
+  echo "eval impl staging ran with no key file" >&2
+  exit 1
+fi
+grep -F 'no key files under tests/eval/impl/sets' "$impl_tmp/stage-nokeys.err"
+impl_nk="$impl_tmp/run-nokeys-extract"
+mkdir -p "$impl_nk/input" "$impl_nk/local" "$impl_nk/raw"
+cp "$impl_run/local/demo-claude-opus-5-5-t1.jsonl" "$impl_nk/local/demo-t1.jsonl"
+cp "$impl_run/local/demo-codex-t1.jsonl" "$impl_run/local/demo-codex-t1.last.txt" "$impl_nk/local/"
+EVAL_REPO="$fake2e" eval_fill "$eval_tmp/extract.tpl" "$impl_tmp/extract-nokeys.sh" "$impl_nk"
+sed -i.bak -e "s|<case>|demo|g" -e "s|<trial>|1|g" "$impl_tmp/extract-nokeys.sh"
+if bash "$impl_tmp/extract-nokeys.sh" > /dev/null 2> "$impl_tmp/extract-nokeys.err"; then
+  echo "eval extract ran with no key file" >&2
+  exit 1
+fi
+grep -F 'no key files under tests/eval/impl/sets' "$impl_tmp/extract-nokeys.err"
+IMPL_REPO="$fake2e" impl_fill "$impl_tmp/codex.tpl" "$impl_tmp/codex-nokeys.sh" "$impl_nk" demo 1
+if bash "$impl_tmp/codex-nokeys.sh" > /dev/null 2> "$impl_tmp/codex-nokeys.err"; then
+  echo "eval codex extract ran with no key file" >&2
+  exit 1
+fi
+grep -F 'no key files under tests/eval/impl/sets' "$impl_tmp/codex-nokeys.err"
+[ -z "$(ls "$impl_nk/raw")" ]
 printf '%s\n' 'changed' >> "$fi2/rubric.md"
 EVAL_REPO="$fake2" eval_fill "$eval_tmp/verify.tpl" "$impl_tmp/verify.sh" "$impl_run" demo "$impl_sums"
 if bash "$impl_tmp/verify.sh" 2> "$impl_tmp/verify.err"; then
