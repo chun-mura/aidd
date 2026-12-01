@@ -63,19 +63,27 @@ grep -F -- '`other` を含む、または分類できない (根拠を `report.m
 grep -F -- '| `claude-opus-5-5` | anthropic |' "$command_file"
 # Owner decision 2026-11-30 (#238 unit C): the eval impl v2 result widens claude-opus-5-5 to all six
 # evaluated change kinds, including diffs whose invariants are not stated; sonnet stays out.
+# Owner decision 2026-12-01 (v3 unit C): the eval impl v3 result adds feature_extension and JavaScript,
+# so claude-opus-5-5 covers 7 kinds x Python/TypeScript/JavaScript; fable stays out.
+test -f "$repo_root/tests/eval/results/2026-11-30-impl.md"
 test -f "$repo_root/tests/eval/results/2026-11-29-impl.md"
+test -f "$repo_root/tests/eval/results/2026-11-25-impl.md"
 opus_row=$(grep -F -- '| `claude-opus-5-5` | anthropic |' "$command_file")
-for kind in boundary exception_handling rename refactor input_validation resource_handling; do
+for kind in boundary exception_handling rename refactor input_validation resource_handling feature_extension; do
   grep -F -- "\`$kind\`" <<<"$opus_row"
 done
-grep -F -- 'tests/eval/results/2026-11-29-impl.md' <<<"$opus_row"
-grep -F -- 'Python・TypeScript' <<<"$opus_row"
+grep -F -- 'tests/eval/results/2026-11-30-impl.md' <<<"$opus_row"
+grep -F -- 'Python・TypeScript・JavaScript' <<<"$opus_row"
 grep -F -- 'Claude Code 2.1.332' <<<"$opus_row"
 grep -F -- '主レビューだけ' <<<"$opus_row"
-grep -F -- '`change_kinds` の要素は `boundary` / `exception_handling` / `rename` / `refactor` / `input_validation` / `resource_handling` / `other`' "$command_file"
+grep -F -- '`change_kinds` の要素は `boundary` / `exception_handling` / `rename` / `refactor` / `input_validation` / `resource_handling` / `feature_extension` / `other`' "$command_file"
 grep -F -- '`change_kinds` が空でなく、`other` を含まず、すべてがレビュー担当のモデルの行の「評価した変更の種類」に入るときだけ満たす' "$command_file"
 if grep -F -- '| `claude-sonnet-5-5` |' "$command_file"; then
   echo "claude-sonnet-5-5 was not a candidate in eval impl v2 (#238)" >&2
+  exit 1
+fi
+if grep -F -- '| `claude-fable-5-2` |' "$command_file"; then
+  echo "claude-fable-5-2 was not a candidate in eval impl v3" >&2
   exit 1
 fi
 if grep -F -- '変更が `boundary` / `exception_handling` だけのとき' "$command_file" ||
@@ -83,18 +91,24 @@ if grep -F -- '変更が `boundary` / `exception_handling` だけのとき' "$co
   echo "the v1-only change kinds must not come back (#238)" >&2
   exit 1
 fi
-grep -F -- '新しい機能に付けた検証は `input_validation` と `other` の両方を記録する' "$command_file"
+grep -F -- '新しい機能に付けた検証は `input_validation` と、その機能の種類 (`feature_extension` か `other`) の両方を記録する' "$command_file"
+grep -F -- '認可・権限、並行処理、新しい外部連携 (ネットワーク・外部サービス・子プロセス)、永続化の形式 (スキーマ・ファイル形式) の変更のどれかを含むものは `other`' "$command_file"
 # Coordinator decision 2026-11-30 (#238): language is a within condition, size is not.
-grep -F -- '- **評価した言語**: 差分で変わったコードのファイルがすべて `.py` (Python)・`.ts`・`.tsx` (TypeScript) で、少なくとも1つある' "$command_file"
+grep -F -- '- **評価した言語**: 差分で変わったコードのファイルがすべて `.py` (Python)・`.ts`・`.tsx` (TypeScript)・`.js` (JavaScript) で、少なくとも1つある' "$command_file"
+# v3 measured only .js; other JavaScript extensions stay outside the evaluated range.
+grep -F -- '`.py`・`.ts`・`.tsx`・`.js` 以外 (`.jsx`・`.mjs`・`.cjs`・' "$command_file"
 grep -F -- '拡張子が `.md`・`.txt`・`.rst`・`.json`・`.yaml`・`.yml`・`.toml`・`.ini`・`.cfg`・`.lock` のファイルと、拡張子の無い `LICENSE`・`README`・`CHANGELOG`' "$command_file"
 grep -F -- '言語は判定の条件にし、規模 (ファイル数・差分の行数) と版は判定の条件にしない' "$command_file"
 if grep -F -- '版 1 のときと同じく判定の条件にしない' "$command_file"; then
   echo "language is now a within condition (#238)" >&2
   exit 1
 fi
-grep -F -- 'シード検出は3つの方式とも全試行で満点だった (天井)' "$command_file"
+grep -F -- 'シード検出は3つの方式とも全試行で満点だった (天井。例外は契約違反で読めなかった `claude-fable-5-2` の loader-swallow t1 の1試行だけ)' "$command_file"
+grep -F -- '組によっては「明示」の欠陥ありケースでしか測っていない' "$command_file"
 grep -F -- '検出の難しさは測れていない' "$command_file"
-grep -F -- 'EH-D2 (extract-helper-order) は codex だけが誤検出した (3試行すべて major)' "$command_file"
+grep -F -- '対照の refactor-control の t2 でデコイ RF-D3 を major と指摘して止めた (codex だけ)' "$command_file"
+grep -F -- '(変更の種類, 言語) の組ごとの根拠は欠陥ありケース1件 × 3試行だけである' "$command_file"
+grep -F -- '現行は `9` (`8` からの変更: `review_independence.evaluated_scope.change_kinds` の値に `feature_extension` を加えた' "$command_file"
 grep -F -- '評価した範囲の外の同種・系列不明の独立レビュー (`evaluated_scope.within` が `true` でない)' "$command_file"
 grep -F -- '同種・系列不明の場合は評価した範囲の内側 (`review_independence.evaluated_scope.within` が `true`' <<<"$(grep -F -- '`--reviewer codex` と `--reviewer claude` は同じ規則で判定する' "$command_file")"
 design_doc="$repo_root/docs/superpowers/specs/2026-11-28-autonomous-review-independence-design.md"
@@ -587,7 +601,7 @@ grep -F -- 'Bash ツールの `timeout` パラメータ' "$command_file"
 grep -F -- 'codex login status < /dev/null' "$command_file"
 grep -F -- '--output-last-message' "$command_file"
 grep -F -- '`proceeding` を含む警告は失敗ではない' "$command_file"
-grep -F -- '現行は `8`' "$command_file"
+grep -F -- '現行は `9`' "$command_file"
 # Evidence bound to the reviewed diff and to a finished review (#122); tool-reminder.sh reads it.
 grep -F -- '| `human_required_reason` | string / null | 必須 |' "$command_file"
 grep -F -- '`review_incomplete` はレビューが成立していない' "$command_file"
@@ -1434,7 +1448,7 @@ grep -F -- 'このセッションでの自己レビューに代えない' "$comm
 grep -F -- '| 条件 | キー | 満たす場合 (`--reviewer codex`) | 満たす場合 (`--reviewer claude`) |' "$command_file"
 grep -F -- '`established` が `true` でない run は、レビュー担当に関わらず `human_required` (`human_required_reason` は `review_incomplete`) とし、`auto_merge_eligible` にしない' "$command_file"
 grep -F -- '`--reviewer claude` では `model_relation` を `different` にしない' "$command_file"
-grep -F -- '現行は `8`' "$command_file"
+grep -F -- '現行は `9`' "$command_file"
 # every claude -p the skill prescribes carries a budget
 python3 - "$command_file" <<'BUDGET'
 import re, sys
