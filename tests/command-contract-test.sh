@@ -1279,6 +1279,7 @@ grep -F -- '`/aidd:eval impl <set> [--method <記録名>[,<記録名>...]] [ケ�
 grep -F -- '`<set>` を省いた・`shared` を指定した・`shared` のケース名だけを指定したときは、測らずに止まり、測るセットを AskUserQuestion で聞く' "$eval_command"
 grep -F -- '`--method` に `methods.md` に無い記録名があれば、測らずに止まる' "$eval_command"
 grep -F -- '`tests/eval/results/<run-id>/<set>/<case>/`' "$eval_command"
+grep -F -- '承認した上限は `<eval-root>` 全体に掛かる (spend は、同じ `<eval-root>` で測った `shared` と前に測ったセットの試行も数える)' "$eval_command"
 grep -F -- '版: 4 (設計 `docs/superpowers/specs/2026-12-01-eval-impl-v4-design.md`)' "$impl_rubric"
 grep -F -- '## 言語と拡張子の対応表' "$impl_rubric"
 grep -F -- 'その言語のセットの対照すべてと、同じ結果ファイルに記録した `shared` の対照すべてを、全試行で正しく通過する' "$impl_rubric"
@@ -1466,6 +1467,7 @@ impl_case typescript other BRIEF_TEXT '    return 3'
 impl_case python crosscopy BRIEF_TEXT '    return 2'
 cp "$fi2/sets/typescript/keys/other.md" "$fi2/sets/python/cases/crosscopy/before/notes.md"
 impl_case shared sharedctl BRIEF_TEXT '    return 4'
+impl_case shared sharedctl2 BRIEF_TEXT '    return 5'
 mkdir -p "$fake2/scripts"
 cp "$repo_root/scripts/redact-local-paths.py" "$fake2/scripts/redact-local-paths.py"
 git -C "$fake2" init -q
@@ -1879,15 +1881,19 @@ cp "$impl_tmp/methods.keep" "$fi2/methods.md"
 # must pass the same record names, and skips shared only when every shared run was staged from the
 # current shared freeze.
 impl_block '# eval impl root:' 'PY' "$impl_tmp/root.tpl"
-impl_root_run() {  # impl_root_run <name> <eval-root> <set> <methods>
-  sed -e "s|<repo>|$fake2|g" -e "s|<eval-root>|$2|g" -e "s|<set>|$3|g" -e "s|<methods>|$4|g" "$impl_tmp/root.tpl" > "$impl_tmp/root-$1.sh"
+impl_root_run() {  # impl_root_run <name> <eval-root> <set> <methods> [case]; the repository is $IMPL_REPO (default fake2)
+  sed -e "s|<repo>|${IMPL_REPO:-$fake2}|g" -e "s|<eval-root>|$2|g" -e "s|<set>|$3|g" -e "s|<methods>|$4|g" -e "s|<case>|${5-}|g" \
+    "$impl_tmp/root.tpl" > "$impl_tmp/root-$1.sh"
   bash "$impl_tmp/root-$1.sh" > "$impl_tmp/root-$1.out" 2> "$impl_tmp/root-$1.err"
 }
-impl_root_fails() {  # impl_root_fails <name> <eval-root> <set> <methods> <expected stderr>
-  if impl_root_run "$1" "$2" "$3" "$4"; then
+impl_root_fails() {  # impl_root_fails <name> <eval-root> <set> <methods> <expected stderr> [case]
+  local had=no
+  [ ! -e "$2/methods" ] || had=yes
+  if impl_root_run "$1" "$2" "$3" "$4" "${6-}"; then
     echo "eval impl root did not stop: $1" >&2
     exit 1
   fi
+  [ "$had" = yes ] || [ ! -e "$2/methods" ] || { echo "eval impl root $1 wrote the methods file before stopping" >&2; exit 1; }
   grep -F -- "$5" "$impl_tmp/root-$1.err" || { echo "eval impl root $1 stopped for another reason: $(cat "$impl_tmp/root-$1.err")" >&2; exit 1; }
 }
 impl_er="$impl_tmp/root"
@@ -1897,13 +1903,21 @@ impl_root_fails sharedonly "$impl_er" shared claude-opus-5-5 'pick one language 
 impl_root_fails nosuchset "$impl_er" nosuch claude-opus-5-5 'no set nosuch'
 impl_root_fails unknownmethod "$impl_er" python claude-nope-1 'unknown record name: claude-nope-1'
 [ ! -e "$impl_er/methods" ]
+# The optional case name must be a case of the set: a shared case or an unknown name stops it, before
+# the methods file is written; a case of the set is the only one to stage.
+mkdir -p "$impl_tmp/root-case"
+impl_root_fails sharedcase "$impl_tmp/root-case" python 'claude-opus-5-5' 'sharedctl is a shared case' sharedctl
+impl_root_fails nocase "$impl_tmp/root-case" python 'claude-opus-5-5' 'no case nosuch in the set python' nosuch
+impl_root_run onecase "$impl_tmp/root-case" python 'claude-opus-5-5' demo
+grep -Fx 'eval impl root: stage python: demo' "$impl_tmp/root-onecase.out"
 impl_root_run first "$impl_er" python 'claude-opus-5-5,codex'
 [ "$(cat "$impl_er/methods")" = "$(printf '%s\n' claude-opus-5-5 codex)" ]
 grep -Fx 'eval impl root: methods: claude-opus-5-5 codex' "$impl_tmp/root-first.out"
-grep -Fx 'eval impl root: stage shared: sharedctl' "$impl_tmp/root-first.out"
+grep -Fx 'eval impl root: stage shared: sharedctl sharedctl2' "$impl_tmp/root-first.out"
 grep -Fx 'eval impl root: stage python: broken crosscopy demo keycopy leaky' "$impl_tmp/root-first.out"
 impl_root_fails othermethods "$impl_er" typescript codex 'use a new evaluation root'
 IMPL_SET=shared impl_stage shared1 "$impl_er/shared/sharedctl" sharedctl
+IMPL_SET=shared impl_stage shared2 "$impl_er/shared/sharedctl2" sharedctl2
 impl_root_run second "$impl_er" typescript 'codex,claude-opus-5-5'
 grep -Fx 'eval impl root: shared is already staged in this evaluation root; skip staging it' "$impl_tmp/root-second.out"
 grep -Fx 'eval impl root: stage typescript: other' "$impl_tmp/root-second.out"
@@ -1939,15 +1953,17 @@ impl_pc_fails() {  # impl_pc_fails <name> <eval-root> <set> <expected stderr>
   grep -F -- "$4" "$impl_tmp/pc-$1.err" || { echo "eval impl proposal-check $1 stopped for another reason: $(cat "$impl_tmp/pc-$1.err")" >&2; exit 1; }
 }
 impl_pr="$impl_tmp/pc-root"
-mkdir -p "$impl_pr/python/demo/raw" "$impl_pr/shared/sharedctl/raw"
+mkdir -p "$impl_pr/python/demo/raw" "$impl_pr/shared/sharedctl/raw" "$impl_pr/shared/sharedctl2/raw"
 printf '%s\n' claude-opus-5-5 codex > "$impl_pr/methods"
-for impl_r in "$impl_pr/python/demo" "$impl_pr/shared/sharedctl"; do
+for impl_r in "$impl_pr/python/demo" "$impl_pr/shared/sharedctl" "$impl_pr/shared/sharedctl2"; do
   : > "$impl_r/raw/SHA256SUMS"
   printf '%s\n' "$impl_answer" > "$impl_r/raw/$(basename "$impl_r")-claude-opus-5-5-t1.md"
   impl_meta "$impl_r/raw/$(basename "$impl_r")-claude-opus-5-5-t1.meta.md" claude-opus-5-5
 done
 impl_pc ok "$impl_pr" python
 grep -Fx 'eval impl proposal-check: ok python (claude-opus-5-5)' "$impl_tmp/pc-ok.out"
+# Cases of the set without a run are listed (a case name may narrow a measurement), not a stop.
+grep -Fx 'eval impl proposal-check: python has no run of: broken, crosscopy, keycopy, leaky' "$impl_tmp/pc-ok.out"
 impl_pc_fails shared "$impl_pr" shared 'pick one language set'
 impl_pc_copy() {  # impl_pc_copy <name>: a copy of the pre-check root
   rm -rf "$impl_tmp/pc-$1-root"
@@ -1965,8 +1981,13 @@ impl_pc_fails unfrozen "$impl_tmp/pc-unfrozen-root" python 'is not frozen'
 impl_pc_copy methods
 printf '%s\n' "$impl_answer" > "$impl_tmp/pc-methods-root/python/demo/raw/demo-codex-t1.md"
 impl_pc_fails methods "$impl_tmp/pc-methods-root" python 'shared lacks the record names: codex'
+# Every shared case must hold the record name, not just one of them.
+impl_pc_copy intersect
+printf '%s\n' "$impl_answer" > "$impl_tmp/pc-intersect-root/python/demo/raw/demo-codex-t1.md"
+printf '%s\n' "$impl_answer" > "$impl_tmp/pc-intersect-root/shared/sharedctl/raw/sharedctl-codex-t1.md"
+impl_pc_fails intersect "$impl_tmp/pc-intersect-root" python 'shared lacks the record names: codex'
 impl_pc_copy outside
-for impl_r in python/demo shared/sharedctl; do
+for impl_r in python/demo shared/sharedctl shared/sharedctl2; do
   printf '%s\n' "$impl_answer" > "$impl_tmp/pc-outside-root/$impl_r/raw/${impl_r#*/}-claude-fable-5-2-t1.md"
 done
 impl_pc_fails outside "$impl_tmp/pc-outside-root" python 'record names outside the methods file of the evaluation root: claude-fable-5-2'
@@ -1987,6 +2008,17 @@ IMPL_REPO="$fake2e" impl_freeze_cases
 git -C "$fake2e" add -A
 git -C "$fake2e" -c user.name=t -c user.email=t@example.com commit -qm 'empty keys'
 mkdir -p "$impl_tmp/run-nokeys"
+# The root block checks that the freezes it will need exist and are committed before it writes the
+# methods file: shared (when it still has to be staged) and the measured set.
+mkdir -p "$impl_tmp/root-nofreeze"
+IMPL_REPO="$fake2e" impl_root_fails sharednofreeze "$impl_tmp/root-nofreeze" python claude-opus-5-5 'shared is not frozen'
+IMPL_REPO="$fake2e" IMPL_SET=shared impl_freeze_cases
+IMPL_REPO="$fake2e" impl_root_fails sharedfreezeuncommitted "$impl_tmp/root-nofreeze" python claude-opus-5-5 'sets/shared/freeze.sha256 is not committed'
+git -C "$fake2e" add tests/eval/impl/sets/shared/freeze.sha256
+git -C "$fake2e" -c user.name=t -c user.email=t@example.com commit -qm 'freeze shared'
+IMPL_REPO="$fake2e" impl_root_fails setnofreeze "$impl_tmp/root-nofreeze" typescript claude-opus-5-5 'typescript is not frozen'
+IMPL_REPO="$fake2e" impl_root_run frozen "$impl_tmp/root-nofreeze" python claude-opus-5-5
+[ -f "$impl_tmp/root-nofreeze/methods" ]
 IMPL_REPO="$fake2e" impl_fill "$impl_tmp/stage.tpl" "$impl_tmp/stage-nokeys.sh" "$impl_tmp/run-nokeys" demo
 if PATH="$eval_tmp/bin:$PATH" bash "$impl_tmp/stage-nokeys.sh" 2> "$impl_tmp/stage-nokeys.err"; then
   echo "eval impl staging ran with no key file" >&2

@@ -495,19 +495,19 @@ echo "eval impl freeze-cases: freeze.sha256 sha256 $(shasum -a 256 "$impl/$dir/f
 
 **I2. 準備 (メイン)** — この評価の親ディレクトリ `<eval-root>` を1つ作り (`mktemp -d "${TMPDIR:-/tmp}/aidd-eval-impl.XXXXXX"` など。1つの `<eval-root>` が1つの結果ファイルの測定になる)、その下にケースごとの run ディレクトリを作る (セットのケースは `<eval-root>/<set>/<case>`、共通の対照は `<eval-root>/shared/<case>`。下の先行確認は `<eval-root>/precheck-<case>`。ケースの間で `input/` を共有しない。費用の集計と再開は `<eval-root>` の下を数える)。同種と異種は同じ run の同じ `input/` と同じプロンプトでレビューする。
 
-まず次のブロックの `<repo>`・`<eval-root>`・`<set>`・`<methods>` (`--method` の値。省いたときは空) を置き換えて実行する。`<set>` が空・`shared`・どのセットにも無い名前、`<methods>` に `methods.md` に無い記録名があれば、何も書かずに止まる。`shared` は1つの `<eval-root>` で1回だけ準備し、同じ `<eval-root>` で測る全セットがその結果を使う。最初の実行は、測る記録名の集合を `<eval-root>/methods` に書く (`shared` の run は全試行の後に凍結され、試行を足せないため)。同じ `<eval-root>` で次のセットを測るときは、同じ記録名の集合でなければ止まる (別の `--method` で測るときは、新しい `<eval-root>` で `shared` と一緒に測る。別の結果ファイルにしたいセットも同じ)。`shared` の run がある場合は、`shared` の全ケースの `raw/freeze.sha256` が今の `sets/shared/freeze.sha256` と一致するときだけ、準備を飛ばすと表示する。一部のケースしか無い・一致しないときは止まる。表示された `stage <set>:`・`stage shared:` のケースごとに、その次のブロック (準備) を実行する。
+まず次のブロックの `<repo>`・`<eval-root>`・`<set>`・`<methods>` (`--method` の値。省いたときは空)・`<case>` (ケース名。省いたときは空) を置き換えて実行する。`<set>` が空・`shared`・どのセットにも無い名前、`<methods>` に `methods.md` に無い記録名、`<case>` がそのセットのケースでない (`shared` のケース名・どこにも無い名前)、そのセットの凍結か (まだ準備していなければ) `shared` の凍結が無い・コミットされていない、のどれかなら、何も書かずに止まる。`shared` は1つの `<eval-root>` で1回だけ準備し、同じ `<eval-root>` で測る全セットがその結果を使う。最初の実行は、測る記録名の集合を `<eval-root>/methods` に書く (`shared` の run は全試行の後に凍結され、試行を足せないため)。同じ `<eval-root>` で次のセットを測るときは、同じ記録名の集合でなければ止まる (別の `--method` で測るときは、新しい `<eval-root>` で `shared` と一緒に測る。別の結果ファイルにしたいセットも同じ)。`shared` の run がある場合は、`shared` の全ケースの `raw/freeze.sha256` が今の `sets/shared/freeze.sha256` と一致するときだけ、準備を飛ばすと表示する。一部のケースしか無い・一致しないときは止まる。表示された `stage <set>:`・`stage shared:` のケースごとに、その次のブロック (準備) を実行する。
 
 ```bash
 # eval impl root: check <set> and the record names (--method) against methods.md and <eval-root>/methods, and say which cases to stage
-python3 -I - '<repo>' '<eval-root>' '<set>' '<methods>' <<'PY'
-import os, re, sys
+python3 -I - '<repo>' '<eval-root>' '<set>' '<methods>' '<case>' <<'PY'
+import os, re, subprocess, sys
 
 
 def fail(why):
     sys.exit(f"eval impl root: {why}")
 
 
-repo, root, name, chosen = os.path.realpath(sys.argv[1]), sys.argv[2], sys.argv[3], sys.argv[4]
+repo, root, name, chosen, one = os.path.realpath(sys.argv[1]), sys.argv[2], sys.argv[3], sys.argv[4], sys.argv[5]
 impl = os.path.join(repo, "tests", "eval", "impl")
 if name in ("", "shared") or not re.fullmatch(r"[a-z0-9-]+", name):
     fail(f"pick one language set, not {name!r} (shared alone gives no candidates)")
@@ -539,6 +539,10 @@ if not own:
     fail(f"no set {name} (no cases under tests/eval/impl/sets/{name}/cases)")
 if not shared:
     fail("no shared cases under tests/eval/impl/sets/shared/cases")
+if one:
+    if one not in own:
+        fail(f"{one} is a shared case; give a case of the set {name}" if one in shared else f"no case {one} in the set {name}")
+    own = [one]
 if not os.path.isdir(root):
     fail(f"{root} is not a directory")
 listed, shared_root = os.path.join(root, "methods"), os.path.join(root, "shared")
@@ -564,6 +568,19 @@ if staged:
             fail(f"the shared run of {c} is missing; use a new evaluation root")
         if got != frozen:
             fail(f"the shared run of {c} was staged from another freeze; use a new evaluation root")
+
+
+def committed(set_name):
+    rel = f"tests/eval/impl/sets/{set_name}/freeze.sha256"
+    if not os.path.isfile(os.path.join(repo, rel)):
+        fail(f"{set_name} is not frozen (no {rel})")
+    if subprocess.run(["git", "-C", repo, "ls-files", "--error-unmatch", rel], capture_output=True).returncode:
+        fail(f"sets/{set_name}/freeze.sha256 is not committed")
+
+
+committed(name)
+if not staged:
+    committed("shared")
 if not os.path.exists(listed):
     with open(listed, "x", encoding="utf-8") as fh:
         fh.write("\n".join(picked) + "\n")
@@ -688,7 +705,7 @@ echo "eval impl staging: ok ($run)"
 # end eval impl prompt
 ```
 
-**I3. 実行 (新しいセッション)** — 測るセットと `shared` の run ごとに (`shared` を飛ばした `<eval-root>` ではセットの run だけ)、試行ごとに、`<eval-root>/methods` に書いた記録名の行だけを `methods.md` の表の行の順に1回ずつ起動する (`<trial>` は 1 から。表の1行目の t1 → 2行目の t1 → … → 1行目の t2 → …)。どれも1回ずつ新しいセッションで、前の試行の文脈を持ち越さない。課金のある実行なので、ユーザーが推定コストを見て承認してから始める。承認では、`<budget>` (1試行の USD の上限) に加えて、同種の USD の合計の上限と、異種のトークン (`input_tokens` + `output_tokens`) の合計の上限を決めてもらう。
+**I3. 実行 (新しいセッション)** — 測るセットと `shared` の run ごとに (`shared` を飛ばした `<eval-root>` ではセットの run だけ)、試行ごとに、`<eval-root>/methods` に書いた記録名の行だけを `methods.md` の表の行の順に1回ずつ起動する (`<trial>` は 1 から。表の1行目の t1 → 2行目の t1 → … → 1行目の t2 → …)。どれも1回ずつ新しいセッションで、前の試行の文脈を持ち越さない。課金のある実行なので、ユーザーが推定コストを見て承認してから始める。承認では、`<budget>` (1試行の USD の上限) に加えて、同種の USD の合計の上限と、異種のトークン (`input_tokens` + `output_tokens`) の合計の上限を決めてもらう。承認した上限は `<eval-root>` 全体に掛かる (spend は、同じ `<eval-root>` で測った `shared` と前に測ったセットの試行も数える)。
 
 先行確認: 本実行の前に、欠陥ありケースを2件選び (できれば言語と不変条件の明示が違うもの)、`<eval-root>/precheck-<case>` で各方式1試行ずつ実行する。指標には数えない。1試行の実費用・`.meta.md` のメインのモデルが記録名と一致すること・異種のトークンの形 (`cached_input_tokens` が `input_tokens` に含まれるか) を確かめ、見積もりを直してユーザーに示し、本実行の承認を取り直す。異種のトークンが「不明」なら、本実行に進まず、異種の上限を時間 (600 秒 × 試行数) に替えるかをユーザーに聞く。
 
@@ -1067,7 +1084,7 @@ for case in sorted(cases):
 PY
 ```
 
-**提案の前の検査 (メイン)** — 提案を書く前に、測ったセットごとに次のブロックの `<repo>`・`<eval-root>`・`<set>` を置き換えて実行する。そのセットの run と `shared` の全ケースの run が同じ `<eval-root>` の直下にあり、どれも凍結済みで、`shared` の試行の記録名の集合がそのセットで測った記録名を含み、その記録名が `<eval-root>/methods` にあるときだけ通る。止まったら、そのセットの候補を出さず、表示された理由を結果に書く (`rubric.md` の「同じ測定」)。試行名は I5 の parse と同じく `methods.md` の記録名で読む。
+**提案の前の検査 (メイン)** — 提案を書く前に、測ったセットごとに次のブロックの `<repo>`・`<eval-root>`・`<set>` を置き換えて実行する。そのセットの run と `shared` の全ケースの run が同じ `<eval-root>` の直下にあり、どれも凍結済みで、そのセットで測った記録名が `shared` のどのケースの試行にもあり、その記録名が `<eval-root>/methods` にあるときだけ通る。止まったら、そのセットの候補を出さず、表示された理由を結果に書く (`rubric.md` の「同じ測定」)。そのセットのケースで run の無いもの (ケース名を付けて測ったときなど) は止まらずに一覧を表示するので、結果に書く。試行名は I5 の parse と同じく `methods.md` の記録名で読む。
 
 ```bash
 # eval impl proposal-check: before writing proposals for <set>, check that it and shared were measured in the same <eval-root> with the same record names
@@ -1096,18 +1113,28 @@ with open(os.path.join(impl, "methods.md"), encoding="utf-8") as fh:
 by_length = sorted(records, key=len, reverse=True)
 
 
-def measured(set_name, cases=None):
+def cases(set_name):
+    d = os.path.join(impl, "sets", set_name, "cases")
+    return sorted(c for c in os.listdir(d) if os.path.isdir(os.path.join(d, c))) if os.path.isdir(d) else []
+
+
+def measured(set_name, every):
+    """The record names measured in set_name: in every run of every case (every=True, shared), or in any run."""
     d = os.path.join(root, set_name)
     if not os.path.isdir(d):
         fail(f"{set_name} was not measured in this evaluation root")
     runs = sorted(r for r in os.listdir(d) if os.path.isdir(os.path.join(d, r, "raw")))
-    missing = sorted(set(cases or []) - set(runs))
-    if missing:
+    missing = sorted(set(cases(set_name)) - set(runs))
+    if missing and every:
         fail(f"{set_name} has no run of {', '.join(missing)} in this evaluation root")
     if not runs:
         fail(f"{set_name} has no run in this evaluation root")
-    found = set()
+    if missing:
+        print(f"eval impl proposal-check: {set_name} has no run of: {', '.join(missing)}")
+    per_run = []
     for r in runs:
+        found = set()
+        per_run.append(found)
         raw = os.path.join(d, r, "raw")
         if not os.path.isfile(os.path.join(raw, "SHA256SUMS")):
             fail(f"the run {set_name}/{r} is not frozen")
@@ -1119,16 +1146,13 @@ def measured(set_name, cases=None):
             if record is None:
                 fail(f"no record name of methods.md reads {set_name}/{r}/raw/{n}")
             found.add(record)
-    return found
+    return set.intersection(*per_run) if every else set.union(*per_run)
 
 
-shared_cases_dir = os.path.join(impl, "sets", "shared", "cases")
-shared_cases = sorted(c for c in os.listdir(shared_cases_dir) if os.path.isdir(os.path.join(shared_cases_dir, c))) \
-    if os.path.isdir(shared_cases_dir) else []
-if not shared_cases:
+if not cases("shared"):
     fail("no shared cases under tests/eval/impl/sets/shared/cases")
-own = measured(name)
-shared = measured("shared", shared_cases)
+own = measured(name, False)
+shared = measured("shared", True)
 try:
     with open(os.path.join(root, "methods"), encoding="utf-8") as fh:
         listed = set(fh.read().split())
