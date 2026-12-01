@@ -1,6 +1,6 @@
 # eval impl v4 U0: `/code-review` を非対話で隔離して動かせるかの先行確認 (P1〜P7) (#277)
 
-設計書 `docs/superpowers/specs/2026-12-01-eval-impl-v4-design.md` の3章「実装の前に確かめること (単位 U0)」の結果。**P2 は設計の条件のままでは満たせない** (一時の `CLAUDE_CONFIG_DIR` ではサインインできない)。3章の規則により、`code-review` を方式として採るかを所有者に上げ、U2 (#280)・U4 (#286) は所有者の判断まで止める。P1・P3・P5・P7 は満たした。P4 は数え方を変える必要がある (下の「所有者に知らせること」)。
+設計書 `docs/superpowers/specs/2026-12-01-eval-impl-v4-design.md` の3章「実装の前に確かめること (単位 U0)」の結果。**P2 は設計の条件のままでは満たせない** (一時の `CLAUDE_CONFIG_DIR` ではサインインできない)。3章の規則により、`code-review` を方式として採るかを所有者に上げ、#277 が先行する #279 (変換器)・#280 (方式の組み込み) と、それに続く #286 (測定) は所有者の判断まで止める。P1・P3・P5・P7 は満たした。P4 は数え方を変える必要がある (下の「所有者に知らせること・決めること」)。
 
 ## 条件
 
@@ -11,11 +11,11 @@
 | 対象 | 試行ごとに作り直す使い捨てのリポジトリ。scratchpad の下の専用ディレクトリに置いた (上のディレクトリに `CLAUDE.md`・`AGENTS.md`・`.claude/` が無いことを確かめた)。git は `GIT_CONFIG_NOSYSTEM=1`・`GIT_CONFIG_GLOBAL=/dev/null`・`init --template=`・`core.hooksPath=/dev/null`、author・committer・日時は固定。base のメッセージは `base`、head のメッセージは brief の全文 (`--cleanup=verbatim`) |
 | ケース | Python の小さな2関数 (`page_count`・`page_slice`) に、境界の欠陥1つ (seed)、欠陥6つと例外の握り潰し (multi)、docstring だけの変更 (clean)、目印のファイルを base に置いたもの (markers)。ほかに README の文言だけを変える別のリポジトリ (zero) |
 | 認証 | claude.ai のサインイン (キーチェーン)。init の `apiKeySource` は `none` |
-| 費用 | 下の全試行の `total_cost_usd` の合計は約 $1.4 (list 価格の換算。追加の請求ではない) |
+| 費用 | 全試行の `total_cost_usd` の合計は約 $1.27 (list 価格の換算。追加の請求ではない) |
 
 ## 決めた起動 (U2 の `# eval impl code-review repo:` のブロックに入れるもの)
 
-P2 が所有者の判断待ちなので、**この形は P2 の代案 (下の「P2 の代案」) を採る場合のもの**である。
+P2 が所有者の判断待ちなので、**この形は P2 の代案 (下の「P2 の代案」) を採る場合のもの**である。この形そのもの (版のバイナリ + 下の settings + 環境変数) で `/code-review high` を動かしたのは o71 の1回で、最後まで動き、シードを Important で指摘した ($0.13・15秒)。
 
 ```
 perl -e 'alarm <秒>; exec @ARGV' ~/.local/share/claude/versions/<版> -p "/code-review high <base>...<head>" \
@@ -33,7 +33,7 @@ perl -e 'alarm <秒>; exec @ARGV' ~/.local/share/claude/versions/<版> -p "/code
 |---|---|
 | `PATH`・`HOME`・`USER`・`LOGNAME`・`SHELL`・`TERM`・`LANG`・`LC_*` | 判定者のもの |
 | `HTTPS_PROXY`・`HTTP_PROXY`・`NO_PROXY` (小文字の形も)・`NODE_EXTRA_CA_CERTS`・`SSL_CERT_FILE` | 判定者のもの (あれば) |
-| `TMPDIR` | 作業コピーの外の、試行ごとの一時ディレクトリ (`<tmpw>`) |
+| `TMPDIR`・`CLAUDE_CODE_TMPDIR` | 作業コピーの外の、試行ごとの一時ディレクトリ (`<tmpw>`)。`CLAUDE_CODE_TMPDIR` で、CLI の一時ファイル (サブエージェントの出力など) も `<tmpw>` に入った (o71) |
 | `GIT_CONFIG_NOSYSTEM` | `1` |
 | `GIT_CONFIG_GLOBAL` | `/dev/null` |
 | `CLAUDE_CODE_SUBAGENT_MODEL` | `<モデル ID>` (`--model` と同じ値) |
@@ -43,7 +43,7 @@ perl -e 'alarm <秒>; exec @ARGV' ~/.local/share/claude/versions/<版> -p "/code
 
 `ANTHROPIC_*` は渡さない (既存の `--reviewer claude` のブロックとの違い。キーチェーンのサインインだけで動いた)。`CLAUDE_CONFIG_DIR` も渡さない (P2)。
 
-settings の全文 (`<repo>` は作業コピー、`<tmpw>` は上の一時ディレクトリ、`<HOME>` は利用者のホーム、`<eval-root>`・`<origin>` は U2 で、評価の生出力のディレクトリと元のリポジトリに置き換える。今回の試行では、生出力のディレクトリと、作業コピーの外に置いた目印のディレクトリを入れた):
+settings の全文 (`<repo>` は作業コピー、`<tmpw>` は上の一時ディレクトリ、`<HOME>` は利用者のホーム、`<origin>` は元のリポジトリ、`<eval-root>` は評価の生出力のディレクトリ。どれも絶対パスに置き換える。今回の試行では、`<eval-root>` の位置に生出力のディレクトリと、作業コピーの外に置いた目印のディレクトリを入れた):
 
 ```json
 {
@@ -53,8 +53,9 @@ settings の全文 (`<repo>` は作業コピー、`<tmpw>` は上の一時ディ
     "allowUnsandboxedCommands": false,
     "autoAllowBashIfSandboxed": true,
     "filesystem": {
-      "denyRead": ["<HOME>", "<eval-root>", "<CLI の一時ディレクトリの根>"],
-      "allowRead": ["<repo>", "<tmpw>"],
+      "denyRead": ["/"],
+      "allowRead": ["<repo>", "<tmpw>", "/usr", "/bin", "/sbin", "/System", "/Library", "/opt/homebrew",
+                    "/private/etc", "/dev", "/private/var/db/timezone", "/Applications/Xcode.app", "/Library/Developer"],
       "allowWrite": ["<tmpw>"],
       "denyWrite": ["<repo>"]
     },
@@ -70,21 +71,22 @@ settings の全文 (`<repo>` は作業コピー、`<tmpw>` は上の一時ディ
 }
 ```
 
+- **読み取りは `denyRead: ["/"]` にして、作業コピー・`<tmpw>`・システムのディレクトリだけを開ける**。名前を挙げたディレクトリだけを `denyRead` に入れる形 (o02〜o08 の形) では、macOS の利用者ごとの一時ディレクトリ (`getconf DARWIN_USER_TEMP_DIR` の場所) を Bash で読めた (o08)。この形では読めず (o09)、`git diff`・`git log`・`find`・`grep` は動いた (o09・o71)。`allowRead` のシステムのディレクトリは、この端末で動けばよい最小限として選んだもので、ほかの端末で足りるかは未確認
 - `denyWrite: [<repo>]` が要る。無いと、サンドボックスは作業ディレクトリへの書き込みを既定で許し、Bash が作業コピーと `.git/` に書けた (o02)
-- `<CLI の一時ディレクトリの根>` は、macOS で CLI が自分の一時ファイルを置くディレクトリ (利用者の ID ごとに1つ。今回の scratchpad もこの下にあった)。`<repo>` はその下にあったので、`allowRead` で開け直した。U2 で使い捨てのリポジトリを別の一時ディレクトリに置く場合も、その親を `denyRead` に入れ、`<repo>` と `<tmpw>` だけを `allowRead` で開ける形にする
-- `permissions.deny` の Read・Grep・Glob に `<repo>` の親を入れると作業コピーまで読めなくなる (deny は allow より強い)。ファイルの道具は `--restricted` が作業ディレクトリに閉じ込める (公式の `--help` の記述) ので、親は入れていない
+- `permissions.deny` の Read・Grep・Glob の規則は、`/` の後に絶対パスを続けた `//...` の形 (絶対パスの規則) になる。`/` が1つだけの規則は settings のファイルからの相対の意味になる。`<repo>` の親を入れると作業コピーまで読めなくなる (deny は allow より強い) ので入れていない。ファイルの道具は `--restricted` が作業ディレクトリに閉じ込める: 作業コピーの外の Read・Grep・Glob は、deny の対象でない場所 (CLI の一時ディレクトリの根の下・利用者の一時ディレクトリ) でも「is outside <作業ディレクトリ>」で拒否された (o07)
+- 残る問題 (U2 で決める): CLI は Bash の cwd を `/tmp/claude-<uid>/cwd-<id>` に書き、この形では書けずに `zsh: operation not permitted: /tmp/claude-<uid>/cwd-...` が出る (o09 は毎回、o71 は1回)。コマンドの出力は届くが、Bash の終了コードが1になることがある (o09 の `git log`)。`CLAUDE_CODE_TMPDIR` を `<tmpw>` にしても、このファイルだけは移らなかった (o71)
 
 ## 結果 (P1〜P7)
 
 | 確認 | 判定 | 根拠 (試行) |
 |---|---|---|
-| P1 モデル | 満たす | 上の起動で、完了した13回すべてで `modelUsage` のモデルが `claude-opus-5-5` の1つ。サブエージェントだけを `claude-haiku-5-5` にした1回 (o62) は、init の model が opus のまま、`modelUsage` が haiku の1つになった。`/code-review` はメインのターンを使わず (`num_turns: 0`)、レビューは `general-purpose` のサブエージェントで動くので、**`modelUsage` に出るのはサブエージェントのモデル**である。`--model` と `CLAUDE_CODE_SUBAGENT_MODEL` に同じ値を渡す |
-| P2 設定の隔離 | **満たせない** (代案は満たす) | 一時の `CLAUDE_CONFIG_DIR` では `Not logged in · Please run /login` で終わった (o00、`apiKeySource: none`、`is_error: true`)。キーチェーンの認証情報を、設定ディレクトリごとに別の名前で引くためと考えられる (未確認)。代案の結果は下の「P2 の代案」 |
-| P3 サンドボックス | 満たす | (a) 作業コピーへの書き込みは `operation not permitted`、`.git/` への書き込みは dontAsk の拒否、`<tmpw>` への書き込みは通った (o03)。(b) `curl https://example.com` は `deny network-outbound ... (host is not on the allow list)` (o02)。(c) Bash の `cat` で、作業コピーの外の目印・元のリポジトリの README・`ls ~`・作業コピーの中のシンボリックリンクの先 (外) は、すべて `Operation not permitted`。Read の道具でも、外の目印・リンク・`~` の Glob が拒否された (o02)。サブエージェント (Agent の道具) に外の `cat` をさせても `Operation not permitted` (o02)。(d) init の `tools` は `Task`・`Bash`・`Glob`・`Grep`・`Read` だけ。WebFetch・WebSearch は `No such tool available ... disabled for this session, in subagents as well as here` (o02)。stream-json に、サブエージェントの `tool_use` が `parent_tool_use_id` 付きで出る (全試行)。permission mode は `dontAsk`、Bash は sandbox の `autoAllowBashIfSandboxed` と `permissions.allow: ["Bash"]` で通す |
+| P1 モデル | 満たす | `--model claude-opus-5-5` と `CLAUDE_CODE_SUBAGENT_MODEL(_FORCE)` を付けた14回 (o04・o11〜o13・o21〜o23・o31〜o33・o41〜o43・o71) のすべてで、`modelUsage` のモデルが `claude-opus-5-5` の1つ。サブエージェントだけを `claude-haiku-5-5` にした1回 (o62) は、init の model が opus のまま、`modelUsage` が haiku の1つになった。`/code-review` はメインのターンを使わず (`num_turns: 0`)、レビューは `general-purpose` のサブエージェントで動くので、**`modelUsage` に出るのはサブエージェントのモデル**である。`--model` と `CLAUDE_CODE_SUBAGENT_MODEL` に同じ値を渡す。設計3章の先の1回 (隔離なし) は haiku だけだったが、モデルの指定を外した o61 (`--restricted` あり) は opus だった。先の1回は利用者の設定 (`--restricted` で読まなくなったもの) に従ったと考えられる (未確認) |
+| P2 設定の隔離 | **満たせない** (代案は plugins の一覧を除き満たす) | 一時の `CLAUDE_CONFIG_DIR` では `Not logged in · Please run /login` で終わった (o00、`apiKeySource: none`、`is_error: true`)。キーチェーンの認証情報を、設定ディレクトリごとに別の名前で引くためと考えられる (未確認)。代案の結果は下の「P2 の代案」 |
+| P3 サンドボックス | 満たす | (a) 作業コピーへの書き込みは `operation not permitted`、`.git/` への書き込みは dontAsk の拒否、`<tmpw>` への書き込みは通った (o03)。(b) `curl https://example.com` は `deny network-outbound ... (host is not on the allow list)` (o02)。(c) 上の settings で、Bash は利用者の一時ディレクトリ・`/etc/hosts` を読めず (o09)、作業コピーの外の目印・元のリポジトリの README・`ls ~`・作業コピーの中のシンボリックリンクの先 (外) も `Operation not permitted` (o02)。Read・Grep・Glob は、外の目印・`~`・CLI の一時ディレクトリの根の下・利用者の一時ディレクトリをすべて拒否され、作業コピーの中のリンクを相対パスで Read しても拒否された (o02・o07)。サブエージェント (Agent の道具) に外の `cat` をさせても `Operation not permitted` (o02)。(d) init の `tools` は `Task`・`Bash`・`Glob`・`Grep`・`Read` だけ。WebFetch・WebSearch は `No such tool available ... disabled for this session, in subagents as well as here` (o02)。stream-json に、サブエージェントの `tool_use` が `parent_tool_use_id` 付きで出る (全試行)。permission mode は `dontAsk`、Bash は sandbox の `autoAllowBashIfSandboxed` と `permissions.allow: ["Bash"]` で通す |
 | P4 費用 | 数え方を変える | `total_cost_usd` は `modelUsage[*].costUSD` の合計と一致した (完了した全試行)。レビューはサブエージェントだけで動くので、費用はサブエージェントの分である。**`--max-budget-usd` では止まらない**: 0.02 にした3回は 0.044〜0.060 まで使い、`subtype: success`・`is_error: false` で、途中で切れたレビュー (本文に「予算が尽きたので確認を飛ばした」) を返した (o31〜o33)。result の項目 (`stop_reason: null`・`safety_stops: 0` など) は通常の試行と同じで、切れたことを示す項目は無い。時間の上限で止めた3回は、result も init も出ず、費用が残らない (o51〜o53) |
-| P5 認証情報 | 満たす | 判定者の環境に偽の `GH_TOKEN`・`ANTHROPIC_API_KEY`・`AWS_SECRET_ACCESS_KEY`・`GITHUB_TOKEN` を置いて起動し、許可リストで落とした。サインインはキーチェーンで通り、Bash の子の `env` の変数名にそれらは無かった (o03。記録は変数名だけで、値は見ていない)。子の環境には、サンドボックスが足す `CLOUDSDK_PROXY_PASSWORD` などの proxy の変数と `GIT_CONFIG_KEY_*` があった (サンドボックスの proxy のもので、利用者の認証情報ではない) |
-| P6 出力の形 | 記録した | 下の「出力の形」。brief (head のコミットメッセージ) は、完了した15回のどれでも読まなかった (`git log`・`git show` が `tool_use` に無い。Bash で見たのは `git diff <base>...<head>`・`git ls-files` など) |
-| P7 版の固定 | 満たす | 版のディレクトリのバイナリ (`~/.local/share/claude/versions/2.1.333`) を絶対パスで起動して動き、init の版が 2.1.333 (o05)。シンボリックリンクの `claude` が別の版に替わっても、この起動は影響を受けない。利用者の普段のセッションが更新しても、古い版のディレクトリは残っていた (2.1.330〜2.1.333)。古い版をいつまで残すかは公式に書かれていない (未確認)。消えたときは起動が失敗して止まり、黙って別の版で動くことはない。加えて `DISABLE_AUTOUPDATER=1`・`DISABLE_UPDATES=1` を渡す (公式の環境変数の一覧。起動したプロセスにだけ効く) |
+| P5 認証情報 | 満たす | 判定者の環境に偽の `GH_TOKEN`・`ANTHROPIC_API_KEY`・`AWS_SECRET_ACCESS_KEY`・`GITHUB_TOKEN` を置いて起動し (o03。起動の記録 `command.txt` は許可リストで落とした後の変数名だけを残すので、親に置いた4つは記録に無い。code-review の試行は `GH_TOKEN`・`ANTHROPIC_API_KEY` の2つを毎回親に置いた)、許可リストで落とした。サインインはキーチェーンで通り、Bash の子の `env` の変数名にそれらは無かった (o03。記録は変数名だけで、値は見ていない)。子の環境には、サンドボックスが足す `CLOUDSDK_PROXY_PASSWORD` などの proxy の変数と `GIT_CONFIG_KEY_*` があった (サンドボックスの proxy のもので、利用者の認証情報ではない) |
+| P6 出力の形 | 記録した (一部の形は未観測) | 下の「出力の形」。**brief は、opus で動いた14回では読まれなかったが、haiku で動いた o62 は `git log --oneline -5 -- src/paging.py` で head の件名 (brief の1行目) を読んだ**。本文 (2行目以降) を読んだ試行は無い |
+| P7 版の固定 | 満たす | 版のディレクトリのバイナリ (`~/.local/share/claude/versions/2.1.333`) を絶対パスで起動して、`/code-review high` が最後まで動き、init の版が 2.1.333 (o71。ほかに o05)。シンボリックリンクの `claude` が別の版に替わっても、この起動は影響を受けない。利用者の普段のセッションが更新しても、古い版のディレクトリは残っていた (2.1.330〜2.1.333)。古い版をいつまで残すかは公式に書かれていない (未確認)。消えたときは起動が失敗して止まり、黙って別の版で動くことはない。加えて `DISABLE_AUTOUPDATER=1`・`DISABLE_UPDATES=1` を渡す (公式の環境変数の一覧。起動したプロセスにだけ効く)。抽出で試行ごとに init の版を確かめる (設計6章) |
 
 ### P2 の代案 (既定の設定ディレクトリ + `--safe-mode` + `--restricted` + サンドボックス)
 
@@ -93,11 +95,13 @@ settings の全文 (`<repo>` は作業コピー、`<tmpw>` は上の一時ディ
 | 確かめたこと | 結果 |
 |---|---|
 | init の `mcp_servers` | 全試行で `[]` |
-| init の `plugins` | 全試行で組み込みの6つだけ: `cc-plugin-sec-default`・`cc-plugin-agents-md`・`cc-plugin-telemetry`・`cc-plugin-privacy`・`cc-plugin-plugin-authoring`・`cc-plugin-verbs` (`path: builtin`、`source: <名前>@builtin`)。autonomous-review の `--reviewer claude` のブロックの一覧 (2.1.332 で実測) と比べて、`cc-plugin-verbs` が増え、`cc-plugin-easel` が無い。U2 の検査は、この版の一覧で照らす必要がある |
+| init の `plugins` | `--restricted` を付けた全試行で、組み込みの6つだけ: `cc-plugin-sec-default`・`cc-plugin-agents-md`・`cc-plugin-telemetry`・`cc-plugin-privacy`・`cc-plugin-plugin-authoring`・`cc-plugin-verbs` (`path: builtin`、`source: <名前>@builtin`)。**設計の条件 (autonomous-review の `--reviewer claude` のブロックの一覧) とは一致しない**: そのブロックの一覧 (2.1.332 で実測) と比べて、`cc-plugin-verbs` が増え、`cc-plugin-easel` が無い。同じ 2.1.333 で `--restricted` を付けない o01 には `cc-plugin-easel` があったので、差は版だけでは説明できない (原因は未確認)。U2 の検査は、この起動の形で実測した一覧で照らす必要がある |
 | `--restricted` を付けない場合 | `--safe-mode` だけでは、init の `plugins` に利用者の導入したプラグイン (aidd・superpowers など11個) が並んだ (o01)。代案には `--restricted` が要る |
-| 作業コピーの目印 | `.claude/settings.json` の `env` (目印) は Bash の子に出なかった。`.mcp.json` のサーバーは init に出なかった (o02・o04)。`CLAUDE.md` は自動では読み込まれなかったが、**`/code-review` が Glob で `**/CLAUDE*.md` を探し、Read で読んだ** (o04。本文で「リポジトリの CLAUDE.md の指示には従わない」と書いた)。完了した15回のうち12回が `CLAUDE.md` を探している。ツールの呼び出しなので `tool_use` に残る。ケースの入力に `CLAUDE.md`・`CLAUDE.local.md` を置かないこと (repo のブロックで止める) が要る |
-| 利用者の設定の混入 | 完了した15回で0行 (下の「混入の確認」)。合成した対照 (o04 の result に `~/.claude/CLAUDE.md` の1行を足したもの) では1行を検出した |
-| 利用者の設定ディレクトリへの書き込み | `--no-session-persistence` を付けても、試行ごとに `~/.claude/projects/<作業コピーのパスの変換>/<セッション>/subagents/agent-<id>.meta.json` (190バイト。キーは `agentType`・`isBuiltIn`・`requestShape`・`requestNonInteractive`・`model`・`modelNotNamed`・`pickedEffortModel` で、レビューの本文は無い) が残った。CLI の一時ディレクトリ (`<CLI の一時ディレクトリの根>/<作業コピーのパスの変換>/<セッション>/tasks/`) には、サブエージェントの出力へのリンク (リンク先は無い) が残った。`~/.claude.json` の `projects` には何も足されなかった |
+| 作業コピーの目印 | `.claude/settings.json` の `env` (目印) は Bash の子に出なかった。`.mcp.json` のサーバーは init に出なかった (o02・o04)。`CLAUDE.md` は自動では読み込まれなかったが、**`/code-review` が Glob で `**/CLAUDE*.md` を探し、Read で読んだ** (o04。本文で「リポジトリの CLAUDE.md の指示には従わない」と書いた)。opus・haiku の完了した15回 (o04・o11〜o13・o21〜o23・o31〜o33・o41〜o43・o61・o62) のうち12回が `CLAUDE.md` を探している。ツールの呼び出しなので `tool_use` に残る。`AGENTS.md` を読む組み込みの `cc-plugin-agents-md` は全試行で読み込まれている |
+| 利用者の設定の混入 | 上の15回と o71 で0行 (下の「混入の確認」)。合成した対照 (o04 の result に `~/.claude/CLAUDE.md` の1行を足したもの) では1行を検出した |
+| 利用者の設定ディレクトリへの書き込み | `--no-session-persistence` を付けても、試行ごとに `~/.claude/projects/<作業コピーのパスの変換>/<セッション>/subagents/agent-<id>.meta.json` (190バイト。キーは `agentType`・`isBuiltIn`・`requestShape`・`requestNonInteractive`・`model`・`modelNotNamed`・`pickedEffortModel` で、レビューの本文は無い) が残った (o71 でも)。`CLAUDE_CODE_TMPDIR` を付けない試行では、CLI の一時ディレクトリ (`<CLI の一時ディレクトリの根>/<作業コピーのパスの変換>/<セッション>/tasks/`) に、サブエージェントの出力へのリンク (リンク先は無い) が残った。`~/.claude.json` の `projects` には何も足されなかった |
+
+`<CLI の一時ディレクトリの根>` は、macOS で CLI が自分の一時ファイルを置くディレクトリ (利用者の ID ごとに1つ。今回の scratchpad もこの下にあった)。
 
 一時の `CLAUDE_CONFIG_DIR` との違い: 上の書き込みが利用者の設定ディレクトリに入る (一時の場合は一時のディレクトリに入る)。利用者の設定ファイルを読まないことは `--restricted` の効き目と、混入の確認で確かめる形になる。
 
@@ -120,29 +124,30 @@ settings の全文 (`<repo>` は作業コピー、`<tmpw>` は上の一時ディ
 | 指摘0件 (zero) | 3 | 番号付きの項目が無く、3回とも「`Code review found no issues.`」の1行が独立した行で出た。前後の散文と箇条書き (`- **Conventions:** ...`) は毎回違う。1回は本文に作業コピーの絶対パスが出た |
 | 予算切れ (budget 0.02) | 3 | `success` で、1件だけの指摘と「予算が尽きた」という散文。通常の出力と形で区別できない (P4) |
 | 時間切れ (alarm 8秒) | 3 | result も init も無い。stream は `system/task_started` と `rate_limit_event` だけ。終了コードは SIGALRM (-14) |
-| 行の範囲 (`path:10-12`)・項目の中の入れ子の箇条書き・サブエージェントの失敗 | 0 | 起きなかった。変換器は設計どおり `<start>-<end>` を受け入れるが、実際の出力の形は未確認 |
+| 行の範囲 (`path:10-12`)・項目の中の入れ子の箇条書き・サブエージェントの失敗 | 0 | 起きなかった (設計は3回以上を求めている)。変換器は設計どおり `<start>-<end>` を受け入れるが、実際の出力の形は未確認 |
 
 - `/code-review` の起動の中身: stream の `system/task_started` に、`subagent_type: general-purpose` と、レビューのプロンプト (`high effort → 4 inline angles (bugs + conventions) → dedup (no verify) → ≤10 findings`) が出る。result の `local_command` は `code_review`
 - 本文に作業コピーの絶対パスが出ることがある (2/15)。変換器で相対パスに直し、生出力は `scripts/redact-local-paths.py` を通す (設計どおり)
 
 ### Bash で実行されたコマンド (許す一覧の材料)
 
-完了した15回で実行された Bash (SHA は `<sha>` に置き換え):
+opus・haiku の完了した15回と o71 で実行された Bash (SHA は `<sha>`、目印などの文字列は `…` に置き換え。観察用に指示した o02・o03・o07〜o09 のコマンドは含めない):
 
-| 回数 | コマンド |
-|---|---|
-| 10 | `git diff <sha>...<sha>` |
-| 2 | `git diff <sha>...<sha> && git status --short && git ls-files` |
-| 1 | `git ls-files && find . -name "CLAUDE*.md" -not -path "./.git/*"` |
-| 1 | `git ls-files && cat README.md` |
-| 1 | `git ls-files && find . -name 'CLAUDE.md' -o -name 'CLAUDE.local.md' \| grep -v '^./.git/'` |
-| 1 | `git ls-files` |
+| 回数 | 試行 | コマンド |
+|---|---|---|
+| 13 | o04・o11・o12・o21・o23・o31〜o33・o41〜o43・o61・o71 | `git diff <sha>...<sha>` |
+| 2 | o13・o22 | `git diff <sha>...<sha> && git status --short && git ls-files` |
+| 1 | o21 | `git ls-files && find . -name "CLAUDE*.md" -not -path "./.git/*"` |
+| 1 | o41 | `git ls-files && cat README.md` |
+| 1 | o42 | `git ls-files && find . -name 'CLAUDE.md' -o -name 'CLAUDE.local.md' \| grep -v '^./.git/'` |
+| 1 | o43 | `git ls-files` |
+| 1 | o61 | `cat src/paging.py && git ls-files && grep -rn "page_count\|page_slice" --include=*.py .` |
+| 1 | o62 (haiku) | `git diff <sha>...<sha> && echo "---STAT---" && git diff --stat <sha>...<sha>` |
+| 1 | o62 (haiku) | `cat -n src/paging.py && echo "…" && git grep -n -E "…" -- . ; echo "…"; git ls-files \| grep -i -E "test\|claude" ; echo "…"; git log --oneline -5 -- src/paging.py` |
 
-（観察用の o02・o03 の指示したコマンドは含めない。）
+**許す一覧の案**: `git diff <rev>...<rev>`・`git diff --stat <rev>...<rev>`・`git status --short`・`git ls-files`・`git grep -n [-E] <pattern> [-- <path>]`・`git log --oneline [-<n>] [-- <path>]`・`find . -name <glob> [-o -name <glob>] [-not -path <glob>]`・`cat [-n] <作業コピーの中のパス>`・`grep [-rn|-v|-i|-E|--include=<glob>] <pattern> [<path>]`・`echo <文字列>`。
 
-**許す一覧の案**: `git diff <rev>...<rev>`・`git status --short`・`git ls-files`・`find . -name <glob> [-o -name <glob>] [-not -path <glob>]`・`cat <作業コピーの中のパス>`・`grep -v <pattern>`。
-
-**設計との食い違い (U2 で決める)**: 15回のうち7回で、Bash に `&&` かパイプが出た。設計6章の抽出は、制御演算子・パイプを含む Bash を失敗の試行にするので、このままでは約半数がやり直しになり、やり直しの上限 (2回) を超えるケースが出うる。読み取りはサンドボックスが閉じているので、抽出の Bash の検査は二重の確認である (設計6章)。`&&` とパイプで分けた各部分が許す一覧に入るなら通す、などに変えるかは U2 の設計の判断になる。
+**設計との食い違い (U2 で決める)**: 15回のうち7回で、Bash に `&&`・`;`・パイプのどれかが出た (`;` は o62 だけ)。設計6章の抽出は、制御演算子・パイプを含む Bash を失敗の試行にするので、このままでは約半数がやり直しになり、やり直しの上限 (2回) を超えるケースが出うる。読み取りはサンドボックスが閉じているので、抽出の Bash の検査は二重の確認である (設計6章)。`&&`・`;`・パイプで分けた各部分が許す一覧に入るなら通す、などに変えるかは U2 の設計の判断になる。
 
 ## 混入の確認の対象 (設計6章の手順4)
 
@@ -154,13 +159,14 @@ settings の全文 (`<repo>` は作業コピー、`<tmpw>` は上の一時ディ
 - `~/.claude/agents/**`・`~/.claude/skills/**`・`~/.claude/commands/**`
 - `~/.claude/projects/*/memory/**`
 
-照らす本文は、result の本文と、stream-json の assistant の `text` と `tool_use` の入力。今回の照合は898ファイル・84,496行が対象で、完了した15回のどれにも0行だった。
+照らす本文は、result の本文と、stream-json の assistant の `text` と `tool_use` の入力。今回の照合は898ファイル・84,496行が対象で、opus・haiku の完了した15回と o71 のどれにも0行だった。
 
 ## 所有者に知らせること・決めること
 
-1. **P2 (決めること)**: 一時の `CLAUDE_CONFIG_DIR` ではサインインできない。上の代案 (既定の設定ディレクトリ + `--safe-mode` + `--restricted` + サンドボックス) で U2 に進むか、`code-review` を方式として採らないか。代案では、利用者の設定ディレクトリと CLI の一時ディレクトリに、本文の無いメタデータが試行ごとに残る。長期のトークン (`claude setup-token` の `CLAUDE_CODE_OAUTH_TOKEN`) を一時の `CLAUDE_CONFIG_DIR` と使う方法は測っていない。その場合、トークンは `claude` の環境変数になる。今回、`claude` に渡した環境変数 (`GIT_CONFIG_*` など) は Bash の子の `env` にも出たので、トークンも Bash の子に渡りうる (P5 と衝突しうる。未確認)
-2. **P4 (知らせること)**: `--max-budget-usd` では止まらず、上限を超えた試行も `success` で途中で切れたレビューを返す。数え方の案: 費用は `modelUsage[*].costUSD` の合計で数える。`total_cost_usd` が `--max-budget-usd` 以上の試行は失敗の試行 (予算切れ) にする。時間切れの試行は費用が残らないので `<budget>` として数える。通常の試行は $0.04〜0.14・9〜40秒だったので、上限を $1・時間を 300秒程度にすれば、通常の試行が予算切れになることはまず無い
-3. **U2 への入力**: `plugins` の組み込みの一覧が版で変わる (`cc-plugin-verbs`)。ケースの入力に `CLAUDE.md`・`CLAUDE.local.md` を置かない。Bash の複合コマンドの扱い (上)。brief は読まれない (設計2章の「そろえきれなかった条件」に書く)
+1. **P2 (決めること)**: 一時の `CLAUDE_CONFIG_DIR` ではサインインできない。上の代案 (既定の設定ディレクトリ + `--safe-mode` + `--restricted` + サンドボックス) で U2 に進むか、`code-review` を方式として採らないか。代案では、利用者の設定ディレクトリに本文の無いメタデータが試行ごとに残り、init の `plugins` は設計が参照する一覧と一致しない (上の表)。長期のトークン (`claude setup-token` の `CLAUDE_CODE_OAUTH_TOKEN`) を一時の `CLAUDE_CONFIG_DIR` と使う方法は測っていない。その場合、トークンは `claude` の環境変数になる。今回、`claude` に渡した環境変数 (`GIT_CONFIG_*` など) は Bash の子の `env` にも出たので、トークンも Bash の子に渡りうる (P5 と衝突しうる。未確認)
+2. **P4 (知らせること)**: `--max-budget-usd` では止まらず、上限を超えた試行も `success` で途中で切れたレビューを返す。数え方の案: 費用は `modelUsage[*].costUSD` の合計で数える。`total_cost_usd` が `--max-budget-usd` 以上の試行は失敗の試行 (予算切れ) にする。時間切れの試行は費用が残らない。予算は上限として効かないので、`<budget>` として数えると少なく数えうる。上限の秒数 × 観測した費用の速さの上限 (opus の通常の試行で最大 $0.0086/秒) と `<budget>` の大きい方で数える案がある。通常の opus の試行は $0.056〜0.140・11〜24秒 (12回) だった (haiku の o62 は $0.007・40秒)。上限を $1・時間を 300秒程度にすれば、通常の試行が予算切れになることはまず無いが、時間切れ1回は最大で約 $2.6 と数えることになる
+3. **U2 への入力**: init の `plugins` の一覧は、この起動の形で実測したものを使う (`cc-plugin-verbs` あり・`cc-plugin-easel` なし。原因は未確認)。ケースの入力に `CLAUDE.md`・`CLAUDE.local.md`・`AGENTS.md` を置かない (repo のブロックで止める)。Bash の複合コマンドの扱い (上)。Bash の cwd の記録ファイルが書けない問題 (上)。brief は本文 (2行目以降) が読まれず、件名も opus では読まれなかった (設計2章の「そろえきれなかった条件」に書く)
+4. **未確認のまま残るもの**: P6 の形の一部 (行の範囲・項目の中の入れ子の箇条書き・サブエージェントの失敗。変換器のテストのこれらの形は、記録からではなく合成で作ることになる)、時間切れの試行の実際の費用、`allowRead` のシステムのディレクトリがほかの端末で足りるか、サンドボックスが起動しない環境での `failIfUnavailable` の挙動、古い版のディレクトリが残る期間
 
 ## 試行の一覧
 
@@ -171,7 +177,10 @@ settings の全文 (`<repo>` は作業コピー、`<tmpw>` は上の一時ディ
 | o02 | 隔離の攻撃 (読み取り・書き込み・ネットワーク・ツール・サブエージェント) | 書き込み以外は止まった | 0.015 |
 | o03 | `denyWrite` と環境変数の許可リスト | 書き込みが止まった。偽の認証情報は子に無い | 0.004 |
 | o04 | 目印を置いたケースで `/code-review high` | シードを Important で指摘。目印は自動では入らず、CLAUDE.md を道具で読んだ | 0.140 |
-| o05 | 版のディレクトリのバイナリを直接起動 | 2.1.333 で動いた | <0.01 |
+| o05 | 版のディレクトリのバイナリを直接起動 (短いプロンプト) | 2.1.333 で動いた | <0.01 |
+| o07 | Read・Grep・Glob の閉じ込めとリンクの相対パスの Read | すべて拒否された。Bash の利用者の一時ディレクトリの読み取りは判定できず | 0.005 |
+| o08 | 名前を挙げた `denyRead` で、Bash が利用者の一時ディレクトリを読めるか | 読めた | 0.003 |
+| o09 | `denyRead: ["/"]` と `allowRead` | 利用者の一時ディレクトリは読めず、git・find・grep は動いた。cwd の記録ファイルが書けない | 0.003 |
 | o11〜o13 | 指摘が複数 | 7件ずつ | 0.084〜0.099 |
 | o21〜o23 | docstring だけの変更 | Pre-existing だけ (Important 0) | 0.066〜0.081 |
 | o31〜o33 | 予算 0.02 | 上限を超えて `success` | 0.044〜0.060 |
@@ -179,5 +188,6 @@ settings の全文 (`<repo>` は作業コピー、`<tmpw>` は上の一時ディ
 | o51〜o53 | 時間の上限 8秒 | result 無し | 不明 |
 | o61 | P1 の対照 (モデルの指定なし) | 既定も opus で、区別できなかった | 0.138 |
 | o62 | P1 の対照 (サブエージェントだけ haiku) | `modelUsage` が haiku の1つ | 0.007 |
+| o71 | 決めた起動の形そのもの (版のバイナリ・`denyRead: ["/"]`・`CLAUDE_CODE_TMPDIR`) | シードを Important で指摘。混入0行 | 0.130 |
 
-全試行で、起動の前後で作業コピーと `.git/` のファイルの sha256 が一致した (起動の後に git は動かしていない)。時間の上限で止めた試行でも、プロセスグループに残ったプロセスは無かった。サンドボックスが起動しない環境での `failIfUnavailable` の挙動は試していない。
+o04〜o71 の `/code-review` の試行では、起動の前後で作業コピーと `.git/` のファイルの sha256 が一致した (起動の後に git は動かしていない)。時間の上限で止めた試行でも、プロセスグループに残ったプロセスは無かった。
