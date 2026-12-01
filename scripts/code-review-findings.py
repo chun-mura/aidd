@@ -32,6 +32,10 @@ ITEM = re.compile(rf"^{NUMBER}\. (\S+) (\S+) `([^`\n]+):({NUMBER})(?:-({NUMBER})
 # a top-level numbered line in any spelling (indented by fewer than three spaces, "." or ")", any digits)
 NUMBERED_ANY = re.compile(r"^ {0,2}\d+[.)]")
 FINDING_SHAPED = re.compile(r"\b(?:Important|Pre-existing|Nit)\b\s*`[^`\n]*:\S*`")
+# outside the items and the header, a severity mark or a `path:line` means a finding in an unrecorded form
+STRAY_FINDING = re.compile(r"[\U0001F534\U0001F7E3\U0001F7E1]|(?i:\b(?:important|pre-existing|nit)\b.*`[^`\s]+:[0-9])|`[^`\s]+:[0-9]+(?:-[0-9]+)?`")
+# any spelling of a Failure scenario label other than the recorded "Failure scenario:"
+FAILURE_ANY = re.compile(r"(?i)^\W*failure\s*scenario\W*:")
 HEADER = re.compile(rf"^(?:({NUMBER}) findings \(([^)]*)\):|1 finding:)$")
 HEADER_PART = re.compile(rf"^({NUMBER}) (\S+) (\S+)$")
 FAILURE = "Failure scenario:"
@@ -49,15 +53,16 @@ def inside(path, top):
 def relative_file(raw, top):
     if not raw.strip() or "\0" in raw or raw != raw.strip():
         raise Reject("an item has an empty or padded path")
-    joined = os.path.normpath(raw if os.path.isabs(raw) else os.path.join(top, raw))
-    real = os.path.realpath(joined)
+    as_written = raw if os.path.isabs(raw) else os.path.join(top, raw)
+    real = os.path.realpath(as_written)
+    joined = os.path.normpath(as_written)
     if real == top or os.path.realpath(top) == real:
         raise Reject("an item points at the repository itself")
     if not inside(real, os.path.realpath(top)):
         raise Reject("an item points outside the repository")
     # report the path the review named (a link inside the repository keeps its own name)
     named = os.path.relpath(joined, top)
-    if named.startswith(".."):
+    if named.startswith("..") or os.path.realpath(joined) != real:
         named = os.path.relpath(real, os.path.realpath(top))
     return named
 
@@ -79,7 +84,7 @@ def parse_item(first, body):
     claim, evidence, in_failure = [text], [], False
     for line in body:
         stripped = line.strip()
-        if FINDING_SHAPED.search(stripped) or re.match(r"^\*\*Failure scenario", stripped):
+        if FINDING_SHAPED.search(stripped) or (FAILURE_ANY.match(stripped) and not stripped.startswith(FAILURE)):
             raise Reject("an item's body holds another finding or an unrecorded Failure scenario form")
         if stripped.startswith(FAILURE):
             if in_failure:
@@ -138,12 +143,12 @@ def convert(text, top):
             continue
         if items and line.strip():
             raise Reject("text follows the findings outside an item")
-        if FINDING_SHAPED.search(line):
-            raise Reject("a finding-shaped line is not a numbered item")
         if HEADER.match(line):
             if header is not None:
                 raise Reject("the answer has two findings headers")
             header = line
+        elif FINDING_SHAPED.search(line) or STRAY_FINDING.search(line):
+            raise Reject("a finding-shaped line is not a numbered item")
         i += 1
     has_no_issues = NO_ISSUES in lines
     if not items:
@@ -187,8 +192,16 @@ def main():
     except Exception:  # a failure of this script must not look like a reject (exit 1)
         traceback.print_exc()
         return 3
-    sys.stdout.buffer.write(out)
-    sys.stdout.buffer.flush()
+    try:
+        sys.stdout.buffer.write(out)
+        sys.stdout.buffer.flush()
+    except Exception:  # a closed or broken stdout is a failure, not a reject
+        traceback.print_exc()
+        try:  # keep the interpreter's final flush from changing the exit code
+            os.dup2(os.open(os.devnull, os.O_WRONLY), 1)
+        except OSError:
+            pass
+        return 3
     return 0
 
 

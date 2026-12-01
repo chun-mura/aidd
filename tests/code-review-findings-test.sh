@@ -175,6 +175,12 @@ rejected("failure scenario inline", "x\n\n1 finding:\n\n1. 🔴 Important `src/p
 rejected("bold failure scenario", "x\n\n1 finding:\n\n1. 🔴 Important `src/paging.py:3`: First.\n\n   **Failure scenario:** a.\n")
 rejected("one-space continuation", "x\n\n1 finding:\n\n1. 🔴 Important `src/paging.py:3`: First.\n continued.\n")
 rejected("prose after items", "x\n\n1 finding:\n\n" + ITEM.format(loc="3") + "\nThat is all.\n")
+for spelling in ("- 🔴 **Important** `src/paging.py:9`: bug", "- 🔴 Important: `src/paging.py:9` bug",
+                 "- Important (`src/paging.py:9`): bug", "- 🔴 important `src/paging.py:9`: bug"):
+    rejected(f"other spelling with no-issues: {spelling}", f"x\n\n{spelling}\n\nCode review found no issues.\n")
+rejected("other spelling before header", "x\n- 🔴 **Important** `greet.py:9`: other bug\n\n1 finding:\n\n" + ITEM.format(loc="3"))
+rejected("italic failure scenario", "x\n\n1 finding:\n\n1. 🔴 Important `src/paging.py:3`: First.\n\n   *Failure scenario:* a.\n")
+rejected("lowercase failure scenario", "x\n\n1 finding:\n\n1. 🔴 Important `src/paging.py:3`: First.\n\n   failure scenario: a.\n")
 rejected("indented no-issues line", "Nothing to report.\n\n   Code review found no issues.\n")
 rejected("non-ascii digit", "x\n\n1 finding:\n\n" + ITEM.format(loc="３"))
 rejected("bom", "\ufeff" + "Code review found no issues.\n", reason="byte order mark")
@@ -184,10 +190,29 @@ d = converted("in-repo link", "x\n\n1 finding:\n\n" + ITEM.format(loc="3").repla
 if d:
     expect("in-repo link", d["findings"][0]["file"] == "src/alias.py", f"the named path is kept, got {d['findings'][0]['file']}")
 
-# --- failures of the converter itself are neither 0 nor 1 -------------------------------------------
+os.makedirs(os.path.join(tmp, "outdir"))
+os.symlink(os.path.join(tmp, "outdir"), os.path.join(repo, "linkout"))
+rejected("link then parent", "x\n\n1 finding:\n\n" + ITEM.format(loc="3").replace("src/paging.py", "linkout/../outside.py"),
+         reason="outside the repository")
+
+# --- a too long line number is a reject, not a crash --------------------------------------------------
 r = run("x\n\n1 finding:\n\n" + ITEM.format(loc="9" * 5000))
 expect("huge line number", r.returncode == 1 and r.stderr.decode().startswith(PREFIX) and len(r.stderr.decode().splitlines()) == 1,
        f"a too long line number is a reject, got exit {r.returncode}: {r.stderr.decode()[:120]!r}")
+
+# --- failures of the converter itself exit 3, never 1 ---------------------------------------------------
+crash = ("import runpy, sys\n"
+         "g = runpy.run_path(sys.argv[1], run_name='code_review_findings')\n"
+         "def boom(*a): raise RuntimeError('converter bug')\n"
+         "g['main'].__globals__['convert'] = boom\n"
+         "sys.argv = [sys.argv[1], '--repo', sys.argv[2]]\n"
+         "sys.exit(g['main']())\n")
+r = subprocess.run([sys.executable, "-I", "-c", crash, script, repo], input=b"x", capture_output=True)
+expect("crash", r.returncode == 3 and PREFIX not in r.stderr.decode() and not r.stdout,
+       f"an unexpected exception must exit 3 without the reject prefix, got exit {r.returncode}")
+r = subprocess.run(f'{sys.executable} -I {script} --repo {repo} < {os.path.join(fixtures, "zero.md")} >&-',
+                   shell=True, capture_output=True)
+expect("closed stdout", r.returncode == 3, f"a failed write must exit 3, got {r.returncode}")
 
 # --- usage errors are not 'rejected' ------------------------------------------------------------
 for name, args in (("no --repo", ("--x",)), ("missing repo", ("--repo", os.path.join(tmp, "nope")))):
