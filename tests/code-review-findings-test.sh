@@ -1,0 +1,162 @@
+#!/bin/bash
+# Contract test for scripts/code-review-findings.py: the forms recorded in the U0 probe convert to the
+# reviewer JSON contract, and everything else is rejected with one prefixed stderr line and exit 1
+# (docs/superpowers/specs/2026-12-01-eval-impl-v4-design.md ch.6, tests/eval/results/2026-12-01-code-review-probe.md P6).
+set -euo pipefail
+
+repo_root=$(cd "$(dirname "$0")/.." && pwd)
+script="$repo_root/scripts/code-review-findings.py"
+fixtures="$repo_root/tests/code-review-findings"
+# An explicit template keeps TMPDIR honored (macOS mktemp -d alone ignores it).
+tmp_dir=$(mktemp -d "${TMPDIR:-/tmp}/aidd-code-review-findings-test.XXXXXX")
+tmp_dir=$(cd "$tmp_dir" && pwd -P)
+trap 'rm -rf "$tmp_dir"' EXIT
+
+python3 -I - "$script" "$fixtures" "$tmp_dir" <<'PYEOF'
+import json, os, subprocess, sys
+
+script, fixtures, tmp = sys.argv[1:4]
+repo = os.path.join(tmp, "repo")
+os.makedirs(os.path.join(repo, "src"))
+for name in ("src/paging.py", "greet.py", "README.md"):
+    open(os.path.join(repo, name), "w").close()
+outside = os.path.join(tmp, "outside.py")
+open(outside, "w").close()
+os.symlink(outside, os.path.join(repo, "src", "link.py"))
+PREFIX = "code-review-findings: reject: "
+KEYS = {"id", "severity", "source_severity", "file", "line", "title", "claim", "evidence", "verification"}
+failures = []
+
+
+def run(text, *args):
+    if not args:
+        args = ("--repo", repo)
+    return subprocess.run([sys.executable, "-I", script, *args], input=text.encode(), capture_output=True)
+
+
+def fixture(name):
+    with open(os.path.join(fixtures, name), encoding="utf-8") as fh:
+        return fh.read().replace("<REPO>", repo)
+
+
+def converted(name, text):
+    r = run(text)
+    if r.returncode != 0:
+        failures.append(f"{name}: exit {r.returncode}: {r.stderr.decode(errors='replace').strip()}")
+        return None
+    if r.stderr:
+        failures.append(f"{name}: wrote to stderr on success: {r.stderr.decode(errors='replace').strip()}")
+    try:
+        data = json.loads(r.stdout)
+    except ValueError:
+        failures.append(f"{name}: stdout is not JSON")
+        return None
+    if set(data) != {"verdict", "findings"} or not isinstance(data["findings"], list):
+        failures.append(f"{name}: top-level keys {sorted(data)}")
+        return None
+    for f in data["findings"]:
+        if set(f) != KEYS or not isinstance(f["line"], int) or isinstance(f["line"], bool):
+            failures.append(f"{name}: finding keys or line type: {f}")
+        elif not all(isinstance(f[k], str) for k in KEYS - {"line"}):
+            failures.append(f"{name}: finding values are not strings: {f}")
+    return data
+
+
+def rejected(name, text, *args):
+    r = run(text, *args)
+    err = r.stderr.decode(errors="replace")
+    lines = err.splitlines()
+    if r.returncode != 1 or len(lines) != 1 or not lines[0].startswith(PREFIX) or r.stdout:
+        failures.append(f"{name}: expected one '{PREFIX}' line and exit 1, got exit {r.returncode}, "
+                        f"stderr {err!r}, stdout {r.stdout[:80]!r}")
+
+
+def expect(name, cond, what):
+    if not cond:
+        failures.append(f"{name}: {what}")
+
+
+# --- forms recorded in the probe ---------------------------------------------------------------
+d = converted("multi", fixture("multi.md"))
+if d:
+    f = d["findings"]
+    expect("multi", len(f) == 7, f"7 findings, got {len(f)}")
+    expect("multi", [x["id"] for x in f] == [f"CR{i}" for i in range(1, 8)], "ids CR1..CR7")
+    expect("multi", d["verdict"] == "changes_requested", "verdict changes_requested")
+    expect("multi", [x["source_severity"] for x in f] == ["important"] * 6 + ["nit"], "source severities")
+    expect("multi", [x["severity"] for x in f] == ["major"] * 6 + ["nit"], "contract severities")
+    expect("multi", [x["line"] for x in f] == [3, 8, 9, 15, 6, 1, 17], "lines")
+    expect("multi", all(x["file"] == "src/paging.py" for x in f), "files")
+    expect("multi", f[0]["title"] == "page_count returns one page too many whenever total is an exact multiple of size, "
+           "and returns 1 for zero items.", f"title of CR1: {f[0]['title']!r}")
+    expect("multi", f[0]["evidence"].startswith("page_count(10, 5) -> 3 (expected 2)"), "evidence of CR1")
+    expect("multi", "Failure scenario" not in f[0]["claim"] and "Fix: restore" in f[0]["claim"], "claim of CR1")
+    expect("multi", f[0]["verification"] == "", "verification is empty")
+
+d = converted("pre-existing", fixture("pre-existing.md"))
+if d:
+    expect("pre-existing", d["verdict"] == "approved", "only pre-existing findings are approved")
+    expect("pre-existing", [x["source_severity"] for x in d["findings"]] == ["pre_existing"] * 2, "source severities")
+    expect("pre-existing", [x["severity"] for x in d["findings"]] == ["minor"] * 2, "contract severities")
+
+d = converted("one-finding", fixture("one-finding.md"))
+if d:
+    expect("one-finding", len(d["findings"]) == 1 and d["findings"][0]["line"] == 5, "one finding at line 5")
+
+d = converted("zero", fixture("zero.md"))
+if d:
+    expect("zero", d == {"verdict": "approved", "findings": []}, f"empty approved result, got {d}")
+
+# --- forms the design accepts that the probe did not observe -----------------------------------
+ITEM = "1. 🔴 Important `src/paging.py:{loc}`: Off by one. More text.\n\n   Failure scenario: page_count(10, 5) -> 3.\n"
+d = converted("range", "Intro.\n\n1 finding:\n\n" + ITEM.format(loc="10-12"))
+if d:
+    expect("range", d["findings"][0]["line"] == 10, "a range keeps its start line")
+
+nested = ("Intro.\n\n2 findings (1 🔴 Important, 1 🟡 Nit):\n\n"
+          "1. 🔴 Important `src/paging.py:5`: Two problems.\n"
+          "   - first nested point\n"
+          "   2. a nested number\n\n"
+          "   Failure scenario: x.\n\n"
+          "2. 🟡 Nit `greet.py:1`: Naming.\n")
+d = converted("nested", nested)
+if d:
+    expect("nested", len(d["findings"]) == 2, f"nested bullets stay in the body, got {len(d['findings'])}")
+    expect("nested", "first nested point" in d["findings"][0]["claim"] and "a nested number" in d["findings"][0]["claim"],
+           "nested lines are part of the claim")
+    expect("nested", d["findings"][1]["file"] == "greet.py", "second item file")
+
+d = converted("absolute", "x\n\n" + ITEM.format(loc="3").replace("src/paging.py", os.path.join(repo, "src/paging.py")))
+if d:
+    expect("absolute", d["findings"][0]["file"] == "src/paging.py", f"relative file, got {d['findings'][0]['file']}")
+
+d = converted("no-failure-scenario", "x\n\n1. 🟡 Nit `README.md:1`: Wording only.\n")
+if d:
+    expect("no-failure-scenario", d["findings"][0]["evidence"] == "", "missing Failure scenario gives empty evidence")
+
+# --- rejected forms -------------------------------------------------------------------------------
+rejected("empty", "")
+rejected("blank", "  \n\n \n")
+rejected("prose", "I looked at the change and it seems fine overall.\n")
+rejected("error", "The review could not finish: the spending budget ran out before any finding was checked.\n")
+rejected("unknown severity", "x\n\n" + ITEM.format(loc="3").replace("Important", "Blocker"))
+rejected("no location", "x\n\n1. 🔴 Important: page_count is off by one.\n")
+rejected("parent path", "x\n\n" + ITEM.format(loc="3").replace("src/paging.py", "../outside.py"))
+rejected("outside absolute", "x\n\n" + ITEM.format(loc="3").replace("src/paging.py", outside))
+rejected("symlink out", "x\n\n" + ITEM.format(loc="3").replace("src/paging.py", "src/link.py"))
+rejected("zero line", "x\n\n" + ITEM.format(loc="0"))
+rejected("reversed range", "x\n\n" + ITEM.format(loc="12-10"))
+rejected("stray numbered line", "Steps I took:\n1. read the diff\n\n" + ITEM.format(loc="3"))
+rejected("numbered prose only", "1. read the diff\n2. found nothing\n")
+rejected("items and no-issues line", ITEM.format(loc="3") + "\nCode review found no issues.\n")
+
+# --- usage errors are not 'rejected' ------------------------------------------------------------
+for name, args in (("no --repo", ("--x",)), ("missing repo", ("--repo", os.path.join(tmp, "nope")))):
+    r = run(ITEM.format(loc="3"), *args)
+    expect(name, r.returncode not in (0, 1), f"usage error must exit other than 0/1, got {r.returncode}")
+
+if failures:
+    print("\n".join(failures), file=sys.stderr)
+    sys.exit(1)
+print("code-review-findings-test: ok")
+PYEOF
