@@ -4,23 +4,36 @@
 Run with `python3 -I` (standard library only):
     python3 -I <abs path>/scripts/code-review-findings.py --repo <repository top> < answer.md > findings.json
 Exit 0: converted. Exit 1: the answer is not in an accepted form; one stderr line starting with
-"code-review-findings: reject: ". Any other non-zero exit is a failure of this script or its usage.
+"code-review-findings: reject: " and nothing on stdout. Exit 2: usage error. Exit 3: this script failed.
 
-Only the forms recorded in tests/eval/results/2026-12-01-code-review-probe.md (P6) are accepted:
-- one or more top-level numbered items "N. <mark> <Important|Pre-existing|Nit> `path:line[-end]`: text",
-  each optionally followed by indented lines (nested bullets are body text) and "Failure scenario: ...";
-  no other top-level numbered line anywhere
-- or no numbered item at all and a line that is exactly "Code review found no issues."
+Only the forms recorded in tests/eval/results/2026-12-01-code-review-probe.md (P6) are accepted, so a
+finding is never dropped silently:
+- findings: prose, then a header "<N> findings (<n> <mark> <Severity>, ...):" or "1 finding:", then top-level
+  items "N. <mark> <Severity> `path:line[-end]`: text" where the mark matches the severity
+  (🔴 Important, 🟣 Pre-existing, 🟡 Nit). An item may be followed by blank lines and lines indented by
+  three or more spaces (nested bullets and numbers are body text) with one "Failure scenario: ..." line.
+  The header counts must match the items. Nothing but items may follow the first item.
+- no findings: no item, no finding-shaped line, and a line that is exactly "Code review found no issues."
+Everything else (other numbering, bullets, indented or unmarked items, text after the items) is rejected.
 The output keeps the original severity in source_severity; severity is only the contract's value.
 Design: docs/superpowers/specs/2026-12-01-eval-impl-v4-design.md (ch.6, 変換器).
 """
-import argparse, json, os, re, sys
+import argparse, json, os, re, sys, traceback
 
 PREFIX = "code-review-findings: reject: "
 NO_ISSUES = "Code review found no issues."
-SEVERITIES = {"Important": ("important", "major"), "Pre-existing": ("pre_existing", "minor"), "Nit": ("nit", "nit")}
-NUMBERED = re.compile(r"^\d+\.\s")
-ITEM = re.compile(r"^\d+\. \S+ (\S+) `([^`\n]+):(\d+)(?:-(\d+))?`: (\S.*)$")
+SEVERITIES = {  # word -> (mark, source_severity, contract severity)
+    "Important": ("🔴", "important", "major"),
+    "Pre-existing": ("🟣", "pre_existing", "minor"),
+    "Nit": ("🟡", "nit", "nit"),
+}
+NUMBER = r"[0-9]{1,9}"
+ITEM = re.compile(rf"^{NUMBER}\. (\S+) (\S+) `([^`\n]+):({NUMBER})(?:-({NUMBER}))?`: (\S.*)$")
+# a top-level numbered line in any spelling (indented by fewer than three spaces, "." or ")", any digits)
+NUMBERED_ANY = re.compile(r"^ {0,2}\d+[.)]")
+FINDING_SHAPED = re.compile(r"\b(?:Important|Pre-existing|Nit)\b\s*`[^`\n]*:\S*`")
+HEADER = re.compile(rf"^(?:({NUMBER}) findings \(([^)]*)\):|1 finding:)$")
+HEADER_PART = re.compile(rf"^({NUMBER}) (\S+) (\S+)$")
 FAILURE = "Failure scenario:"
 SENTENCE = re.compile(r".+?[.!?](?=\s|$)")
 
@@ -30,35 +43,47 @@ class Reject(Exception):
 
 
 def inside(path, top):
-    return path != top and path.startswith(top + os.sep)
+    return path.startswith(top + os.sep)
 
 
 def relative_file(raw, top):
     if not raw.strip() or "\0" in raw or raw != raw.strip():
         raise Reject("an item has an empty or padded path")
-    full = os.path.realpath(raw if os.path.isabs(raw) else os.path.join(top, raw))
-    if not inside(full, top):
+    joined = os.path.normpath(raw if os.path.isabs(raw) else os.path.join(top, raw))
+    real = os.path.realpath(joined)
+    if real == top or os.path.realpath(top) == real:
+        raise Reject("an item points at the repository itself")
+    if not inside(real, os.path.realpath(top)):
         raise Reject("an item points outside the repository")
-    return os.path.relpath(full, top)
+    # report the path the review named (a link inside the repository keeps its own name)
+    named = os.path.relpath(joined, top)
+    if named.startswith(".."):
+        named = os.path.relpath(real, os.path.realpath(top))
+    return named
 
 
 def parse_item(first, body):
     m = ITEM.match(first)
     if not m:
-        word = first.split()[2] if len(first.split()) > 2 else ""
-        if word and word not in SEVERITIES and "`" in first:
-            raise Reject("an item has an unknown severity")
-        raise Reject("a numbered line is not a finding with `path:line`")
-    severity, path, start, end, text = m.groups()
+        raise Reject("a numbered line is not a finding of the form N. <mark> <Severity> `path:line`: text")
+    mark, severity, path, start, end, text = m.groups()
     if severity not in SEVERITIES:
         raise Reject("an item has an unknown severity")
+    if mark != SEVERITIES[severity][0]:
+        raise Reject("an item's mark does not match its severity")
+    if FAILURE in text or "**" + FAILURE.rstrip(":") in text:
+        raise Reject("a Failure scenario is not on its own indented line")
     start = int(start)
     if start < 1 or (end is not None and int(end) < start):
         raise Reject("an item has an invalid line")
     claim, evidence, in_failure = [text], [], False
     for line in body:
         stripped = line.strip()
+        if FINDING_SHAPED.search(stripped) or re.match(r"^\*\*Failure scenario", stripped):
+            raise Reject("an item's body holds another finding or an unrecorded Failure scenario form")
         if stripped.startswith(FAILURE):
+            if in_failure:
+                raise Reject("an item has two Failure scenario lines")
             in_failure = True
             stripped = stripped[len(FAILURE):].strip()
         (evidence if in_failure else claim).append(stripped)
@@ -71,31 +96,68 @@ def parse_item(first, body):
     }
 
 
+def check_header(header, items):
+    if header is None:
+        raise Reject("the findings have no 'N findings (...):' header")
+    m = HEADER.match(header)
+    if m.group(1) is None:  # "1 finding:"
+        if len(items) != 1:
+            raise Reject("the item count does not match the header")
+        return
+    if int(m.group(1)) != len(items):
+        raise Reject("the item count does not match the header")
+    counts = {}
+    for part in m.group(2).split(", "):
+        pm = HEADER_PART.match(part)
+        if not pm or pm.group(3) not in SEVERITIES or pm.group(2) != SEVERITIES[pm.group(3)][0]:
+            raise Reject("the header has an unreadable severity count")
+        counts[pm.group(3)] = counts.get(pm.group(3), 0) + int(pm.group(1))
+    actual = {}
+    for item in items:
+        actual[item["severity"]] = actual.get(item["severity"], 0) + 1
+    if counts != actual:
+        raise Reject("the severity counts do not match the header")
+
+
 def convert(text, top):
+    if text.startswith("\ufeff"):
+        raise Reject("the answer starts with a byte order mark")
     if not text.strip():
         raise Reject("the answer is empty")
     lines = text.splitlines()
-    items, i = [], 0
+    items, header, i = [], None, 0
     while i < len(lines):
-        if NUMBERED.match(lines[i]):
-            first, body, i = lines[i], [], i + 1
-            # an item's body is the indented and blank lines that follow it
-            while i < len(lines) and (not lines[i].strip() or lines[i][:1].isspace()):
+        line = lines[i]
+        if NUMBERED_ANY.match(line):
+            first, body, i = line, [], i + 1
+            # an item's body is blank lines and lines indented by three or more spaces
+            while i < len(lines) and (not lines[i].strip() or lines[i].startswith("   ")):
                 body.append(lines[i])
                 i += 1
             items.append(parse_item(first, body))
-        else:
-            i += 1
-    has_no_issues = any(line.strip() == NO_ISSUES for line in lines)
+            continue
+        if items and line.strip():
+            raise Reject("text follows the findings outside an item")
+        if FINDING_SHAPED.search(line):
+            raise Reject("a finding-shaped line is not a numbered item")
+        if HEADER.match(line):
+            if header is not None:
+                raise Reject("the answer has two findings headers")
+            header = line
+        i += 1
+    has_no_issues = NO_ISSUES in lines
     if not items:
+        if header is not None:
+            raise Reject("the answer has a findings header but no items")
         if not has_no_issues:
             raise Reject("the answer has neither findings nor the no-issues line")
         return {"verdict": "approved", "findings": []}
     if has_no_issues:
         raise Reject("the answer has both findings and the no-issues line")
+    check_header(header, items)
     findings = []
     for n, item in enumerate(items, 1):
-        source, contract = SEVERITIES[item["severity"]]
+        _, source, contract = SEVERITIES[item["severity"]]
         findings.append({
             "id": f"CR{n}", "severity": contract, "source_severity": source,
             "file": relative_file(item["path"], top), "line": item["line"],
@@ -112,18 +174,21 @@ def main():
     if not os.path.isdir(args.repo):
         print(f"code-review-findings: --repo is not a directory: {args.repo}", file=sys.stderr)
         return 2
-    raw = sys.stdin.buffer.read()
     try:
-        text = raw.decode("utf-8")
-        result = convert(text, os.path.realpath(args.repo))
-    except UnicodeDecodeError:
-        print(PREFIX + "the answer is not UTF-8", file=sys.stderr)
-        return 1
+        raw = sys.stdin.buffer.read()
+        try:
+            result = convert(raw.decode("utf-8"), os.path.abspath(args.repo))
+        except UnicodeDecodeError:
+            raise Reject("the answer is not UTF-8")
+        out = (json.dumps(result, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
     except Reject as e:
         print(PREFIX + str(e), file=sys.stderr)
         return 1
-    json.dump(result, sys.stdout, ensure_ascii=False, indent=2)
-    sys.stdout.write("\n")
+    except Exception:  # a failure of this script must not look like a reject (exit 1)
+        traceback.print_exc()
+        return 3
+    sys.stdout.buffer.write(out)
+    sys.stdout.buffer.flush()
     return 0
 
 

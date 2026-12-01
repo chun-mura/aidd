@@ -62,13 +62,15 @@ def converted(name, text):
     return data
 
 
-def rejected(name, text, *args):
+def rejected(name, text, *args, reason=None):
     r = run(text, *args)
     err = r.stderr.decode(errors="replace")
     lines = err.splitlines()
     if r.returncode != 1 or len(lines) != 1 or not lines[0].startswith(PREFIX) or r.stdout:
         failures.append(f"{name}: expected one '{PREFIX}' line and exit 1, got exit {r.returncode}, "
                         f"stderr {err!r}, stdout {r.stdout[:80]!r}")
+    elif reason and reason not in err:
+        failures.append(f"{name}: rejected for another reason: {err.strip()}")
 
 
 def expect(name, cond, what):
@@ -126,11 +128,11 @@ if d:
            "nested lines are part of the claim")
     expect("nested", d["findings"][1]["file"] == "greet.py", "second item file")
 
-d = converted("absolute", "x\n\n" + ITEM.format(loc="3").replace("src/paging.py", os.path.join(repo, "src/paging.py")))
+d = converted("absolute", "x\n\n1 finding:\n\n" + ITEM.format(loc="3").replace("src/paging.py", os.path.join(repo, "src/paging.py")))
 if d:
     expect("absolute", d["findings"][0]["file"] == "src/paging.py", f"relative file, got {d['findings'][0]['file']}")
 
-d = converted("no-failure-scenario", "x\n\n1. 🟡 Nit `README.md:1`: Wording only.\n")
+d = converted("no-failure-scenario", "x\n\n1 finding:\n\n1. 🟡 Nit `README.md:1`: Wording only.\n")
 if d:
     expect("no-failure-scenario", d["findings"][0]["evidence"] == "", "missing Failure scenario gives empty evidence")
 
@@ -149,6 +151,43 @@ rejected("reversed range", "x\n\n" + ITEM.format(loc="12-10"))
 rejected("stray numbered line", "Steps I took:\n1. read the diff\n\n" + ITEM.format(loc="3"))
 rejected("numbered prose only", "1. read the diff\n2. found nothing\n")
 rejected("items and no-issues line", ITEM.format(loc="3") + "\nCode review found no issues.\n")
+
+# findings that would otherwise be lost silently (review of #279)
+TWO = ("x\n\n2 findings (2 🔴 Important):\n\n"
+       "1. 🔴 Important `src/paging.py:3`: First.\n\n   Failure scenario: a.\n\n"
+       "{second}\n")
+SECOND = "2. 🔴 Important `greet.py:1`: Second.\n\n   Failure scenario: b."
+d = converted("two items", TWO.format(second=SECOND))
+if d:
+    expect("two items", len(d["findings"]) == 2, "control: two items convert")
+rejected("indented item", TWO.format(second=" " + SECOND))
+rejected("indented first item", "x\n\n1 finding:\n\n " + ITEM.format(loc="3"))
+rejected("paren number", TWO.format(second=SECOND.replace("2. ", "2) ", 1)))
+rejected("no space after number", TWO.format(second=SECOND.replace("2. ", "2.", 1)))
+rejected("bullet finding", "x\n\n- 🔴 Important `src/paging.py:3`: First.\n\nCode review found no issues.\n")
+rejected("header count", TWO.format(second=""))
+rejected("header severity count", TWO.format(second=SECOND.replace("🔴 Important", "🟡 Nit")))
+rejected("no header", "x\n\n" + ITEM.format(loc="3"))
+rejected("wrong mark", "x\n\n1 finding:\n\n" + ITEM.format(loc="3").replace("🔴", "🟡"))
+rejected("no mark", "x\n\n1 finding:\n\n" + ITEM.format(loc="3").replace("🔴 ", ""))
+rejected("failure scenario at column 0", "x\n\n1 finding:\n\n1. 🔴 Important `src/paging.py:3`: First.\n\nFailure scenario: a.\n")
+rejected("failure scenario inline", "x\n\n1 finding:\n\n1. 🔴 Important `src/paging.py:3`: First. Failure scenario: a.\n")
+rejected("bold failure scenario", "x\n\n1 finding:\n\n1. 🔴 Important `src/paging.py:3`: First.\n\n   **Failure scenario:** a.\n")
+rejected("one-space continuation", "x\n\n1 finding:\n\n1. 🔴 Important `src/paging.py:3`: First.\n continued.\n")
+rejected("prose after items", "x\n\n1 finding:\n\n" + ITEM.format(loc="3") + "\nThat is all.\n")
+rejected("indented no-issues line", "Nothing to report.\n\n   Code review found no issues.\n")
+rejected("non-ascii digit", "x\n\n1 finding:\n\n" + ITEM.format(loc="３"))
+rejected("bom", "\ufeff" + "Code review found no issues.\n", reason="byte order mark")
+rejected("repository top", "x\n\n1 finding:\n\n" + ITEM.format(loc="3").replace("src/paging.py", "."), reason="repository itself")
+os.symlink("paging.py", os.path.join(repo, "src", "alias.py"))
+d = converted("in-repo link", "x\n\n1 finding:\n\n" + ITEM.format(loc="3").replace("src/paging.py", "src/alias.py"))
+if d:
+    expect("in-repo link", d["findings"][0]["file"] == "src/alias.py", f"the named path is kept, got {d['findings'][0]['file']}")
+
+# --- failures of the converter itself are neither 0 nor 1 -------------------------------------------
+r = run("x\n\n1 finding:\n\n" + ITEM.format(loc="9" * 5000))
+expect("huge line number", r.returncode == 1 and r.stderr.decode().startswith(PREFIX) and len(r.stderr.decode().splitlines()) == 1,
+       f"a too long line number is a reject, got exit {r.returncode}: {r.stderr.decode()[:120]!r}")
 
 # --- usage errors are not 'rejected' ------------------------------------------------------------
 for name, args in (("no --repo", ("--x",)), ("missing repo", ("--repo", os.path.join(tmp, "nope")))):
