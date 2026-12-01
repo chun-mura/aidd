@@ -12,8 +12,9 @@ finding is never dropped silently:
   items "N. <mark> <Severity> `path:line[-end]`: text" where the mark matches the severity
   (🔴 Important, 🟣 Pre-existing, 🟡 Nit). An item may be followed by blank lines and lines indented by
   three or more spaces (nested bullets and numbers are body text) with one "Failure scenario: ..." line.
-  The header counts must match the items. After the items, only paragraphs separated by a blank line
-  may follow (the haiku run of the probe ended with one), and they get the same finding-shape checks.
+  The header counts must match all items. After an item, a column-0 line needs a blank line before it
+  (the haiku run of the probe ended with such a paragraph); it gets the same finding-shape checks as the
+  prose before the items, and a later item or header there still counts.
 - no findings: no item, no finding-shaped line, and a line that is exactly "Code review found no issues."
 Everything else (other numbering, bullets, indented or unmarked items, text after the items) is rejected.
 The output keeps the original severity in source_severity; severity is only the contract's value.
