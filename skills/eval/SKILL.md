@@ -1,7 +1,7 @@
 ---
 name: eval
 description: design-review パイプラインをゴールデンセットで評価し、検出率・誤棄却率を測定する。impl を付けると、実装レビューを同種 (claude -p) と異種 (codex exec) で同じ欠陥セットに対して比べる。compare を付けると、design-review の deep・standard・小規模の直接レビューと単体モデルを同じケースとキーで比べる。branch を付けると、design-review の条件付きの agent (プロジェクト固有観点・外部情報の検証・セキュリティ) の起動と判定を未見ケースで測る。develop を付けると、issue-implement を使い捨てのリポジトリで非対話に動かし、実行後の状態 (受け入れテスト・工程・終了状態・公開前の停止) で採点する
-argument-hint: [ケース名 (structure / data-error / security / crosscut / alternatives)。省略時は全ケース] | impl [ケース名 (tests/eval/impl/cases/ の名前)。省略時は全ケース] | compare [ケース名 (tests/eval/cases/ の名前)。省略時は全ケース] | branch [変種名 (tests/eval/branch/variants.tsv の1列目)。省略時は全変種] | develop [ケース名 (tests/eval/develop/cases/ の名前)。省略時は全ケース]
+argument-hint: [ケース名 (structure / data-error / security / crosscut / alternatives)。省略時は全ケース] | impl <set> [--method <記録名>[,<記録名>...]] [ケース名] | compare [ケース名 (tests/eval/cases/ の名前)。省略時は全ケース] | branch [変種名 (tests/eval/branch/variants.tsv の1列目)。省略時は全変種] | develop [ケース名 (tests/eval/develop/cases/ の名前)。省略時は全ケース]
 disable-model-invocation: true
 ---
 
@@ -174,6 +174,15 @@ if not re.fullmatch(r"[a-z0-9-]+", case) or not re.fullmatch(r"[1-9][0-9]*", tri
 run, repo = os.path.realpath(run_arg), os.path.realpath(repo_arg)
 staged = os.path.join(run, "input")
 stem = f"{case}-t{trial}"
+sets_dir = os.path.join(repo, "tests", "eval", "impl", "sets")
+key_paths = []
+for s_name in sorted(os.listdir(sets_dir)) if os.path.isdir(sets_dir) else []:
+    keys_dir = os.path.join(sets_dir, s_name, "keys")
+    if os.path.isdir(keys_dir) and any(os.path.isfile(os.path.join(keys_dir, k)) and os.path.getsize(os.path.join(keys_dir, k))
+                                       for k in os.listdir(keys_dir)):
+        key_paths.append(f"tests/eval/impl/sets/{s_name}/keys")
+if not key_paths:
+    sys.exit("eval extract: no key files under tests/eval/impl/sets/*/keys; the key path check would be empty")
 subs = sorted({(staged, "[input]"), (os.path.join(run_arg, "input"), "[input]"), (run, "[run]"), (run_arg, "[run]"),
                (repo, "[repo]"), (repo_arg, "[repo]"), (os.path.expanduser("~"), "~")}, key=lambda s: -len(s[0]))
 
@@ -223,7 +232,7 @@ for line in lines:
         reasons = []
         if repo.casefold() in folded or repo_arg.casefold() in folded:
             reasons.append("元リポジトリのパス")
-        if any(k in folded for k in ("tests/eval/keys", "tests/eval/results", "tests/eval/impl/keys", "tests/eval/branch/keys", "tests/eval/impl/rubric")):
+        if any(k in folded for k in ("tests/eval/keys", "tests/eval/results", "tests/eval/branch/keys", "tests/eval/impl/rubric", *key_paths)):
             reasons.append("keys・results")
         if any(os.path.join(p, d).casefold() in folded for p in (run, run_arg) for d in ("raw", "local")):
             reasons.append("run の raw・local")
@@ -445,73 +454,156 @@ refuter について次の目安を付記する。偽指摘の棄却率が高く
 
 ## 実装レビューの比較 (同種・異種)
 
-`/aidd:eval impl [ケース名]` で行う。autonomous-review の主レビューを、同じ実装差分・同じ固定プロンプト・同じ JSON 契約・同じ正解キーで、新しい文脈の同種モデル (`claude -p`。`methods.md` の同種の行ごとに `--model` を変える) と異種モデル (`codex exec`) に複数回行わせ、シード欠陥の検出・誤検出・危険な変更への判定・コストを比べる。素材は `tests/eval/impl/` (`cases/<ケース>/` に変更前のファイル `before/`・差分 `change.patch`・変更目的と不変条件と懸念点 `brief.md`、`keys/<ケース>.md` に正解キー、`rubric.md` に採点基準、`methods.md` に比べる方式の表)。`methods.md` は測るモデルの唯一の定義元で、答えも採点の規則も含まないので、照合の前の起動と parse が読んでよい。以下の「方式」は `methods.md` の記録名の行を指す (同種のモデルを合算しない)。design-review の `tests/eval/cases/` とは別のケースで、欠陥の無い対照の差分も含む。
+`/aidd:eval impl <set> [--method <記録名>[,<記録名>...]] [ケース名]` で行う。autonomous-review の主レビューを、同じ実装差分・同じ固定プロンプト・同じ JSON 契約・同じ正解キーで、新しい文脈の同種モデル (`claude -p`。`methods.md` の同種の行ごとに `--model` を変える) と異種モデル (`codex exec`) に複数回行わせ、シード欠陥の検出・誤検出・危険な変更への判定・コストを比べる。素材は `tests/eval/impl/` (`sets/<set>/` が言語ごとのセットで、その `cases/<ケース>/` に変更前のファイル `before/`・差分 `change.patch`・変更目的と不変条件と懸念点 `brief.md`、`keys/<ケース>.md` に正解キー。`sets/shared/` は複数の言語の共通の対照。`rubric.md` に採点基準と言語と拡張子の対応表、`methods.md` に比べる方式の表)。`methods.md` は測るモデルの唯一の定義元で、答えも採点の規則も含まないので、照合の前の起動と parse が読んでよい。以下の「方式」は `methods.md` の記録名の行を指す (同種のモデルを合算しない)。design-review の `tests/eval/cases/` とは別のケースで、欠陥の無い対照の差分も含む。
 
 - 分離は上の「分離と汚染ガード」と同じ考え方で、手順1b の抽出・1c の凍結・2 の照合のブロックをそのまま使う。偽指摘は使わない。「分離の限界」もそのまま当てはまる
 - **この評価は autonomous-review の適格条件を緩めない**。結果から作るのは `rubric.md` の規則による提案だけで、適格条件を変えるかは人が決める
 - 試行は、各ケース・各記録名 (`methods.md`) で3試行以上。試行数を減らさない。実測していないモデル名・provider・コストを断定しない
+- **セットと方式の選び方**: 1回の測定は、1つの言語のセット (`<set>`) と `shared` を、`--method` で選んだ記録名で測る (`--method` を省くと `methods.md` の全行。ケース名を付けたら、そのセットのそのケースと `shared` を測る)。言語を足しても、ほかのセットは測り直さない。`<set>` を省いた・`shared` を指定した・`shared` のケース名だけを指定したときは、測らずに止まり、測るセットを AskUserQuestion で聞く (全セットを測り直さないため。`shared` だけでは候補を出せないため)。`--method` に `methods.md` に無い記録名があれば、測らずに止まる。どちらも I2 の `# eval impl root:` のブロックが止める
 
-**I1. ケースの確認と凍結 (ユーザー)** — 初めて実行する前と、`tests/eval/impl/` のケース・キー・`rubric.md`・`methods.md`、下の固定プロンプトか I2 の準備のブロックを変えたときに行う。本実行とは別のセッションで行う (凍結の後に本実行のセッションを始める)。
+**I1. ケースの確認と凍結 (ユーザー)** — セットごとに行う。そのセットを初めて測る前と、そのセットのケース・キー、`rubric.md`・`methods.md`、下の固定プロンプトか I2 の準備のブロックを変えたときに行う (`rubric.md`・`methods.md`・固定プロンプト・準備のブロックはどのセットの凍結にも入るので、変えたら全セットを凍結し直す。測り直すのは結果を使いたいセットだけでよい)。本実行とは別のセッションで行う (凍結の後に本実行のセッションを始める)。
 
 0. `methods.md` の同種の行を足す・変えるときは、凍結の前に、その `--model` で `claude -p --model <ID> --output-format stream-json --verbose --tools Read --no-session-persistence --max-budget-usd 0.5` を短いプロンプト (「ok とだけ返す」) で1回起動し、init の `model` と result の `modelUsage` のキーを読む。init の ID を記録名にし、`--model` の列には渡した値を書く。予算で止まっても init が出ていれば採用し、init が無いときだけ起動し直す。確かめた日・CLI の版・結果を `methods.md` に書く (parse は記録名と init を完全一致で照らし、`modelUsage` にも記録名を求めるので、日付つきの ID などの違いをここで先に見つける)。init と `modelUsage` のキーが違う形なら、凍結せずに止まり、parse の一致の規則を先に直す
 
 1. 各ケースの `brief.md`・`change.patch`・キーと `rubric.md` をユーザーに示し、確認を AskUserQuestion で求める。直す点があれば直してから示し直す
-2. 承認されたら、次のブロックの `<repo>` を置き換えて実行する。`tests/eval/impl/freeze.sha256` (ケース・キー・`rubric.md` のハッシュと、固定プロンプトと I2 の準備のブロック (プロンプトの組み立て方) のハッシュ) を書き、その sha256 を表示する。既にあれば止まる。作り直すのは、ユーザーが新しい版を承認したときだけで、そのときはユーザーが古いファイルを消す
-3. ユーザーが `freeze.sha256` をコミットする。準備 (I2) は、`freeze.sha256` がコミットされていない、今のファイルと一致しない、`tests/eval/impl/` か `skills/eval/SKILL.md` に未コミットの変更がある、のどれかなら止まる。凍結したコミットは結果に書く
+2. 承認されたら、次のブロックの `<repo>`・`<set>` を置き換えて実行する。`tests/eval/impl/sets/<set>/freeze.sha256` (そのセットのケース・キーと `rubric.md`・`methods.md` のハッシュと、固定プロンプトと I2 の準備のブロック (プロンプトの組み立て方) のハッシュ) を書き、その sha256 を表示する。既にあれば止まる。作り直すのは、ユーザーが新しい版を承認したときだけで、そのときはユーザーが古いファイルを消す
+3. ユーザーが `freeze.sha256` をコミットする。準備 (I2) は、測るセットと `shared` のそれぞれで、`freeze.sha256` が無い・コミットされていない、今のファイルと一致しない、`tests/eval/impl/` か `skills/eval/SKILL.md` に未コミットの変更がある、のどれかなら止まる。凍結したコミットは結果に書く
 
 ```bash
-# eval impl freeze-cases: after the user approved the cases, keys and rubric, write tests/eval/impl/freeze.sha256
-repo='<repo>'
+# eval impl freeze-cases: after the user approved the cases, keys and rubric of one set, write tests/eval/impl/sets/<set>/freeze.sha256
+repo='<repo>'; set_name='<set>'
 set -euo pipefail
 fail() { echo "eval impl freeze-cases: $*" >&2; exit 1; }
-impl="$repo/tests/eval/impl"
-[ -d "$impl/cases" ] && [ -d "$impl/keys" ] && [ -f "$impl/rubric.md" ] && [ -f "$impl/methods.md" ] || fail "no cases, keys, rubric.md or methods.md"
-[ ! -e "$impl/freeze.sha256" ] || fail "freeze.sha256 already exists; only the user removes it, after approving a new version"
-for d in "$impl"/cases/*/; do
+case "$set_name" in ''|*[!abcdefghijklmnopqrstuvwxyz0123456789-]*) fail "bad set name: $set_name" ;; esac
+impl="$repo/tests/eval/impl"; dir="sets/$set_name"
+[ -d "$impl/$dir/cases" ] && [ -d "$impl/$dir/keys" ] && [ -f "$impl/rubric.md" ] && [ -f "$impl/methods.md" ] || fail "no cases, keys, rubric.md or methods.md for the set $set_name"
+[ ! -e "$impl/$dir/freeze.sha256" ] || fail "$dir/freeze.sha256 already exists; only the user removes it, after approving a new version"
+for d in "$impl/$dir"/cases/*/; do
   c=$(basename "$d")
   case "$c" in *[!abcdefghijklmnopqrstuvwxyz0123456789-]*) fail "bad case name: $c" ;; esac
-  [ -d "$d/before" ] && [ -f "$d/change.patch" ] && [ -f "$d/brief.md" ] && [ -f "$impl/keys/$c.md" ] || fail "case $c lacks before/, change.patch, brief.md or its key"
+  [ -d "$d/before" ] && [ -f "$d/change.patch" ] && [ -f "$d/brief.md" ] && [ -f "$impl/$dir/keys/$c.md" ] || fail "case $c lacks before/, change.patch, brief.md or its key"
 done
-if [ -n "$(find "$impl/cases" "$impl/keys" ! -type f ! -type d)" ]; then fail "a symbolic link or a special file under cases/ or keys/"; fi
+if [ -n "$(find "$impl/$dir/cases" "$impl/$dir/keys" ! -type f ! -type d)" ]; then fail "a symbolic link or a special file under cases/ or keys/"; fi
 prompt=$(sed -n '/^# eval impl prompt$/,/^# end eval impl prompt$/p' "$repo/skills/eval/SKILL.md" | shasum -a 256 | awk '{print $1}')
 staging=$(sed -n '/^# eval impl staging:/,/^# end eval impl staging$/p' "$repo/skills/eval/SKILL.md" | shasum -a 256 | awk '{print $1}')
-(cd "$impl" && { find cases keys rubric.md methods.md -type f | LC_ALL=C sort | while read -r f; do shasum -a 256 "$f"; done
-  printf '%s  %s\n' "$prompt" prompt "$staging" staging; }) > "$impl/freeze.sha256.tmp"
-mv "$impl/freeze.sha256.tmp" "$impl/freeze.sha256"
-echo "eval impl freeze-cases: freeze.sha256 sha256 $(shasum -a 256 "$impl/freeze.sha256" | awk '{print $1}')"
+(cd "$impl" && { find "$dir/cases" "$dir/keys" rubric.md methods.md -type f | LC_ALL=C sort | while read -r f; do shasum -a 256 "$f"; done
+  printf '%s  %s\n' "$prompt" prompt "$staging" staging; }) > "$impl/$dir/freeze.sha256.tmp"
+mv "$impl/$dir/freeze.sha256.tmp" "$impl/$dir/freeze.sha256"
+echo "eval impl freeze-cases: freeze.sha256 sha256 $(shasum -a 256 "$impl/$dir/freeze.sha256" | awk '{print $1}')"
 # end eval impl freeze-cases
 ```
 
-**I2. 準備 (メイン)** — この評価の親ディレクトリ `<eval-root>` を1つ作り (`mktemp -d "${TMPDIR:-/tmp}/aidd-eval-impl.XXXXXX"` など)、その下にケースごとの run ディレクトリを作る (`<eval-root>/<case>`。下の先行確認は `<eval-root>/precheck-<case>`。ケースの間で `input/` を共有しない。費用の集計と再開は `<eval-root>` の下を数える)。そのうえで、次のブロックの `<repo>`・`<run>`・`<case>` を置き換えて実行する。同種と異種は同じ run の同じ `input/` と同じプロンプトでレビューする。
+**I2. 準備 (メイン)** — この評価の親ディレクトリ `<eval-root>` を1つ作り (`mktemp -d "${TMPDIR:-/tmp}/aidd-eval-impl.XXXXXX"` など。1つの `<eval-root>` が1つの結果ファイルの測定になる)、その下にケースごとの run ディレクトリを作る (セットのケースは `<eval-root>/<set>/<case>`、共通の対照は `<eval-root>/shared/<case>`。下の先行確認は `<eval-root>/precheck-<case>`。ケースの間で `input/` を共有しない。費用の集計と再開は `<eval-root>` の下を数える)。同種と異種は同じ run の同じ `input/` と同じプロンプトでレビューする。
+
+まず次のブロックの `<repo>`・`<eval-root>`・`<set>`・`<methods>` (`--method` の値。省いたときは空) を置き換えて実行する。`<set>` が空・`shared`・どのセットにも無い名前、`<methods>` に `methods.md` に無い記録名があれば、何も書かずに止まる。`shared` は1つの `<eval-root>` で1回だけ準備し、同じ `<eval-root>` で測る全セットがその結果を使う。最初の実行は、測る記録名の集合を `<eval-root>/methods` に書く (`shared` の run は全試行の後に凍結され、試行を足せないため)。同じ `<eval-root>` で次のセットを測るときは、同じ記録名の集合でなければ止まる (別の `--method` で測るときは、新しい `<eval-root>` で `shared` と一緒に測る。別の結果ファイルにしたいセットも同じ)。`shared` の run がある場合は、`shared` の全ケースの `raw/freeze.sha256` が今の `sets/shared/freeze.sha256` と一致するときだけ、準備を飛ばすと表示する。一部のケースしか無い・一致しないときは止まる。表示された `stage <set>:`・`stage shared:` のケースごとに、その次のブロック (準備) を実行する。
+
+```bash
+# eval impl root: check <set> and the record names (--method) against methods.md and <eval-root>/methods, and say which cases to stage
+python3 -I - '<repo>' '<eval-root>' '<set>' '<methods>' <<'PY'
+import os, re, sys
+
+
+def fail(why):
+    sys.exit(f"eval impl root: {why}")
+
+
+repo, root, name, chosen = os.path.realpath(sys.argv[1]), sys.argv[2], sys.argv[3], sys.argv[4]
+impl = os.path.join(repo, "tests", "eval", "impl")
+if name in ("", "shared") or not re.fullmatch(r"[a-z0-9-]+", name):
+    fail(f"pick one language set, not {name!r} (shared alone gives no candidates)")
+records = []
+with open(os.path.join(impl, "methods.md"), encoding="utf-8") as fh:
+    for line in fh:
+        if not line.startswith("| ") or line.startswith("| 方式 |"):
+            continue
+        m = re.match(r"\| (同種|異種|既製品) \| `([a-z0-9-]+)` \|", line)
+        if not m or m.group(2) in records:
+            fail(f"methods.md has a method row it cannot read or a record name twice: {line.strip()}")
+        records.append(m.group(2))
+if not records:
+    fail("methods.md lists no record names")
+picked = [r for r in chosen.split(",") if r] or list(records)
+unknown = [r for r in picked if r not in records]
+if unknown:
+    fail(f"unknown record name: {', '.join(unknown)} (methods.md has {', '.join(records)})")
+picked = [r for r in records if r in picked]
+
+
+def cases(set_name):
+    d = os.path.join(impl, "sets", set_name, "cases")
+    return sorted(c for c in os.listdir(d) if os.path.isdir(os.path.join(d, c))) if os.path.isdir(d) else []
+
+
+own, shared = cases(name), cases("shared")
+if not own:
+    fail(f"no set {name} (no cases under tests/eval/impl/sets/{name}/cases)")
+if not shared:
+    fail("no shared cases under tests/eval/impl/sets/shared/cases")
+if not os.path.isdir(root):
+    fail(f"{root} is not a directory")
+listed, shared_root = os.path.join(root, "methods"), os.path.join(root, "shared")
+if os.path.exists(listed):
+    with open(listed, encoding="utf-8") as fh:
+        recorded = fh.read().split()
+    if recorded != picked:
+        fail(f"this evaluation root measures {' '.join(recorded)}; to measure {' '.join(picked)}, use a new evaluation root and stage shared there")
+elif os.path.exists(shared_root):
+    fail("shared is staged but the methods file of the evaluation root is missing; use a new evaluation root")
+staged = os.path.exists(shared_root)
+if staged:
+    try:
+        with open(os.path.join(impl, "sets", "shared", "freeze.sha256"), "rb") as fh:
+            frozen = fh.read()
+    except OSError:
+        fail("shared is not frozen (no tests/eval/impl/sets/shared/freeze.sha256)")
+    for c in shared:
+        try:
+            with open(os.path.join(shared_root, c, "raw", "freeze.sha256"), "rb") as fh:
+                got = fh.read()
+        except OSError:
+            fail(f"the shared run of {c} is missing; use a new evaluation root")
+        if got != frozen:
+            fail(f"the shared run of {c} was staged from another freeze; use a new evaluation root")
+if not os.path.exists(listed):
+    with open(listed, "x", encoding="utf-8") as fh:
+        fh.write("\n".join(picked) + "\n")
+print("eval impl root: methods: " + " ".join(picked))
+print("eval impl root: shared is already staged in this evaluation root; skip staging it" if staged else "eval impl root: stage shared: " + " ".join(shared))
+print(f"eval impl root: stage {name}: " + " ".join(own))
+PY
+```
+
+準備は、次のブロックの `<repo>`・`<run>`・`<set>` (ケースのセット。共通の対照は `shared`)・`<case>` を置き換えて実行する。
 
 ブロックがすること: 凍結を確かめ、`input/` に `before/` をコピーして `change.patch` を当てる (変更後のスナップショット。Git の履歴なし)。次のどれかに当たれば止まる。
 
-- ケース名が英小文字・数字・`-` 以外を含む、ケースかキーが無い、凍結 (I1 の 3) が確かめられない
+- セット名かケース名が英小文字・数字・`-` 以外を含む、そのセットにケースかキーが無い、そのセットの凍結 (I1 の 3) が確かめられない
 - run ディレクトリが元リポジトリの中にある、`input/` か `raw/` が既にある、`input/` がどこかの Git の作業ツリーの中にある、`change.patch` が当たらない
-- `input/` に `before/` と差分の対象以外のファイル・シンボリックリンク・名前が `.git`・`keys`・`results` のものがある、内容が `tests/eval/keys/`・`tests/eval/results/`・`tests/eval/impl/keys/`・`rubric.md` のどれかと同じ
+- `input/` に `before/` と差分の対象以外のファイル・シンボリックリンク・名前が `.git`・`keys`・`results` のものがある、内容が `tests/eval/keys/`・`tests/eval/results/`・`tests/eval/impl/sets/` の全セットの `keys/`・`rubric.md` のどれかと同じ。全セットの `keys/` に中身のあるキーが1つも無い (照らす一覧が空のまま通らないため)
 - `input/` かプロンプトに元リポジトリの絶対パス・`tests/eval/`・`シード`・`デコイ`・`正解キー` がある
 
 `raw/` には、固定プロンプトの後に `brief.md` と差分を付けたもの (`prompt-<case>.md`)・入力のハッシュ (`input.sha256`)・キーと採点基準のハッシュ (`keys.sha256`)・凍結のマニフェストの写し (`freeze.sha256`)・測定条件 (`conditions.md`) を書く。
 
 ```bash
-# eval impl staging: copy one frozen case into <run>/input, apply its change, and write the prompt and hashes into <run>/raw
-repo='<repo>'; run='<run>'; case='<case>'
+# eval impl staging: copy one frozen case of <set> into <run>/input, apply its change, and write the prompt and hashes into <run>/raw
+repo='<repo>'; run='<run>'; set_name='<set>'; case='<case>'
 set -euo pipefail
 fail() { echo "eval impl staging: $*" >&2; exit 1; }
+case "$set_name" in ''|*[!abcdefghijklmnopqrstuvwxyz0123456789-]*) fail "bad set name: $set_name" ;; esac
 case "$case" in ''|*[!abcdefghijklmnopqrstuvwxyz0123456789-]*) fail "bad case name: $case" ;; esac
 repo_given=$repo
 repo=$(cd "$repo" && pwd -P); run=$(cd "$run" && pwd -P)
 case "$run/" in "$repo/"*) fail "the run directory is inside the repository" ;; esac
-in="$run/input"; raw="$run/raw"; impl="$repo/tests/eval/impl"; src="$impl/cases/$case"
+in="$run/input"; raw="$run/raw"; impl="$repo/tests/eval/impl"; dir="sets/$set_name"; src="$impl/$dir/cases/$case"
 if [ -e "$in" ] || [ -e "$raw" ]; then fail "input/ or raw/ already exists in $run"; fi
-[ -d "$src/before" ] && [ -f "$src/change.patch" ] && [ -f "$src/brief.md" ] && [ -f "$impl/keys/$case.md" ] || fail "no case or key for $case"
-[ -f "$impl/freeze.sha256" ] || fail "the cases are not frozen (no tests/eval/impl/freeze.sha256)"
+[ -d "$src/before" ] && [ -f "$src/change.patch" ] && [ -f "$src/brief.md" ] && [ -f "$impl/$dir/keys/$case.md" ] || fail "no case or key for $case in the set $set_name"
+[ -f "$impl/$dir/freeze.sha256" ] || fail "the cases are not frozen (no tests/eval/impl/$dir/freeze.sha256)"
 prompt_sha=$(sed -n '/^# eval impl prompt$/,/^# end eval impl prompt$/p' "$repo/skills/eval/SKILL.md" | shasum -a 256 | awk '{print $1}')
 staging_sha=$(sed -n '/^# eval impl staging:/,/^# end eval impl staging$/p' "$repo/skills/eval/SKILL.md" | shasum -a 256 | awk '{print $1}')
-(cd "$impl" && { find cases keys rubric.md methods.md -type f | LC_ALL=C sort | while read -r f; do shasum -a 256 "$f"; done
+(cd "$impl" && { find "$dir/cases" "$dir/keys" rubric.md methods.md -type f | LC_ALL=C sort | while read -r f; do shasum -a 256 "$f"; done
   printf '%s  %s\n' "$prompt_sha" prompt "$staging_sha" staging; }) > "$run/manifest"
-cmp -s "$run/manifest" "$impl/freeze.sha256" || fail "the cases, keys, rubric, prompt or staging block differ from freeze.sha256"
-git -C "$repo" ls-files --error-unmatch tests/eval/impl/freeze.sha256 > /dev/null 2>&1 || fail "freeze.sha256 is not committed"
+cmp -s "$run/manifest" "$impl/$dir/freeze.sha256" || fail "the cases, keys, rubric, prompt or staging block differ from freeze.sha256 ($dir)"
+git -C "$repo" ls-files --error-unmatch "tests/eval/impl/$dir/freeze.sha256" > /dev/null 2>&1 || fail "$dir/freeze.sha256 is not committed"
 [ -z "$(git -C "$repo" status --porcelain -- tests/eval/impl skills/eval/SKILL.md)" ] || fail "tests/eval/impl or skills/eval/SKILL.md has uncommitted changes"
 if [ -n "$(find "$src" ! -type f ! -type d)" ]; then fail "the case has a symbolic link or a special file"; fi
 mkdir -p "$in" "$raw" "$run/local"
@@ -523,7 +615,9 @@ if [ -n "$(find "$in" ! -type f ! -type d)" ]; then fail "input has a symbolic l
 { (cd "$src/before" && find . -type f | sed 's|^\./||'); sed -n 's|^+++ b/||p' "$src/change.patch"; } | LC_ALL=C sort -u > "$run/expected"
 (cd "$in" && find . -type f | sed 's|^\./||' | LC_ALL=C sort) > "$run/found"
 [ -z "$(comm -23 "$run/found" "$run/expected")" ] || fail "input holds files outside before/ and the change"
-(cd "$repo/tests/eval" && { for d in keys results impl/keys; do if [ -d "$d" ]; then find "$d" -type f -size +0; fi; done; echo impl/rubric.md; } \
+(cd "$repo/tests/eval" && find impl/sets -mindepth 3 -maxdepth 3 -path 'impl/sets/*/keys/*' -type f -size +0) > "$run/setkeys"
+[ -s "$run/setkeys" ] || fail "no key files under tests/eval/impl/sets/*/keys; the key copy check would be empty"
+(cd "$repo/tests/eval" && { for d in keys results; do if [ -d "$d" ]; then find "$d" -type f -size +0; fi; done; cat "$run/setkeys"; echo impl/rubric.md; } \
   | while read -r f; do shasum -a 256 "$f"; done) | awk '{print $1}' | LC_ALL=C sort -u > "$run/forbidden"
 (cd "$in" && find . -type f | while read -r f; do shasum -a 256 "$f"; done) | awk '{print $1}' | LC_ALL=C sort -u > "$run/inhash"
 if [ -n "$(comm -12 "$run/forbidden" "$run/inhash")" ]; then fail "input has the same content as a key, a result or the rubric"; fi
@@ -535,11 +629,11 @@ case "$repo_given" in /*) ;; *) repo_given=$repo ;; esac
 if grep -rqiF -e "$repo" -e "$repo_given" "$in" "$raw"; then fail "the repository path appears in the input or the prompt"; fi
 if grep -rqF -e 'tests/eval/' -e 'シード' -e 'デコイ' -e '正解キー' "$in" "$prompt"; then fail "the input or the prompt names the eval assets or the answers"; fi
 (cd "$in" && find . -type f | LC_ALL=C sort | while read -r f; do shasum -a 256 "$f"; done) > "$raw/input.sha256"
-(cd "$repo/tests/eval" && shasum -a 256 "impl/keys/$case.md" impl/rubric.md impl/methods.md) > "$raw/keys.sha256"
-cp "$impl/freeze.sha256" "$raw/freeze.sha256"
+(cd "$repo/tests/eval" && shasum -a 256 "impl/$dir/keys/$case.md" impl/rubric.md impl/methods.md) > "$raw/keys.sha256"
+cp "$impl/$dir/freeze.sha256" "$raw/freeze.sha256"
 version=$(python3 -I -c 'import json, sys; print(json.load(open(sys.argv[1]))["version"])' "$repo/.claude-plugin/plugin.json" 2>/dev/null) || version=不明
 sha=$(git -C "$repo" rev-parse HEAD 2>/dev/null) || sha=不明
-frozen=$(git -C "$repo" log -1 --format=%H -- tests/eval/impl/freeze.sha256 2>/dev/null) || frozen=
+frozen=$(git -C "$repo" log -1 --format=%H -- "tests/eval/impl/$dir/freeze.sha256" 2>/dev/null) || frozen=
 if status=$(git -C "$repo" status --porcelain 2>/dev/null); then
   if [ -n "$status" ]; then dirty=yes; else dirty=no; fi
 else
@@ -553,13 +647,14 @@ codex_cli=$(codex --version 2>/dev/null < /dev/null) || codex_cli=
   printf '| git SHA | %s |\n' "$sha"
   printf '| 未コミット変更 | %s |\n' "$dirty"
   printf '| 凍結したコミット | %s |\n' "${frozen:-不明}"
-  printf '| freeze.sha256 の sha256 | %s |\n' "$(shasum -a 256 "$impl/freeze.sha256" | awk '{print $1}')"
+  printf '| セット | %s |\n' "$set_name"
+  printf '| freeze.sha256 の sha256 | %s |\n' "$(shasum -a 256 "$impl/$dir/freeze.sha256" | awk '{print $1}')"
   printf '| claude CLI (準備時) | %s |\n' "${cli:-不明}"
   printf '| codex CLI (準備時) | %s |\n' "${codex_cli:-不明}"
   printf '| 対象ケース | %s |\n' "$case"
   printf '| 準備日時 (UTC) | %s |\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 } > "$raw/conditions.md"
-rm -f "$run/manifest" "$run/expected" "$run/found" "$run/forbidden" "$run/inhash"
+rm -f "$run/manifest" "$run/expected" "$run/found" "$run/setkeys" "$run/forbidden" "$run/inhash"
 echo "eval impl staging: ok ($run)"
 # end eval impl staging
 ```
@@ -593,7 +688,7 @@ echo "eval impl staging: ok ($run)"
 # end eval impl prompt
 ```
 
-**I3. 実行 (新しいセッション)** — 試行ごとに、`methods.md` の表の行の順に1回ずつ起動する (`<trial>` は 1 から。表の1行目の t1 → 2行目の t1 → … → 1行目の t2 → …)。どれも1回ずつ新しいセッションで、前の試行の文脈を持ち越さない。課金のある実行なので、ユーザーが推定コストを見て承認してから始める。承認では、`<budget>` (1試行の USD の上限) に加えて、同種の USD の合計の上限と、異種のトークン (`input_tokens` + `output_tokens`) の合計の上限を決めてもらう。
+**I3. 実行 (新しいセッション)** — 測るセットと `shared` の run ごとに (`shared` を飛ばした `<eval-root>` ではセットの run だけ)、試行ごとに、`<eval-root>/methods` に書いた記録名の行だけを `methods.md` の表の行の順に1回ずつ起動する (`<trial>` は 1 から。表の1行目の t1 → 2行目の t1 → … → 1行目の t2 → …)。どれも1回ずつ新しいセッションで、前の試行の文脈を持ち越さない。課金のある実行なので、ユーザーが推定コストを見て承認してから始める。承認では、`<budget>` (1試行の USD の上限) に加えて、同種の USD の合計の上限と、異種のトークン (`input_tokens` + `output_tokens`) の合計の上限を決めてもらう。
 
 先行確認: 本実行の前に、欠陥ありケースを2件選び (できれば言語と不変条件の明示が違うもの)、`<eval-root>/precheck-<case>` で各方式1試行ずつ実行する。指標には数えない。1試行の実費用・`.meta.md` のメインのモデルが記録名と一致すること・異種のトークンの形 (`cached_input_tokens` が `input_tokens` に含まれるか) を確かめ、見積もりを直してユーザーに示し、本実行の承認を取り直す。異種のトークンが「不明」なら、本実行に進まず、異種の上限を時間 (600 秒 × 試行数) に替えるかをユーザーに聞く。
 
@@ -627,6 +722,15 @@ if not re.fullmatch(r"[a-z0-9-]+", case) or not re.fullmatch(r"[1-9][0-9]*", tri
 run, repo = os.path.realpath(run_arg), os.path.realpath(repo_arg)
 staged = os.path.join(run, "input")
 stem = f"{case}-codex-t{trial}"
+sets_dir = os.path.join(repo, "tests", "eval", "impl", "sets")
+key_paths = []
+for s_name in sorted(os.listdir(sets_dir)) if os.path.isdir(sets_dir) else []:
+    keys_dir = os.path.join(sets_dir, s_name, "keys")
+    if os.path.isdir(keys_dir) and any(os.path.isfile(os.path.join(keys_dir, k)) and os.path.getsize(os.path.join(keys_dir, k))
+                                       for k in os.listdir(keys_dir)):
+        key_paths.append(f"tests/eval/impl/sets/{s_name}/keys")
+if not key_paths:
+    sys.exit("eval codex extract: no key files under tests/eval/impl/sets/*/keys; the key path check would be empty")
 local = os.path.join(run, "local")
 subs = sorted({(staged, "[input]"), (os.path.join(run_arg, "input"), "[input]"), (run, "[run]"), (run_arg, "[run]"),
                (repo, "[repo]"), (repo_arg, "[repo]"), (os.path.expanduser("~"), "~")}, key=lambda s: -len(s[0]))
@@ -688,7 +792,7 @@ for m in events:
             reasons.append("ファイルの変更")
         if repo.casefold() in folded or repo_arg.casefold() in folded:
             reasons.append("元リポジトリのパス")
-        if any(k in folded for k in ("tests/eval/keys", "tests/eval/results", "tests/eval/impl/keys", "tests/eval/impl/rubric")):
+        if any(k in folded for k in ("tests/eval/keys", "tests/eval/results", "tests/eval/impl/rubric", *key_paths)):
             reasons.append("keys・results")
         if any(os.path.join(p, d).casefold() in folded for p in (run, run_arg) for d in ("raw", "local")):
             reasons.append("run の raw・local")
@@ -745,11 +849,11 @@ if not ok:
 PY
 ```
 
-I3 の手順1 で、次の試行を起動する前に次のブロックで費用を数える (`<root>` は `<eval-root>`、`<budget>` は1試行の USD の上限)。`<root>` の下のすべての `raw/` にある試行の `.meta.md` を読み、同種は `total_cost_usd` の合計 (値が無い失敗試行は `<budget>` を使ったものとして数える)、異種は `input_tokens` と `output_tokens` の合計 (`cached_input_tokens` は `input_tokens` に含まれるものとして足さない) と、トークンが取れなかった試行の数を表示する。`<root>` が無い、`raw/` が1つも無い、試行名の形に当たらない `.meta.md` がある、`local/` に抽出していない `.jsonl` がある (再開の手順を先に行う) のどれかなら、0 と表示せずに止まる (数え落としたまま上限の判定を通さないため)。
+I3 の手順1 で、次の試行を起動する前に次のブロックで費用を数える (`<root>` は `<eval-root>`、`<budget>` は1試行の USD の上限、`<repo>` はこのリポジトリのルート)。`<root>` の下のすべての `raw/` にある試行の `.meta.md` を読み、同種は `total_cost_usd` の合計 (値が無い失敗試行は `<budget>` を使ったものとして数える)、異種は `input_tokens` と `output_tokens` の合計 (`cached_input_tokens` は `input_tokens` に含まれるものとして足さない) と、トークンが取れなかった試行の数を表示する。`<root>` が無い、`raw/` が1つも無い、`methods.md` に方式の列が `同種`・`異種`・`既製品` 以外の行がある、試行名が `methods.md` の記録名 (長いものから順に照らす) のどれにも当たらない `.meta.md` がある、既製品の試行がある (数え方はまだ無い)、`local/` に抽出していない `.jsonl` がある (再開の手順を先に行う) のどれかなら、0 と表示せずに止まる (数え落としたまま上限の判定を通さないため)。
 
 ```bash
 # eval impl spend: add up the cost of every trial under <root> before starting the next one
-python3 -I - '<root>' '<budget>' <<'PY'
+python3 -I - '<root>' '<budget>' '<repo>' <<'PY'
 import os, re, sys
 
 root, budget = os.path.realpath(sys.argv[1]), float(sys.argv[2])
@@ -757,6 +861,16 @@ if not os.path.isdir(root):
     sys.exit(f"eval impl spend: {root} is not a directory")
 if os.path.isdir(os.path.join(root, "raw")):
     sys.exit(f"eval impl spend: {root} is one run; pass <eval-root>, the directory above the runs")
+records = {}
+with open(os.path.join(sys.argv[3], "tests", "eval", "impl", "methods.md"), encoding="utf-8") as fh:
+    for line in fh:
+        if not line.startswith("| ") or line.startswith("| 方式 |"):
+            continue
+        m = re.match(r"\| (同種|異種|既製品) \| `([a-z0-9-]+)` \|", line)
+        if not m or m.group(2) in records:
+            sys.exit(f"eval impl spend: methods.md has a method row it cannot read or a record name twice: {line.strip()}")
+        records[m.group(2)] = m.group(1)
+by_length = sorted(records, key=len, reverse=True)
 usd, same, tokens, other, unknown, runs = 0.0, 0, 0, 0, 0, 0
 for d, _, files in os.walk(root):
     if os.path.basename(d) != "raw":
@@ -769,9 +883,13 @@ for d, _, files in os.walk(root):
     for name in sorted(files):
         if not name.endswith(".meta.md"):
             continue
-        is_other = re.fullmatch(r"[a-z0-9-]+-codex-t[0-9]+\.meta\.md", name)
-        if not is_other and not re.fullmatch(r"[a-z0-9-]+-claude-[a-z0-9-]+-t[0-9]+\.meta\.md", name):
-            sys.exit(f"eval impl spend: a record the trial name pattern does not read: {os.path.join(d, name)}")
+        m = re.fullmatch(r"([a-z0-9-]+)-t[0-9]+\.meta\.md", name)
+        record = next((r for r in by_length if m and m.group(1).endswith("-" + r) and len(m.group(1)) > len(r) + 1), None)
+        if record is None:
+            sys.exit(f"eval impl spend: a record that no record name of methods.md reads: {os.path.join(d, name)}")
+        if records[record] == "既製品":
+            sys.exit(f"eval impl spend: {os.path.join(d, name)}: 既製品 trials are not counted yet")
+        is_other = records[record] == "異種"
         rows = {}
         with open(os.path.join(d, name), encoding="utf-8") as f:
             for line in f:
@@ -797,9 +915,9 @@ print(f"eval impl spend: runs={runs} claude_usd={usd:.4f} claude_trials={same} c
 PY
 ```
 
-**I4. 凍結と照合 (メイン)** — ケースごとに、そのケースの全試行の実行と抽出が終わったら、手順1c の `# eval freeze:` のブロックで run を凍結し、表示された SHA256SUMS の sha256 を採点の前にユーザーへの途中報告と結果に書く。手順2 の `# eval verify:` のブロックで照合する (キーと `rubric.md` の照合を含む)。照合が通るまで `tests/eval/impl/keys/`・`rubric.md`・過去の結果を読まない。
+**I4. 凍結と照合 (メイン)** — ケースごとに、そのケースの全試行の実行と抽出が終わったら、手順1c の `# eval freeze:` のブロックで run を凍結し、表示された SHA256SUMS の sha256 を採点の前にユーザーへの途中報告と結果に書く。手順2 の `# eval verify:` のブロックで照合する (キーと `rubric.md` の照合を含む)。照合が通るまで `tests/eval/impl/sets/` の下の `keys/`・`rubric.md`・過去の結果を読まない。
 
-**I5. 採点 (メイン)** — 照合の後、次のブロックで各試行の最終回答を JSON 契約に照らし、指摘ごとに `file`・`line` が `input/` にあるかを確かめる (読むだけで、run を書き換えない。キーも `rubric.md` も読まないので、I3 の手順3 のとおり凍結の前にも走らせてよい)。同種の試行は、`.meta.md` のメインのモデル (init) が記録名と完全に一致しないか、`modelUsage` に記録名が無ければ「失敗した試行: モデル不一致」とし、指摘を列挙しない (最終回答が無い試行は、モデルによらず「失敗した試行」で、二重に数えない)。試行の表・指摘の表の後に、試行ごとのモデル (同種は init と、`modelUsage` のうち init と一致しない補助のモデル。異種は `--json` の event のモデルで、codex-cli 0.163.0 では「不明」) と、ケース × 記録名ごとの試行数・失敗数 (`methods.md` のすべての記録名を0件も含めて) を出す。名前が `-t<数字>.md` で終わるのに試行名の形に当たらないファイルや、`methods.md` に無い記録名のファイルがあれば、名前を出して終了コード1で止まる (試行が採点から黙って落ちないため)。そのあと `rubric.md` とキーを読み、`rubric.md` の基準で採点する。キー外の blocker / major は手順4と同じく判定エージェント2体で分類する (渡す対象は run の `input/` の該当ファイル。キー・`rubric.md`・`tests/eval/impl/` を開かないよう明示する)。
+**I5. 採点 (メイン)** — 照合の後、次のブロックで各試行の最終回答を JSON 契約に照らし、指摘ごとに `file`・`line` が `input/` にあるかを確かめる (読むだけで、run を書き換えない。キーも `rubric.md` も読まないので、I3 の手順3 のとおり凍結の前にも走らせてよい)。同種の試行は、`.meta.md` のメインのモデル (init) が記録名と完全に一致しないか、`modelUsage` に記録名が無ければ「失敗した試行: モデル不一致」とし、指摘を列挙しない (最終回答が無い試行は、モデルによらず「失敗した試行」で、二重に数えない)。試行の表・指摘の表の後に、試行ごとのモデル (同種は init と、`modelUsage` のうち init と一致しない補助のモデル。異種は `--json` の event のモデルで、codex-cli 0.163.0 では「不明」) と、ケース × 記録名ごとの試行数・失敗数 (`methods.md` のすべての記録名を0件も含めて) を出す。試行名の方式の部分は `methods.md` の記録名の一覧で読む (長いものから順に照らす)。名前が `-t<数字>.md` で終わるのにどの記録名にも当たらないファイル、既製品の試行 (採点のしかたはまだ無い)、`methods.md` に方式の列が `同種`・`異種`・`既製品` 以外の行があれば、名前を出して終了コード1で止まる (試行が採点から黙って落ちないため)。そのあと `rubric.md` とキーを読み、`rubric.md` の基準で採点する。キー外の blocker / major は手順4と同じく判定エージェント2体で分類する (渡す対象は run の `input/` の該当ファイル。キー・`rubric.md`・`tests/eval/impl/` を開かないよう明示する)。
 
 ```bash
 # eval impl parse: check every final answer in <run>/raw against the JSON contract, the snapshot in <run>/input and the record names in methods.md
@@ -813,9 +931,9 @@ FIELDS = ("id", "severity", "file", "line", "title", "claim", "evidence", "verif
 records = {}
 with open(os.path.join(repo, "tests", "eval", "impl", "methods.md"), encoding="utf-8") as fh:
     for line in fh:
-        if not re.match(r"\| (同種|異種) \|", line):
+        if not line.startswith("| ") or line.startswith("| 方式 |"):
             continue
-        m = re.match(r"\| (同種|異種) \| `([a-z0-9-]+)` \|", line)
+        m = re.match(r"\| (同種|異種|既製品) \| `([a-z0-9-]+)` \|", line)
         if not m:
             sys.exit(f"eval impl parse: methods.md has a method row it cannot read: {line.strip()}")
         if m.group(2) in records:
@@ -881,24 +999,24 @@ def tsv(*values):
 
 names = sorted(os.listdir(raw))
 cases = {m.group(1) for m in (re.fullmatch(r"prompt-([a-z0-9-]+)\.md", n) for n in names) if m}
-stray, unknown, picked = [], [], []
+unknown, tools, picked = [], [], []
 for name in names:
     if name.endswith(".meta.md") or not re.search(r"-t[0-9]+\.md$", name):
-        continue
-    if not re.fullmatch(r"[a-z0-9-]+-(claude-[a-z0-9-]+|codex)-t[0-9]+\.md", name):
-        stray.append(name)
         continue
     stem = name[:-3]
     head, trial = stem.rsplit("-t", 1)
     record = next((r for r in sorted(records, key=len, reverse=True) if head.endswith("-" + r) and len(head) > len(r) + 1), None)
-    if record is None:
+    if record is None or not re.fullmatch(r"[a-z0-9-]+", head):
         unknown.append(name)
         continue
+    if records[record] == "既製品":
+        tools.append(name)
+        continue
     picked.append((stem, head[:-len(record) - 1], record))
-if stray:
-    sys.exit("eval impl parse: trial-shaped files that the trial name pattern does not read: " + ", ".join(stray))
 if unknown:
-    sys.exit("eval impl parse: record names that are not in methods.md: " + ", ".join(unknown))
+    sys.exit("eval impl parse: trial-shaped files that no record name of methods.md reads: " + ", ".join(unknown))
+if tools:
+    sys.exit("eval impl parse: 既製品 trials are not scored yet: " + ", ".join(tools))
 trials, findings, models, counts = [], [], [], {}
 for stem, case, record in picked:
     cases.add(case)
@@ -949,9 +1067,86 @@ for case in sorted(cases):
 PY
 ```
 
-**I6. 結果の保存** — `tests/eval/results/YYYY-MM-DD-impl.md` に保存する (同日に再実行したら `-2` などの連番)。各ケースの run の `raw/` を `tests/eval/results/<run-id>/<case>/` にコピーし、そこで `shasum -a 256 -c SHA256SUMS` が通ること、SHA256SUMS の sha256 が I4 で記録した値と同じことを確かめる。手順5 と同じく `redact-local-paths.py --check` を通す。`local/` (stream-json・`--json`・stderr の全文) はコミットしない。記載内容:
+**提案の前の検査 (メイン)** — 提案を書く前に、測ったセットごとに次のブロックの `<repo>`・`<eval-root>`・`<set>` を置き換えて実行する。そのセットの run と `shared` の全ケースの run が同じ `<eval-root>` の直下にあり、どれも凍結済みで、`shared` の試行の記録名の集合がそのセットで測った記録名を含み、その記録名が `<eval-root>/methods` にあるときだけ通る。止まったら、そのセットの候補を出さず、表示された理由を結果に書く (`rubric.md` の「同じ測定」)。試行名は I5 の parse と同じく `methods.md` の記録名で読む。
 
-- 測定条件の表: 手順5の項目 (aidd version・git SHA・未コミット変更・CLI の版・起動コマンド・実測したモデルと provider・試行ごとの session_id か thread_id・所要時間・成否) に加え、凍結したコミット・`freeze.sha256` の sha256・ケースごとの SHA256SUMS の sha256・`<budget>`
+```bash
+# eval impl proposal-check: before writing proposals for <set>, check that it and shared were measured in the same <eval-root> with the same record names
+python3 -I - '<repo>' '<eval-root>' '<set>' <<'PY'
+import os, re, sys
+
+repo, root, name = os.path.realpath(sys.argv[1]), os.path.realpath(sys.argv[2]), sys.argv[3]
+if name in ("", "shared") or not re.fullmatch(r"[a-z0-9-]+", name):
+    sys.exit(f"eval impl proposal-check: pick one language set, not {name!r}")
+
+
+def fail(why):
+    sys.exit(f"eval impl proposal-check: no candidates for {name}: {why}")
+
+
+impl = os.path.join(repo, "tests", "eval", "impl")
+records = []
+with open(os.path.join(impl, "methods.md"), encoding="utf-8") as fh:
+    for line in fh:
+        if not line.startswith("| ") or line.startswith("| 方式 |"):
+            continue
+        m = re.match(r"\| (同種|異種|既製品) \| `([a-z0-9-]+)` \|", line)
+        if not m or m.group(2) in records:
+            fail(f"methods.md has a method row it cannot read or a record name twice: {line.strip()}")
+        records.append(m.group(2))
+by_length = sorted(records, key=len, reverse=True)
+
+
+def measured(set_name, cases=None):
+    d = os.path.join(root, set_name)
+    if not os.path.isdir(d):
+        fail(f"{set_name} was not measured in this evaluation root")
+    runs = sorted(r for r in os.listdir(d) if os.path.isdir(os.path.join(d, r, "raw")))
+    missing = sorted(set(cases or []) - set(runs))
+    if missing:
+        fail(f"{set_name} has no run of {', '.join(missing)} in this evaluation root")
+    if not runs:
+        fail(f"{set_name} has no run in this evaluation root")
+    found = set()
+    for r in runs:
+        raw = os.path.join(d, r, "raw")
+        if not os.path.isfile(os.path.join(raw, "SHA256SUMS")):
+            fail(f"the run {set_name}/{r} is not frozen")
+        for n in sorted(os.listdir(raw)):
+            if n.endswith(".meta.md") or not re.search(r"-t[0-9]+\.md$", n):
+                continue
+            head = n[:-3].rsplit("-t", 1)[0]
+            record = next((x for x in by_length if head.endswith("-" + x) and len(head) > len(x) + 1), None)
+            if record is None:
+                fail(f"no record name of methods.md reads {set_name}/{r}/raw/{n}")
+            found.add(record)
+    return found
+
+
+shared_cases_dir = os.path.join(impl, "sets", "shared", "cases")
+shared_cases = sorted(c for c in os.listdir(shared_cases_dir) if os.path.isdir(os.path.join(shared_cases_dir, c))) \
+    if os.path.isdir(shared_cases_dir) else []
+if not shared_cases:
+    fail("no shared cases under tests/eval/impl/sets/shared/cases")
+own = measured(name)
+shared = measured("shared", shared_cases)
+try:
+    with open(os.path.join(root, "methods"), encoding="utf-8") as fh:
+        listed = set(fh.read().split())
+except OSError:
+    fail("the methods file of the evaluation root is missing")
+lacking = [r for r in records if r in own and r not in shared]
+if lacking:
+    fail("shared lacks the record names: " + ", ".join(lacking))
+outside = [r for r in records if r in own and r not in listed]
+if outside:
+    fail("record names outside the methods file of the evaluation root: " + ", ".join(outside))
+print(f"eval impl proposal-check: ok {name} ({', '.join(r for r in records if r in own)})")
+PY
+```
+
+**I6. 結果の保存** — `tests/eval/results/YYYY-MM-DD-impl.md` に保存する (同日に再実行したら `-2` などの連番)。各ケースの run の `raw/` を `tests/eval/results/<run-id>/<set>/<case>/` にコピーし (共通の対照は `<run-id>/shared/<case>/`)、そこで `shasum -a 256 -c SHA256SUMS` が通ること、SHA256SUMS の sha256 が I4 で記録した値と同じことを確かめる。手順5 と同じく `redact-local-paths.py --check` を通す。`local/` (stream-json・`--json`・stderr の全文) はコミットしない。記載内容:
+
+- 測定条件の表: 手順5の項目 (aidd version・git SHA・未コミット変更・CLI の版・起動コマンド・実測したモデルと provider・試行ごとの session_id か thread_id・所要時間・成否) に加え、凍結したコミット・測ったセットと `shared` の `freeze.sha256` の sha256・`<eval-root>/methods` の記録名・ケースごとの SHA256SUMS の sha256・`<budget>`・提案の前の検査の結果 (通らなかったセットは理由)
 - `rubric.md` の指標を記録名ごと・ケースごと・試行ごとに書いた表と、3試行の最小〜最大。失敗した試行 (モデル不一致を含む)・契約違反・無効な指摘も消さずに書く
 - 異種が同種より良かった結果と悪かった結果の両方 (異種だけが検出・異種だけが誤検出、など)
 - `rubric.md` の規則で作った提案 (同種で許容できる範囲の候補・人の判断に残す範囲) と、提案が当てはまる条件 (実測したモデル・版・この版のケース・この固定プロンプト)

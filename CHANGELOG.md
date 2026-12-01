@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.125.0 (2026-12-01)
+
+- `eval impl`: ケースを言語ごとのセット (`tests/eval/impl/sets/{python,typescript,javascript}/`) と共通の対照 (`sets/shared/`: validation-control・range-control・js-format-control) に分け、凍結・準備・費用・parse をセット単位にした (#278、設計 `docs/superpowers/specs/2026-12-01-eval-impl-v4-design.md` の U1)。言語を足すたびに既存の言語まで測り直すのを止めるため。31ケースは `git mv` だけで移し、中身は変えていない。v3 の `tests/eval/impl/freeze.sha256` は消し、新しい凍結は作らない (全セットの凍結は U4 でまとめて作る)。使い方は `/aidd:eval impl <set> [--method <記録名>[,...]] [ケース名]` で、`<set>` を省く・`shared` だけを指定する・知らない記録名を渡すと止まる。新しい `# eval impl root:` のブロックが、1つの `<eval-root>` で測る記録名の集合を `<eval-root>/methods` に固定し、`shared` を1回だけ準備させる (凍結と一致する run があれば飛ばし、一部だけ・不一致なら止まる)。parse と spend は試行名を `methods.md` の記録名で読み (長いものから順)、方式の列が `同種`・`異種`・`既製品` 以外の行、どの記録名にも当たらない試行名、既製品の試行 (数え方は U2 で足す) で止まる。準備の forbidden と抽出 (1b・codex) のキーの検査は全セットの `keys/` を見て、中身のあるキーが1つも無ければ止まる。提案の前に `# eval impl proposal-check:` のブロックが、そのセットと `shared` を同じ `<eval-root>` で同じ記録名で測ったことを確かめる。I6 の保存先は `<run-id>/<set>/<case>/`
+- `tests/eval/impl/rubric.md`: 版 4。候補を記録名 × (種類, 言語) ごとに、その言語のセットと同じ結果ファイルの `shared` の対照で決める規則に置き換え、記録名の単位で効く規則の範囲をそのセットと `shared` に絞り、方式の区分に「既製品」を足し、言語と拡張子の対応表 (第1波の5言語を含む) を足した。既製品の深刻度の読み替えと `code-review` の部分は U2 で足す
+- `tests/eval/impl/methods.md`: 凍結の場所を `sets/<set>/freeze.sha256` に、試行名を記録名の一覧で読む規則に直した (parse と spend の挙動を変えたため)
+- `tests/command-contract-test.sh`: キーの「言語」がセットのディレクトリと rubric の対応表に一致すること、ケース名が全セットを通して一意なこと、`shared` が対照の3件だけなこと、拡張子を rubric の表から読むこと、autonomous-review の評価した言語が表と同じなこと、v3 の配置が残っていないことを確かめる。偽のリポジトリで、凍結と準備のセット単位 (ほかのセットの keys の写しも止める)、`root` のブロック (セットの指定・`--method`・`<eval-root>/methods`・`shared` を飛ばす/止める)、提案の前の検査、parse と spend の記録名の読み方、キーが0件のときに準備と抽出が止まること、ほかのセットの keys のパスを抽出が拾うことを実際に動かして確かめる
+
 ## 0.124.0 (2026-12-01)
 
 - `autonomous-review`: 同種・系列不明の独立レビューで適格にできる「評価した範囲」を、eval impl 版 3 の結果 (`tests/eval/results/2026-11-30-impl.md`) の提案どおりに広げた。所有者の決定 (2026-12-01) による。`claude-opus-5-5` の行を、変更の種類 `feature_extension` (既存のパターンに沿った小さな振る舞いの追加。認可・権限・並行処理・新しい外部連携・永続化の形式の変更を含むものは `other` のまま) を加えた7種類と、言語 JavaScript (`.js`。`.jsx`・`.mjs`・`.cjs` は含めない) を加えた Python・TypeScript・JavaScript の21組にした。版 3 では opus が欠陥ありの全66試行でシードを検出して深刻度が一致し、対照27試行をすべて通し、誤検出と契約違反が0件だった。`claude-fable-5-2` は契約違反1試行と誤検出2件があり、候補にならなかったので表に足さない。認可は人の判断に残す。組ごとの根拠が欠陥ありケース1件 × 3試行だけであることと、シード検出が全方式で満点 (天井) だったこと、不変条件を明示しない差分への一般化は rubric どおり種類ごとで、10組は「明示」のケースでしか測っていないことは、残存リスクに書く。`codex exec` の残存リスクの記述も版 3 の結果 (対照 refactor-control t2 でのデコイの誤検出) に直した (適格条件は変えていない)。`state.json` の版を 9 にした (`evaluated_scope.change_kinds` に `feature_extension` を加えたため)
