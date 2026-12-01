@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.124.0 (2026-12-01)
+
+- `autonomous-review`: 同種・系列不明の独立レビューで適格にできる「評価した範囲」を、eval impl 版 3 の結果 (`tests/eval/results/2026-11-30-impl.md`) の提案どおりに広げた。所有者の決定 (2026-12-01) による。`claude-opus-5-5` の行を、変更の種類 `feature_extension` (既存のパターンに沿った小さな振る舞いの追加。認可・権限・並行処理・新しい外部連携・永続化の形式の変更を含むものは `other` のまま) を加えた7種類と、言語 JavaScript (`.js`。`.jsx`・`.mjs`・`.cjs` は含めない) を加えた Python・TypeScript・JavaScript の21組にした。版 3 では opus が欠陥ありの全66試行でシードを検出して深刻度が一致し、対照27試行をすべて通し、誤検出と契約違反が0件だった。`claude-fable-5-2` は契約違反1試行と誤検出2件があり、候補にならなかったので表に足さない。認可は人の判断に残す。組ごとの根拠が欠陥ありケース1件 × 3試行だけであることと、シード検出が全方式で満点 (天井) だったことは、残存リスクに書く。`codex exec` の残存リスクの記述も版 3 の結果 (対照 refactor-control t2 でのデコイの誤検出) に直した (適格条件は変えていない)。`state.json` の版を 9 にした (`evaluated_scope.change_kinds` に `feature_extension` を加えたため)
+- `tests/autonomous-review-contract-test.sh`: 表の7種類・3言語と版 3 の評価記録、`feature_extension` の定義と `other` に残すもの、`.js` 以外の JavaScript の拡張子が範囲の外であること、fable が表に無いこと、組ごとの根拠の量と codex の版 3 の結果が残存リスクにあること、`state.json` の版 9 を確かめる
+
 ## 0.123.0 (2026-11-30)
 
 - `autonomous-review`: `--reviewer` 未指定時の既定値を `codex` から `claude` (新しい `claude -p` のプロセスによる独立レビュー) に変えた。未指定時の AskUserQuestion でも `claude` を推奨として先に示し、回答がなければ `claude` を使う。所有者の決定による。#134・#238 で、適格の条件がモデルの系列の違いから独立レビューの成立と評価した範囲に変わり、`claude` でも `auto_merge_eligible` になりうるようになったため。`--reviewer codex` の起動・判定の規則と、同種・系列不明の run を評価した範囲に限る規則は変えていない
