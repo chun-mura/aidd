@@ -66,6 +66,8 @@ grep -F -- '| `claude-opus-5-5` | anthropic |' "$command_file"
 # Owner decision 2026-12-01 (v3 unit C): the eval impl v3 result adds feature_extension and JavaScript,
 # so claude-opus-5-5 covers 7 kinds x Python/TypeScript/JavaScript; fable stays out.
 test -f "$repo_root/tests/eval/results/2026-11-30-impl.md"
+test -f "$repo_root/tests/eval/results/2026-11-29-impl.md"
+test -f "$repo_root/tests/eval/results/2026-11-25-impl.md"
 opus_row=$(grep -F -- '| `claude-opus-5-5` | anthropic |' "$command_file")
 for kind in boundary exception_handling rename refactor input_validation resource_handling feature_extension; do
   grep -F -- "\`$kind\`" <<<"$opus_row"
@@ -101,7 +103,8 @@ if grep -F -- '版 1 のときと同じく判定の条件にしない' "$command
   echo "language is now a within condition (#238)" >&2
   exit 1
 fi
-grep -F -- 'シード検出は3つの方式とも全試行で満点だった (天井)' "$command_file"
+grep -F -- 'シード検出は3つの方式とも全試行で満点だった (天井。例外は契約違反で読めなかった `claude-fable-5-2` の loader-swallow t1 の1試行だけ)' "$command_file"
+grep -F -- '組によっては「明示」の欠陥ありケースでしか測っていない' "$command_file"
 grep -F -- '検出の難しさは測れていない' "$command_file"
 grep -F -- '対照の refactor-control の t2 でデコイ RF-D3 を major と指摘して止めた (codex だけ)' "$command_file"
 grep -F -- '(変更の種類, 言語) の組ごとの根拠は欠陥ありケース1件 × 3試行だけである' "$command_file"
