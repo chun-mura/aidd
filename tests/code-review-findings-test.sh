@@ -101,6 +101,12 @@ if d:
     expect("pre-existing", [x["source_severity"] for x in d["findings"]] == ["pre_existing"] * 2, "source severities")
     expect("pre-existing", [x["severity"] for x in d["findings"]] == ["minor"] * 2, "contract severities")
 
+d = converted("trailing-prose", fixture("trailing-prose.md"))
+if d:
+    expect("trailing-prose", [x["source_severity"] for x in d["findings"]] == ["important", "pre_existing", "pre_existing", "nit", "nit"],
+           "five findings of a haiku run with a closing paragraph")
+    expect("trailing-prose", all(x["file"] == "src/paging.py" for x in d["findings"]), "absolute paths become relative")
+
 d = converted("one-finding", fixture("one-finding.md"))
 if d:
     expect("one-finding", len(d["findings"]) == 1 and d["findings"][0]["line"] == 5, "one finding at line 5")
@@ -174,11 +180,24 @@ rejected("failure scenario at column 0", "x\n\n1 finding:\n\n1. 🔴 Important `
 rejected("failure scenario inline", "x\n\n1 finding:\n\n1. 🔴 Important `src/paging.py:3`: First. Failure scenario: a.\n")
 rejected("bold failure scenario", "x\n\n1 finding:\n\n1. 🔴 Important `src/paging.py:3`: First.\n\n   **Failure scenario:** a.\n")
 rejected("one-space continuation", "x\n\n1 finding:\n\n1. 🔴 Important `src/paging.py:3`: First.\n continued.\n")
-rejected("prose after items", "x\n\n1 finding:\n\n" + ITEM.format(loc="3") + "\nThat is all.\n")
+d = converted("prose after items", "x\n\n1 finding:\n\n" + ITEM.format(loc="3") + "\nThat is all.\n")
+if d:
+    expect("prose after items", "That is all" not in d["findings"][0]["claim"], "a later paragraph is not part of the item")
+rejected("continuation at column 0", "x\n\n1 finding:\n\n1. 🔴 Important `src/paging.py:3`: First.\ncontinued here.\n")
+rejected("finding in later paragraph", "x\n\n1 finding:\n\n" + ITEM.format(loc="3") + "\n- 🔴 Important: greet.py:9 also breaks.\n")
 for spelling in ("- 🔴 **Important** `src/paging.py:9`: bug", "- 🔴 Important: `src/paging.py:9` bug",
                  "- Important (`src/paging.py:9`): bug", "- 🔴 important `src/paging.py:9`: bug"):
     rejected(f"other spelling with no-issues: {spelling}", f"x\n\n{spelling}\n\nCode review found no issues.\n")
 rejected("other spelling before header", "x\n- 🔴 **Important** `greet.py:9`: other bug\n\n1 finding:\n\n" + ITEM.format(loc="3"))
+for spelling in ("- Important: src/paging.py:9 returns the wrong page.", "- **Important** — **src/paging.py:9**: bug."):
+    rejected(f"unquoted location with no-issues: {spelling}", f"x\n\n{spelling}\n\nCode review found no issues.\n")
+rejected("nested finding in another spelling",
+         "x\n\n1 finding:\n\n1. 🟡 Nit `src/paging.py:3`: a.\n   - 🔴 **Important** `greet.py:9`: hidden bug.\n")
+d = converted("body cites a line", "x\n\n1 finding:\n\n1. 🟡 Nit `src/paging.py:3`: a.\n   See also `greet.py:9`.\n")
+if d:
+    expect("body cites a line", "greet.py:9" in d["findings"][0]["claim"], "a plain line citation stays in the claim")
+for label in ("Failure scenarios:", "Failure-scenario:", "Failure scenario (repro):"):
+    rejected(f"failure label {label}", f"x\n\n1 finding:\n\n1. 🔴 Important `src/paging.py:3`: First.\n\n   {label} a.\n")
 rejected("italic failure scenario", "x\n\n1 finding:\n\n1. 🔴 Important `src/paging.py:3`: First.\n\n   *Failure scenario:* a.\n")
 rejected("lowercase failure scenario", "x\n\n1 finding:\n\n1. 🔴 Important `src/paging.py:3`: First.\n\n   failure scenario: a.\n")
 rejected("indented no-issues line", "Nothing to report.\n\n   Code review found no issues.\n")

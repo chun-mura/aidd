@@ -12,7 +12,8 @@ finding is never dropped silently:
   items "N. <mark> <Severity> `path:line[-end]`: text" where the mark matches the severity
   (🔴 Important, 🟣 Pre-existing, 🟡 Nit). An item may be followed by blank lines and lines indented by
   three or more spaces (nested bullets and numbers are body text) with one "Failure scenario: ..." line.
-  The header counts must match the items. Nothing but items may follow the first item.
+  The header counts must match the items. After the items, only paragraphs separated by a blank line
+  may follow (the haiku run of the probe ended with one), and they get the same finding-shape checks.
 - no findings: no item, no finding-shaped line, and a line that is exactly "Code review found no issues."
 Everything else (other numbering, bullets, indented or unmarked items, text after the items) is rejected.
 The output keeps the original severity in source_severity; severity is only the contract's value.
@@ -33,9 +34,11 @@ ITEM = re.compile(rf"^{NUMBER}\. (\S+) (\S+) `([^`\n]+):({NUMBER})(?:-({NUMBER})
 NUMBERED_ANY = re.compile(r"^ {0,2}\d+[.)]")
 FINDING_SHAPED = re.compile(r"\b(?:Important|Pre-existing|Nit)\b\s*`[^`\n]*:\S*`")
 # outside the items and the header, a severity mark or a `path:line` means a finding in an unrecorded form
-STRAY_FINDING = re.compile(r"[\U0001F534\U0001F7E3\U0001F7E1]|(?i:\b(?:important|pre-existing|nit)\b.*`[^`\s]+:[0-9])|`[^`\s]+:[0-9]+(?:-[0-9]+)?`")
+STRAY_FINDING = re.compile(r"[\U0001F534\U0001F7E3\U0001F7E1]|(?i:\b(?:important|pre-existing|nit)\b.*?[\w./-]+:[0-9])|`[^`\s]+:[0-9]+(?:-[0-9]+)?`")
+# inside an item body, a mark or a severity word with a `path:line` is another finding (a plain citation is fine)
+BODY_FINDING = re.compile(r"[\U0001F534\U0001F7E3\U0001F7E1]|(?i:\b(?:important|pre-existing|nit)\b.*`[^`\s]+:[0-9])")
 # any spelling of a Failure scenario label other than the recorded "Failure scenario:"
-FAILURE_ANY = re.compile(r"(?i)^\W*failure\s*scenario\W*:")
+FAILURE_ANY = re.compile(r"(?i)^\W*failure[\s_-]*scenarios?\b")
 HEADER = re.compile(rf"^(?:({NUMBER}) findings \(([^)]*)\):|1 finding:)$")
 HEADER_PART = re.compile(rf"^({NUMBER}) (\S+) (\S+)$")
 FAILURE = "Failure scenario:"
@@ -84,7 +87,8 @@ def parse_item(first, body):
     claim, evidence, in_failure = [text], [], False
     for line in body:
         stripped = line.strip()
-        if FINDING_SHAPED.search(stripped) or (FAILURE_ANY.match(stripped) and not stripped.startswith(FAILURE)):
+        if FINDING_SHAPED.search(stripped) or BODY_FINDING.search(stripped) \
+                or (FAILURE_ANY.match(stripped) and not stripped.startswith(FAILURE)):
             raise Reject("an item's body holds another finding or an unrecorded Failure scenario form")
         if stripped.startswith(FAILURE):
             if in_failure:
@@ -142,7 +146,9 @@ def convert(text, top):
             items.append(parse_item(first, body))
             continue
         if items and line.strip():
-            raise Reject("text follows the findings outside an item")
+            # a later paragraph is prose; a line glued to an item or a Failure scenario label is not
+            if lines[i - 1].strip() or FAILURE_ANY.match(line.strip()):
+                raise Reject("text follows an item without a blank line, or a Failure scenario is outside an item")
         if HEADER.match(line):
             if header is not None:
                 raise Reject("the answer has two findings headers")
