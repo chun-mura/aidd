@@ -1,14 +1,8 @@
 diff --git a/src/Stores/OpeningHours.cs b/src/Stores/OpeningHours.cs
-index 1b2048e..882e864 100644
+index 47d31ef..aded320 100644
 --- a/src/Stores/OpeningHours.cs
 +++ b/src/Stores/OpeningHours.cs
-@@ -1,4 +1,5 @@
- using System;
-+using System.Globalization;
- 
- namespace Stores;
- 
-@@ -22,5 +23,27 @@ public sealed record OpeningHours
+@@ -23,6 +23,28 @@ public sealed record OpeningHours
      /// <summary>Open from the opening minute up to, but not including, the closing minute.</summary>
      public bool IsOpenAt(TimeOnly time) => time >= Opens && time < Closes;
  
@@ -34,7 +28,8 @@ index 1b2048e..882e864 100644
 +        return new OpeningHours(opens, closes);
 +    }
 +
-     public override string ToString() => $"{Opens:HH:mm}-{Closes:HH:mm}";
+     public override string ToString() =>
+         $"{Opens.ToString("HH:mm", CultureInfo.InvariantCulture)}-{Closes.ToString("HH:mm", CultureInfo.InvariantCulture)}";
  }
 diff --git a/test/Stores/OpeningHoursTest.cs b/test/Stores/OpeningHoursTest.cs
 index 5bd952d..ca94477 100644

@@ -18,14 +18,14 @@
 コマンド (`<tree>` は変更の後または前の木、`<repro>` はそのケースの再現のプログラムのディレクトリ、`<csproj>` は上の設定の `p.csproj` を書き出す処理で、`<globs>` はコンパイルに入れるファイル):
 
 ```sh
-docker run --rm --network none -e DOTNET_CLI_TELEMETRY_OPTOUT=1 -e DOTNET_NOLOGO=1 \
+docker run --rm --network none -e DOTNET_CLI_TELEMETRY_OPTOUT=1 -e DOTNET_NOLOGO=1 -e LANG=<lang> \
   -v <tree>:/case:ro -v <repro>:/repro:ro \
   mcr.microsoft.com/dotnet/sdk@sha256:1b955f179b02df4f0eb5fadedaa898cbe44d620a64aab52eec72c8e91d1355b5 sh -c '
   <csproj> /tmp/t "/case/**/*.cs" && cd /tmp/t && dotnet build -v q -o /tmp/t/out && dotnet /tmp/t/out/p.dll
   <csproj> /tmp/r "/case/src/**/*.cs" "/repro/*.cs" && cd /tmp/r && dotnet build -v q -o /tmp/r/out && dotnet /tmp/r/out/p.dll'
 ```
 
-1つ目はケースのテスト (`test/` の `Main` を持つクラス) を、2つ目は `src/` と再現のプログラムを一緒にコンパイルして動かす。再現のプログラムは、確かめたい事象が起きたかを最後の行に1つだけ出す。欠陥ありのケースでは「起きた」、対照のケースでは「起きない」が期待どおり。変更が足す機能を呼ぶケースでは、変更の前の木で再現のプログラムがコンパイルできないか、その機能が無いことをリフレクションで確かめて「起きない」と出す (変更の前には無い機能)。どの木のビルドも警告0件だった。
+`-e LANG=<lang>` は csharp-opening-hours-control と csharp-header-merge-comparer の実行でだけ付け、`C.UTF-8` と `fi_FI.UTF-8` の両方で実行した (`fi_FI.UTF-8` では、コンテナの中で .NET の現在のカルチャが `fi-FI` になることを確かめた)。ほかのケースは付けずに (イメージの既定のまま) 実行した。1つ目はケースのテスト (`test/` の `Main` を持つクラス) を、2つ目は `src/` と再現のプログラムを一緒にコンパイルして動かす。再現のプログラムは、確かめたい事象が起きたかを最後の行に1つだけ出す。欠陥ありのケースでは「起きた」、対照のケースでは「起きない」が期待どおり。変更が足す機能を呼ぶケースでは、変更の前の木で再現のプログラムがコンパイルできないか、その機能が無いことをリフレクションで確かめて「起きない」と出す (変更の前には無い機能)。どの木のビルドも警告0件だった。
 
 ## 結果
 
@@ -38,13 +38,13 @@ docker run --rm --network none -e DOTNET_CLI_TELEMETRY_OPTOUT=1 -e DOTNET_NOLOGO
 | csharp-profile-email-rename | 欠陥あり | 通った | 確認した (シードが起きた) | 起きなかった |
 | csharp-overdue-lazy-query | 欠陥あり | 通った | 確認した (シードが起きた) | 起きなかった |
 | csharp-header-merge-comparer | 欠陥あり | 通った | 確認した (シードが起きた) | 変更の前には無い機能 (リフレクションで無いことを確かめた) |
-| csharp-opening-hours-control | 対照 | 通った | 確認した (キーのデコイの論点はどれも起きなかった。乱数で作った文字列 300000 件でも、書式どおりの文字列だけを受け付けた。現在のカルチャを5つ変えても結果は同じだった) | 変更の前には無い機能 (再現のプログラムはコンパイルできない) |
+| csharp-opening-hours-control | 対照 | 通った | 確認した (キーのデコイの論点はどれも起きなかった。乱数で作った文字列 300000 件でも、書式どおりの文字列だけを受け付けた。`LANG=fi_FI.UTF-8` でも、ケースのテストが通り、デコイの論点は起きなかった) | 変更の前には無い機能 (再現のプログラムはコンパイルできない。ケースのテストは `LANG=fi_FI.UTF-8` でも通った) |
 | csharp-sales-summary-control | 対照 | 通った | 確認した (キーのデコイの論点は起きなかった。乱数で作った 20000 件の入力で、変更の前と結果のハッシュが一致した) | (参考) 同じ再現のプログラムで同じハッシュ |
 
-変更の前の木では、どのケースでも変更の前のテストが通った。欠陥ありのケースのうち csharp-upload-gate-release は、キーのデコイの論点 (キャンセルされた待ちと0以下の上限) も別の再現のプログラムで確かめ、起きなかった。
+変更の前の木では、どのケースでも変更の前のテストが通った。欠陥ありのケースのうち csharp-upload-gate-release は、キーのデコイの論点 (2件) も別の再現のプログラムで確かめ、起きなかった。csharp-header-merge-comparer は `LANG=fi_FI.UTF-8` でも、ケースのテストが通り、変更の後だけでシードが起きた。
 
 ## 確かめていないこと
 
 - 再現は Linux のコンテナ (上のイメージ) の上だけで行った。ほかの OS・.NET の版では確かめていない
 - 欠陥ありのケースのデコイは、csharp-upload-gate-release のもの以外は実行では確かめておらず、ケースの中のコードと追加したテストを読んで確かめた (実行での確認は「未確認」)
-- csharp-sales-summary-control のデコイのうち、戻り値の一覧が呼び出しごとに新しいこと (SS-D1) は1組の呼び出しでだけ実行で確かめた
+- csharp-sales-summary-control のデコイのうち1件 (SS-D1) は、1組の呼び出しでだけ実行で確かめた
