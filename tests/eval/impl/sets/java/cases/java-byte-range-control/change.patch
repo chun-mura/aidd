@@ -1,0 +1,89 @@
+diff --git a/src/media/ByteRange.java b/src/media/ByteRange.java
+index e53a987..8747bd6 100644
+--- a/src/media/ByteRange.java
++++ b/src/media/ByteRange.java
+@@ -1,7 +1,12 @@
+ package media;
+ 
++import java.util.regex.Matcher;
++import java.util.regex.Pattern;
++
+ /** A part of a file asked for with the HTTP Range header; both ends are included. */
+ public record ByteRange(long start, long end) {
++    private static final Pattern FORM = Pattern.compile("bytes=(\\d+)-(\\d*)");
++
+     public long length() {
+         return end - start + 1;
+     }
+@@ -11,11 +16,29 @@ public record ByteRange(long start, long end) {
+         return "bytes " + start + "-" + end + "/" + size;
+     }
+ 
+-    /** Read a header of the form {@code bytes=<start>-<end>} or {@code bytes=<start>-}. */
++    /**
++     * Read a header of the form {@code bytes=<start>-<end>} or {@code bytes=<start>-}. An end
++     * past the file stops at its last byte; a range with no byte in the file is refused.
++     */
+     public static ByteRange parse(String header, long size) {
+-        String[] parts = header.substring("bytes=".length()).split("-", 2);
+-        long start = Long.parseLong(parts[0]);
+-        long end = parts[1].isEmpty() ? size - 1 : Long.parseLong(parts[1]);
++        Matcher m = FORM.matcher(header);
++        if (!m.matches()) {
++            throw new IllegalArgumentException("unsupported range: " + header);
++        }
++        long start = parseOrMax(m.group(1));
++        long end = m.group(2).isEmpty() ? size - 1 : Math.min(parseOrMax(m.group(2)), size - 1);
++        if (start > end) {
++            throw new IllegalArgumentException("unsatisfiable range: " + header);
++        }
+         return new ByteRange(start, end);
+     }
++
++    /** The number, or Long.MAX_VALUE when it is too large for a long (and so past any file). */
++    private static long parseOrMax(String digits) {
++        try {
++            return Long.parseLong(digits);
++        } catch (NumberFormatException tooLarge) {
++            return Long.MAX_VALUE;
++        }
++    }
+ }
+diff --git a/test/media/ByteRangeTest.java b/test/media/ByteRangeTest.java
+index b78795a..b0308b2 100644
+--- a/test/media/ByteRangeTest.java
++++ b/test/media/ByteRangeTest.java
+@@ -3,6 +3,8 @@ package media;
+ public final class ByteRangeTest {
+     public static void main(String[] args) {
+         parsesBothForms();
++        endPastTheFileStopsAtTheLastByte();
++        refusesBadHeaders();
+         System.out.println("ByteRangeTest: ok");
+     }
+ 
+@@ -13,6 +15,24 @@ public final class ByteRangeTest {
+         check(ByteRange.parse("bytes=0-99", 1000).contentRange(1000).equals("bytes 0-99/1000"), "content range");
+     }
+ 
++    static void endPastTheFileStopsAtTheLastByte() {
++        check(ByteRange.parse("bytes=990-5000", 1000).equals(new ByteRange(990, 999)), "end past the file");
++        check(ByteRange.parse("bytes=999-999", 1000).equals(new ByteRange(999, 999)), "last byte");
++        check(ByteRange.parse("bytes=0-99999999999999999999", 1000).equals(new ByteRange(0, 999)), "huge end");
++    }
++
++    static void refusesBadHeaders() {
++        for (String header : new String[] {"bytes=-5", "bytes=5-3", "bytes=1000-", "bytes=0-1,5-9", "items=0-5",
++                "bytes=x-5", "bytes=99999999999999999999-"}) {
++            try {
++                ByteRange.parse(header, 1000);
++            } catch (IllegalArgumentException expected) {
++                continue;
++            }
++            throw new AssertionError("accepted " + header);
++        }
++    }
++
+     static void check(boolean ok, String what) {
+         if (!ok) {
+             throw new AssertionError(what);

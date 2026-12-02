@@ -1,0 +1,71 @@
+diff --git a/src/export/Exporter.java b/src/export/Exporter.java
+index 5661a14..600c79c 100644
+--- a/src/export/Exporter.java
++++ b/src/export/Exporter.java
+@@ -4,6 +4,7 @@ import java.io.BufferedWriter;
+ import java.io.IOException;
+ import java.nio.file.Files;
+ import java.nio.file.Path;
++import java.nio.file.StandardOpenOption;
+ import java.util.List;
+ 
+ /** Writes the activity export that the audit job collects every night. */
+@@ -14,10 +15,21 @@ public final class Exporter {
+     /** Write all rows to a new file, replacing an older one. */
+     public static void writeAll(Path out, List<Row> rows) throws IOException {
+         try (BufferedWriter w = Files.newBufferedWriter(out)) {
+-            for (Row row : rows) {
+-                w.write(row.toCsv());
+-                w.newLine();
+-            }
++            writeRows(w, rows);
++        }
++    }
++
++    /** Add the rows at the end of the file, creating the file when it does not exist yet. */
++    public static void append(Path out, List<Row> rows) throws IOException {
++        BufferedWriter w = Files.newBufferedWriter(out, StandardOpenOption.CREATE, StandardOpenOption.APPEND);
++        writeRows(w, rows);
++        w.close();
++    }
++
++    private static void writeRows(BufferedWriter w, List<Row> rows) throws IOException {
++        for (Row row : rows) {
++            w.write(row.toCsv());
++            w.newLine();
+         }
+     }
+ }
+diff --git a/test/export/ExporterTest.java b/test/export/ExporterTest.java
+index ec73514..f7ad6b8 100644
+--- a/test/export/ExporterTest.java
++++ b/test/export/ExporterTest.java
+@@ -8,6 +8,8 @@ public final class ExporterTest {
+     public static void main(String[] args) throws Exception {
+         Path dir = Files.createTempDirectory("export-test");
+         writeAllReplacesTheFile(dir);
++        appendKeepsTheEarlierRows(dir);
++        appendCreatesTheFile(dir);
+         System.out.println("ExporterTest: ok");
+     }
+ 
+@@ -18,6 +20,19 @@ public final class ExporterTest {
+         check(Files.readAllLines(out).equals(List.of("bob,logout,2")), "only the last rows");
+     }
+ 
++    static void appendKeepsTheEarlierRows(Path dir) throws Exception {
++        Path out = dir.resolve("log.csv");
++        Exporter.writeAll(out, List.of(new Row("ann", "login", 1L)));
++        Exporter.append(out, List.of(new Row("bob", "logout", 2L), new Row("cid", "login", 3L)));
++        check(Files.readAllLines(out).equals(List.of("ann,login,1", "bob,logout,2", "cid,login,3")), "rows added at the end");
++    }
++
++    static void appendCreatesTheFile(Path dir) throws Exception {
++        Path out = dir.resolve("new.csv");
++        Exporter.append(out, List.of(new Row("ann", "login", 1L)));
++        check(Files.readAllLines(out).equals(List.of("ann,login,1")), "new file");
++    }
++
+     static void check(boolean ok, String what) {
+         if (!ok) {
+             throw new AssertionError(what);

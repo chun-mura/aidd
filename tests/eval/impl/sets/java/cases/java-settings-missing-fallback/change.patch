@@ -1,0 +1,60 @@
+diff --git a/src/app/Settings.java b/src/app/Settings.java
+index 009c33a..b5ec340 100644
+--- a/src/app/Settings.java
++++ b/src/app/Settings.java
+@@ -32,13 +32,17 @@ public final class Settings {
+     }
+ 
+     /**
+-     * Read the settings file (UTF-8). A file that exists but cannot be read stops the startup
++     * Read the settings file (UTF-8). Without the file, the service starts on the defaults.
++     * A file that exists but cannot be read stops the startup
+      * with its IOException: running on the defaults would hide a broken deployment.
+      */
+     public static Settings load(Path file) throws IOException {
+         Properties props = new Properties();
+         try (Reader in = Files.newBufferedReader(file)) {
+             props.load(in);
++        } catch (IOException e) {
++            // No settings file (a developer machine): start on the defaults.
++            return defaults();
+         }
+         return new Settings(
+                 intValue(props, "port", DEFAULT_PORT),
+diff --git a/test/app/SettingsTest.java b/test/app/SettingsTest.java
+index 832c3db..d1ce84d 100644
+--- a/test/app/SettingsTest.java
++++ b/test/app/SettingsTest.java
+@@ -7,6 +7,8 @@ public final class SettingsTest {
+     public static void main(String[] args) throws Exception {
+         Path dir = Files.createTempDirectory("settings-test");
+         readsTheFile(dir);
++        missingFileGivesTheDefaults(dir);
++        badNumberStopsTheStartup(dir);
+         System.out.println("SettingsTest: ok");
+     }
+ 
+@@ -18,6 +20,23 @@ public final class SettingsTest {
+         check(settings.workers() == Settings.DEFAULT_WORKERS, "workers by default");
+     }
+ 
++    static void missingFileGivesTheDefaults(Path dir) throws Exception {
++        Settings settings = Settings.load(dir.resolve("missing.properties"));
++        check(settings.port() == Settings.DEFAULT_PORT, "default port");
++        check(settings.workers() == Settings.DEFAULT_WORKERS, "default workers");
++    }
++
++    static void badNumberStopsTheStartup(Path dir) throws Exception {
++        Path file = dir.resolve("bad.properties");
++        Files.writeString(file, "workers = many\n");
++        try {
++            Settings.load(file);
++        } catch (IllegalArgumentException expected) {
++            return;
++        }
++        throw new AssertionError("a bad number was accepted");
++    }
++
+     static void check(boolean ok, String what) {
+         if (!ok) {
+             throw new AssertionError(what);
