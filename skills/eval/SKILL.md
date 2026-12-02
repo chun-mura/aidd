@@ -1092,7 +1092,8 @@ def record():  # write the launch record atomically, so a signal mid-write never
 # A provisional record first: if this process is killed mid-trial (a Bash timeout below <seconds>), the
 # extract still knows the trial ran and counts it as an unfinished, paid trial instead of "not launched".
 known.update({"error": None, "returncode": None, "duration_s": None})
-record()
+with open(launch, "x", encoding="utf-8") as fh:  # "x": a second launch of the same trial cannot overwrite this one
+    json.dump(known, fh, ensure_ascii=False, indent=2)
 started = time.monotonic()
 proc = None
 
@@ -1463,8 +1464,14 @@ if failure is None and stop is None:
     files, queue = [], [os.path.join(cfg, "CLAUDE.md")]
     while queue:
         path = queue.pop()
-        if path in files or not os.path.lexists(path):
-            continue  # a missing @import or CLAUDE.md is nothing to read; an unreadable one fails the scan below
+        if path in files:
+            continue
+        try:
+            os.lstat(path)
+        except (FileNotFoundError, NotADirectoryError):
+            continue  # a missing @import or CLAUDE.md is nothing to read
+        except OSError:
+            pass  # an unreadable one stays listed and fails the scan below
         files.append(path)
         try:
             with open(path, encoding="utf-8", errors="replace") as fh:

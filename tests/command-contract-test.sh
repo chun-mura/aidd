@@ -1916,6 +1916,10 @@ if [ "$(id -u)" != 0 ]; then
   ln -s "$HOME/hidden/rule.md" "$HOME/.claude/rules/linked.md"
   chmod 000 "$HOME/hidden"
   cr_case unreadablelink '混入の確認ができない' "$cr_answer" "$cr_ok_cmd" '{}'
+  rm "$HOME/.claude/rules/linked.md"
+  # An @import into a directory the scan cannot search is not taken for a missing one.
+  printf '%s\n' "@$HOME/hidden/rule.md" > "$HOME/.claude/CLAUDE.md"
+  cr_case unreadableimport '混入の確認ができない' "$cr_answer" "$cr_ok_cmd" '{}'
   chmod 700 "$HOME/hidden"
   rm -rf "$HOME/hidden"
   rm -rf "$HOME/.claude"
