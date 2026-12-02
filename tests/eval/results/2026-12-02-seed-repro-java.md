@@ -45,4 +45,4 @@ docker run --rm --network none -v <tree>:/case:ro -v <repro>:/repro:ro \
 ## 確かめていないこと
 
 - 再現は Linux のコンテナ (上のイメージ) の上だけで行った。ほかの OS・JDK の版では確かめていない
-- java-leaderboard-control のデコイのうち1件は、実行では確かめられない性質のため、ケースの中のコードを読んで確かめた (実行での確認は「未確認」)
+- java-leaderboard-control のデコイのうち1件 (LB-D3) は、実行では確かめられない性質のため、ケースの中のコードを読んで確かめた (実行での確認は「未確認」)

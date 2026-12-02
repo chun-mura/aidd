@@ -20,3 +20,4 @@
 |---|---|---|---|
 | EA-D1 | src/export/Exporter.java:18 | ループを `writeRows` に出したことで、`writeAll` が書き込みの途中の例外でファイルを閉じなくなった | `writeAll` は `writeRows` を try-with-resources の中から呼んでおり、例外の経路でも閉じる。出力の形も変わらない (追加したテストが置き換えを確かめている) |
 | EA-D2 | src/export/Exporter.java:24 | `APPEND` だけではファイルが無いときに `NoSuchFileException` になる | `CREATE` も渡しているので、無ければ作る (追加したテストが新しいファイルへの追記を確かめている) |
+| EA-D3 | src/export/Exporter.java:24 | 複数の要求から同じファイルへの追記が排他されておらず、行が混ざる | 変更目的のとおり、追記は要求を順に処理する1つの書き出し用のスレッドだけが行うので、同じファイルに同時に書くことはない |
