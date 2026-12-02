@@ -46,6 +46,7 @@ jobs:
           - assurance/release-gate-test.sh
           - assurance/runtime-record-test.sh
           - autonomous-review-contract-test.sh
+          - code-review-findings-test.sh
           - codex-agents-contract-test.sh
           - command-contract-test.sh
           - consumer-path-leak-test.sh
