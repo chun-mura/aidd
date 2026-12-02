@@ -461,12 +461,12 @@ refuter について次の目安を付記する。偽指摘の棄却率が高く
 - 試行は、各ケース・各記録名 (`methods.md`) で3試行以上。試行数を減らさない。実測していないモデル名・provider・コストを断定しない
 - **セットと方式の選び方**: 1回の測定は、1つの言語のセット (`<set>`) と `shared` を、`--method` で選んだ記録名で測る (`--method` を省くと `methods.md` の全行。ケース名を付けたら、そのセットのそのケースと `shared` を測る)。言語を足しても、ほかのセットは測り直さない。`<set>` を省いた・`shared` を指定した・`shared` のケース名だけを指定したときは、測らずに止まり、測るセットを AskUserQuestion で聞く (全セットを測り直さないため。`shared` だけでは候補を出せないため)。`--method` に `methods.md` に無い記録名があれば、測らずに止まる。どちらも I2 の `# eval impl root:` のブロックが止める
 
-**I1. ケースの確認と凍結 (ユーザー)** — セットごとに行う。そのセットを初めて測る前と、そのセットのケース・キー、`rubric.md`・`methods.md`、下の固定プロンプトか I2 の準備のブロックを変えたときに行う (`rubric.md`・`methods.md`・固定プロンプト・準備のブロックはどのセットの凍結にも入るので、変えたら全セットを凍結し直す。測り直すのは結果を使いたいセットだけでよい)。本実行とは別のセッションで行う (凍結の後に本実行のセッションを始める)。
+**I1. ケースの確認と凍結 (ユーザー)** — セットごとに行う。そのセットを初めて測る前と、そのセットのケース・キー、`rubric.md`・`methods.md`、下の固定プロンプトか I2 の準備のブロック、I3 の既製品の2つのブロック (`# eval impl code-review repo:`・`# eval impl code-review extract:`) か `scripts/code-review-findings.py` を変えたときに行う (`rubric.md`・`methods.md`・固定プロンプト・準備のブロック・既製品のブロックと変換器はどのセットの凍結にも入るので、変えたら全セットを凍結し直す。測り直すのは結果を使いたいセットだけでよい)。本実行とは別のセッションで行う (凍結の後に本実行のセッションを始める)。
 
 0. `methods.md` の同種の行を足す・変えるときは、凍結の前に、その `--model` で `claude -p --model <ID> --output-format stream-json --verbose --tools Read --no-session-persistence --max-budget-usd 0.5` を短いプロンプト (「ok とだけ返す」) で1回起動し、init の `model` と result の `modelUsage` のキーを読む。init の ID を記録名にし、`--model` の列には渡した値を書く。予算で止まっても init が出ていれば採用し、init が無いときだけ起動し直す。確かめた日・CLI の版・結果を `methods.md` に書く (parse は記録名と init を完全一致で照らし、`modelUsage` にも記録名を求めるので、日付つきの ID などの違いをここで先に見つける)。init と `modelUsage` のキーが違う形なら、凍結せずに止まり、parse の一致の規則を先に直す
 
 1. 各ケースの `brief.md`・`change.patch`・キーと `rubric.md` をユーザーに示し、確認を AskUserQuestion で求める。直す点があれば直してから示し直す
-2. 承認されたら、次のブロックの `<repo>`・`<set>` を置き換えて実行する。`tests/eval/impl/sets/<set>/freeze.sha256` (そのセットのケース・キーと `rubric.md`・`methods.md` のハッシュと、固定プロンプトと I2 の準備のブロック (プロンプトの組み立て方) のハッシュ) を書き、その sha256 を表示する。既にあれば止まる。作り直すのは、ユーザーが新しい版を承認したときだけで、そのときはユーザーが古いファイルを消す
+2. 承認されたら、次のブロックの `<repo>`・`<set>` を置き換えて実行する。`tests/eval/impl/sets/<set>/freeze.sha256` (そのセットのケース・キーと `rubric.md`・`methods.md` のハッシュと、固定プロンプトと I2 の準備のブロック (プロンプトの組み立て方) と I3 の既製品の2つのブロックと `scripts/code-review-findings.py` のハッシュ) を書き、その sha256 を表示する。既にあれば止まる。作り直すのは、ユーザーが新しい版を承認したときだけで、そのときはユーザーが古いファイルを消す
 3. ユーザーが `freeze.sha256` をコミットする。準備 (I2) は、測るセットと `shared` のそれぞれで、`freeze.sha256` が無い・コミットされていない、今のファイルと一致しない、`tests/eval/impl/` か `skills/eval/SKILL.md` に未コミットの変更がある、のどれかなら止まる。凍結したコミットは結果に書く
 
 ```bash
@@ -486,8 +486,12 @@ done
 if [ -n "$(find "$impl/$dir/cases" "$impl/$dir/keys" ! -type f ! -type d)" ]; then fail "a symbolic link or a special file under cases/ or keys/"; fi
 prompt=$(sed -n '/^# eval impl prompt$/,/^# end eval impl prompt$/p' "$repo/skills/eval/SKILL.md" | shasum -a 256 | awk '{print $1}')
 staging=$(sed -n '/^# eval impl staging:/,/^# end eval impl staging$/p' "$repo/skills/eval/SKILL.md" | shasum -a 256 | awk '{print $1}')
+[ -f "$repo/scripts/code-review-findings.py" ] && grep -q '^# end eval impl code-review repo$' "$repo/skills/eval/SKILL.md" && grep -q '^# end eval impl code-review extract$' "$repo/skills/eval/SKILL.md" || fail "no code-review blocks or scripts/code-review-findings.py"
+cr_repo=$(sed -n '/^# eval impl code-review repo:/,/^# end eval impl code-review repo$/p' "$repo/skills/eval/SKILL.md" | shasum -a 256 | awk '{print $1}')
+cr_extract=$(sed -n '/^# eval impl code-review extract:/,/^# end eval impl code-review extract$/p' "$repo/skills/eval/SKILL.md" | shasum -a 256 | awk '{print $1}')
+cr_findings=$(shasum -a 256 "$repo/scripts/code-review-findings.py" | awk '{print $1}')
 (cd "$impl" && { find "$dir/cases" "$dir/keys" rubric.md methods.md -type f | LC_ALL=C sort | while read -r f; do shasum -a 256 "$f"; done
-  printf '%s  %s\n' "$prompt" prompt "$staging" staging; }) > "$impl/$dir/freeze.sha256.tmp"
+  printf '%s  %s\n' "$prompt" prompt "$staging" staging "$cr_repo" code-review-repo "$cr_extract" code-review-extract "$cr_findings" code-review-findings; }) > "$impl/$dir/freeze.sha256.tmp"
 mv "$impl/$dir/freeze.sha256.tmp" "$impl/$dir/freeze.sha256"
 echo "eval impl freeze-cases: freeze.sha256 sha256 $(shasum -a 256 "$impl/$dir/freeze.sha256" | awk '{print $1}')"
 # end eval impl freeze-cases
@@ -621,9 +625,12 @@ if [ -e "$in" ] || [ -e "$raw" ]; then fail "input/ or raw/ already exists in $r
 [ -f "$impl/$dir/freeze.sha256" ] || fail "the cases are not frozen (no tests/eval/impl/$dir/freeze.sha256)"
 prompt_sha=$(sed -n '/^# eval impl prompt$/,/^# end eval impl prompt$/p' "$repo/skills/eval/SKILL.md" | shasum -a 256 | awk '{print $1}')
 staging_sha=$(sed -n '/^# eval impl staging:/,/^# end eval impl staging$/p' "$repo/skills/eval/SKILL.md" | shasum -a 256 | awk '{print $1}')
+cr_repo=$(sed -n '/^# eval impl code-review repo:/,/^# end eval impl code-review repo$/p' "$repo/skills/eval/SKILL.md" | shasum -a 256 | awk '{print $1}')
+cr_extract=$(sed -n '/^# eval impl code-review extract:/,/^# end eval impl code-review extract$/p' "$repo/skills/eval/SKILL.md" | shasum -a 256 | awk '{print $1}')
+cr_findings=$(shasum -a 256 "$repo/scripts/code-review-findings.py" 2>/dev/null | awk '{print $1}')
 (cd "$impl" && { find "$dir/cases" "$dir/keys" rubric.md methods.md -type f | LC_ALL=C sort | while read -r f; do shasum -a 256 "$f"; done
-  printf '%s  %s\n' "$prompt_sha" prompt "$staging_sha" staging; }) > "$run/manifest"
-cmp -s "$run/manifest" "$impl/$dir/freeze.sha256" || fail "the cases, keys, rubric, prompt or staging block differ from freeze.sha256 ($dir)"
+  printf '%s  %s\n' "$prompt_sha" prompt "$staging_sha" staging "$cr_repo" code-review-repo "$cr_extract" code-review-extract "$cr_findings" code-review-findings; }) > "$run/manifest"
+cmp -s "$run/manifest" "$impl/$dir/freeze.sha256" || fail "the cases, keys, rubric, prompt, staging block, code-review blocks or converter differ from freeze.sha256 ($dir)"
 git -C "$repo" ls-files --error-unmatch "tests/eval/impl/$dir/freeze.sha256" > /dev/null 2>&1 || fail "$dir/freeze.sha256 is not committed"
 [ -z "$(git -C "$repo" status --porcelain -- tests/eval/impl skills/eval/SKILL.md)" ] || fail "tests/eval/impl or skills/eval/SKILL.md has uncommitted changes"
 if [ -n "$(find "$src" ! -type f ! -type d)" ]; then fail "the case has a symbolic link or a special file"; fi
@@ -709,15 +716,15 @@ echo "eval impl staging: ok ($run)"
 # end eval impl prompt
 ```
 
-**I3. 実行 (新しいセッション)** — 測るセットと `shared` の run ごとに (`shared` を飛ばした `<eval-root>` ではセットの run だけ)、試行ごとに、`<eval-root>/methods` に書いた記録名の行だけを `methods.md` の表の行の順に1回ずつ起動する (`<trial>` は 1 から。表の1行目の t1 → 2行目の t1 → … → 1行目の t2 → …)。どれも1回ずつ新しいセッションで、前の試行の文脈を持ち越さない。課金のある実行なので、ユーザーが推定コストを見て承認してから始める。承認では、`<budget>` (1試行の USD の上限) に加えて、同種の USD の合計の上限と、異種のトークン (`input_tokens` + `output_tokens`) の合計の上限を決めてもらう。承認した上限は `<eval-root>` 全体に掛かる (spend は、同じ `<eval-root>` で測った `shared` と前に測ったセットの試行も数える)。
+**I3. 実行 (新しいセッション)** — 測るセットと `shared` の run ごとに (`shared` を飛ばした `<eval-root>` ではセットの run だけ)、試行ごとに、`<eval-root>/methods` に書いた記録名の行だけを `methods.md` の表の行の順に1回ずつ起動する (`<trial>` は 1 から。表の1行目の t1 → 2行目の t1 → … → 1行目の t2 → …)。どれも1回ずつ新しいセッションで、前の試行の文脈を持ち越さない。課金のある実行なので、ユーザーが推定コストを見て承認してから始める。承認では、`<budget>` (1試行の USD の上限) に加えて、同種の USD の合計の上限と、異種のトークン (`input_tokens` + `output_tokens`) の合計の上限を決めてもらう。既製品を測るときは、既製品の `review_tool_usd` の合計の上限と、`<seconds>` (時間の上限の秒数)・`<version>` (測る Claude Code の版) も決めてもらう (`--max-budget-usd` では `/code-review` が止まらないので、`<budget>` 以上を使った試行は予算切れの失敗になり、時間切れの試行は `<budget>` と「`<seconds>` × 0.0086」の大きい方で数える)。承認した上限は `<eval-root>` 全体に掛かる (spend は、同じ `<eval-root>` で測った `shared` と前に測ったセットの試行も数える)。
 
 先行確認: 本実行の前に、欠陥ありケースを2件選び (できれば言語と不変条件の明示が違うもの)、`<eval-root>/precheck-<case>` で各方式1試行ずつ実行する。指標には数えない。1試行の実費用・`.meta.md` のメインのモデルが記録名と一致すること・異種のトークンの形 (`cached_input_tokens` が `input_tokens` に含まれるか) を確かめ、見積もりを直してユーザーに示し、本実行の承認を取り直す。異種のトークンが「不明」なら、本実行に進まず、異種の上限を時間 (600 秒 × 試行数) に替えるかをユーザーに聞く。
 
 各試行は次の順で進める。
 
-1. 起動の前に、下の `# eval impl spend:` のブロックで `<eval-root>` の下のすべての run を数える。同種の USD か異種のトークンが承認した上限の9割を超えたら起動せず、ユーザーに続けるかを聞く (続けるときは新しい上限をユーザーが決める)。`codex_unknown` が1以上なら、その数に先行確認の異種の実測の最大値を掛けて異種のトークンに足してから比べる
+1. 起動の前に、下の `# eval impl spend:` のブロックで `<eval-root>` の下のすべての run を数える。同種の USD・異種のトークン・既製品の `review_tool_usd` のどれかが承認した上限の9割を超えたら起動せず、ユーザーに続けるかを聞く (続けるときは新しい上限をユーザーが決める)。`codex_unknown` が1以上なら、その数に先行確認の異種の実測の最大値を掛けて異種のトークンに足してから比べる
 2. 起動する (`<record>` は `methods.md` の記録名、`<model>` は同じ行の `--model` の値)。先頭の `[ ! -e … ] &&` は、終わった試行を上書きしない
-3. 抽出する (下記)。同種なら、凍結の前に I5 の parse のブロックを走らせ、その試行がモデル不一致でないことを確かめる。不一致なら次の試行に進まず、ユーザーに知らせる (1回目の不一致は記録名の誤りの見込みが高いので、全体を止めて直す。記録名を直すと `methods.md` が変わるので、I1 から凍結し直し、新しい `<eval-root>` で準備からやり直す。古い run は費用として数えるが採点には使わない)
+3. 抽出する (下記。既製品は下の2つのブロックで起動と抽出を行う)。同種なら、凍結の前に I5 の parse のブロックを走らせ、その試行がモデル不一致でないことを確かめる。不一致なら次の試行に進まず、ユーザーに知らせる (1回目の不一致は記録名の誤りの見込みが高いので、全体を止めて直す。記録名を直すと `methods.md` が変わるので、I1 から凍結し直し、新しい `<eval-root>` で準備からやり直す。古い run は費用として数えるが採点には使わない)
 
 ```bash
 [ ! -e "<run>/local/<case>-<record>-t<trial>.jsonl" ] && cd "<run>/input" && claude -p --output-format stream-json --verbose --tools Read,Grep,Glob --no-session-persistence --model <model> --max-budget-usd <budget> < "<run>/raw/prompt-<case>.md" > "<run>/local/<case>-<record>-t<trial>.jsonl"
@@ -870,7 +877,605 @@ if not ok:
 PY
 ```
 
-I3 の手順1 で、次の試行を起動する前に次のブロックで費用を数える (`<root>` は `<eval-root>`、`<budget>` は1試行の USD の上限、`<repo>` はこのリポジトリのルート)。`<root>` の下のすべての `raw/` にある試行の `.meta.md` を読み、同種は `total_cost_usd` の合計 (値が無い失敗試行は `<budget>` を使ったものとして数える)、異種は `input_tokens` と `output_tokens` の合計 (`cached_input_tokens` は `input_tokens` に含まれるものとして足さない) と、トークンが取れなかった試行の数を表示する。`<root>` が無い、`raw/` が1つも無い、`methods.md` に方式の列が `同種`・`異種`・`既製品` 以外の行がある、試行名が `methods.md` の記録名 (長いものから順に照らす) のどれにも当たらない `.meta.md` がある、既製品の試行がある (数え方はまだ無い)、`local/` に抽出していない `.jsonl` がある (再開の手順を先に行う)、読めないディレクトリがある、のどれかなら、0 と表示せずに止まる (数え落としたまま上限の判定を通さないため)。
+既製品 (`code-review-high` などの、`methods.md` で方式の列が `既製品` の行) は、上の起動のコマンドを使わず、次の2つのブロックで1試行を進める。どちらも `python3 -I` で動き、置き換えるのは `<repo>`・`<run>`・`<set>`・`<case>`・`<record>`・`<trial>`・`<model>` (同じ行の `--model` の値)・`<budget>` (1試行の USD の上限)・`<seconds>` (時間の上限の秒数)・`<version>` (測る Claude Code の版。`~/.local/share/claude/versions/<version>` のバイナリを起動する) である。`<budget>`・`<seconds>`・`<version>` は、承認の前に決めて、その `<eval-root>` の全試行で同じ値にする。
+
+1. `# eval impl code-review repo:` のブロックが、run の `raw/freeze.sha256` と、`skills/eval/SKILL.md` のこのブロック・抽出のブロック・`scripts/code-review-findings.py` のハッシュを照らす (違えば何も書かずに exit 2)。ケースの `before/` か `input/` に `CLAUDE.md`・`CLAUDE.local.md`・`AGENTS.md` があっても exit 2 (ケースを直して凍結し直す)。そのあと `<eval-root>` の外の新しい一時ディレクトリに使い捨てのリポジトリ (base = `before/`、head = `input/`、head のコミットメッセージ = `brief.md` の全文) を作り、head のファイルが `raw/input.sha256` と一致することを確かめてから、隔離した `claude -p "/code-review high <base>...<head>"` を起動する。stream-json は `local/<stem>.jsonl`、起動の記録は `local/<stem>.launch.json`。作れない・一致しない・バイナリが無いときは起動せず、空の `.jsonl` と理由を書いた `.launch.json` を残して exit 1 (抽出が失敗した試行として記録する)
+2. 続けて `# eval impl code-review extract:` のブロックで抽出する (起動しなかった試行も通す)。exit 0 は試行の記録を書いた、exit 1 は失敗した試行を書いた (理由を表示する。6章の回数の範囲で、まだ使っていない最小の試行番号でやり直す)、exit 2 は失敗した試行を書いたうえで測定を止める (版・起動のフラグ・settings が `<eval-root>/code-review-version` と違う、変換器自身の不具合)。exit 2 ではユーザーに理由を示し、続け方を聞く
+
+どちらのブロックも、凍結 (I1) の対象である (変えたら全セットを凍結し直す)。起動の形・settings・Bash の許す一覧の根拠は `tests/eval/results/2026-12-01-code-review-probe.md`。
+
+```bash
+# eval impl code-review repo: build a throwaway repository for one trial of <case> and launch /code-review high into <run>/local
+python3 -I - '<repo>' '<run>' '<set>' '<case>' '<record>' '<trial>' '<model>' '<budget>' '<seconds>' '<version>' <<'PY'
+import hashlib, json, os, re, shutil, signal, subprocess, sys, tempfile, time
+
+repo_arg, run_arg, set_name, case, record, trial, model, budget, seconds, version = sys.argv[1:11]
+if not all(re.fullmatch(r"[a-z0-9-]+", v) for v in (set_name, case, record)) or not re.fullmatch(r"[1-9][0-9]*", trial) \
+        or not re.fullmatch(r"[A-Za-z0-9.-]+", model) or not re.fullmatch(r"[0-9]+(\.[0-9]+)?", budget) \
+        or not re.fullmatch(r"[1-9][0-9]*", seconds) or not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version) or float(budget) <= 0:
+    sys.exit("eval impl code-review repo: bad set, case, record, trial, model, budget, seconds or version")
+repo, run = os.path.realpath(repo_arg), os.path.realpath(run_arg)
+eval_root = os.path.dirname(os.path.dirname(run))
+stem = f"{case}-{record}-t{trial}"
+local, raw = os.path.join(run, "local"), os.path.join(run, "raw")
+stream, launch = os.path.join(local, stem + ".jsonl"), os.path.join(local, stem + ".launch.json")
+if os.path.exists(stream) or os.path.exists(launch):
+    sys.exit(f"eval impl code-review repo: {stem} was already launched; extract it instead of launching again")
+skill = os.path.join(repo, "skills", "eval", "SKILL.md")
+
+
+def block(start, end):
+    with open(skill, encoding="utf-8") as fh:
+        lines = fh.read().split("\n")
+    first = next((n for n, line in enumerate(lines) if line.startswith(start)), None)
+    last = next((n for n, line in enumerate(lines) if first is not None and n > first and line == end), None)
+    if first is None or last is None:
+        sys.exit(f"eval impl code-review repo: {skill} has no block {start!r}; exit 2")
+    return "\n".join(lines[first:last + 1]) + "\n"
+
+
+def sha(data):
+    return hashlib.sha256(data if isinstance(data, bytes) else data.encode("utf-8")).hexdigest()
+
+
+with open(os.path.join(repo, "scripts", "code-review-findings.py"), "rb") as fh:
+    expected = {"code-review-repo": sha(block("# eval impl code-review repo:", "# end eval impl code-review repo")),
+                "code-review-extract": sha(block("# eval impl code-review extract:", "# end eval impl code-review extract")),
+                "code-review-findings": sha(fh.read())}
+frozen = {}
+with open(os.path.join(raw, "freeze.sha256"), encoding="utf-8") as fh:
+    for line in fh:
+        parts = line.rstrip("\n").split("  ", 1)
+        if len(parts) == 2:
+            frozen[parts[1]] = parts[0]
+for label, value in expected.items():
+    if frozen.get(label) != value:
+        print(f"eval impl code-review repo: {label} differs from the freeze of this run; freeze again before measuring", file=sys.stderr)
+        sys.exit(2)
+src = os.path.join(repo, "tests", "eval", "impl", "sets", set_name, "cases", case)
+staged = os.path.join(run, "input")
+for top in (os.path.join(src, "before"), staged):
+    for d, dirs, files in os.walk(top):
+        hit = [n for n in dirs + files if n.casefold() in ("claude.md", "claude.local.md", "agents.md")]
+        if hit:
+            print(f"eval impl code-review repo: the case has {hit[0]}, which /code-review would read; fix the case and freeze again", file=sys.stderr)
+            sys.exit(2)
+os.makedirs(local, exist_ok=True)
+
+
+def give_up(why, **known):
+    with open(stream, "x", encoding="utf-8"):
+        pass
+    with open(launch, "x", encoding="utf-8") as fh:
+        json.dump({"error": why, **known}, fh, ensure_ascii=False, indent=2)
+    print(f"eval impl code-review repo: {stem}: not launched: {why}", file=sys.stderr)
+    sys.exit(1)
+
+
+binary = os.path.join(os.path.expanduser("~"), ".local", "share", "claude", "versions", version)
+if not os.path.isfile(binary) or not os.access(binary, os.X_OK):
+    give_up(f"no Claude Code {version} binary under ~/.local/share/claude/versions")
+tmp = os.path.realpath(tempfile.mkdtemp(prefix="aidd-eval-cr-"))
+work, tmpw = os.path.join(tmp, "repo"), os.path.join(tmp, "tmpw")
+if tmp == eval_root or tmp.startswith(eval_root + os.sep):
+    give_up("the temporary directory is inside the evaluation root", tmp=tmp)
+up = tmp
+while True:
+    found = [n for n in ("CLAUDE.md", "CLAUDE.local.md", "AGENTS.md", ".claude") if os.path.lexists(os.path.join(up, n))]
+    if found:
+        print(f"eval impl code-review repo: {os.path.join(up, found[0])} is above the throwaway repository and the CLI would read it; "
+              "set TMPDIR to another directory", file=sys.stderr)
+        shutil.rmtree(tmp, ignore_errors=True)
+        sys.exit(2)
+    if up == os.path.dirname(up):
+        break
+    up = os.path.dirname(up)
+SYSTEM_READ = ["/usr", "/bin", "/sbin", "/System", "/Library", "/opt/homebrew", "/private/etc", "/dev",
+               "/private/var/db/timezone", "/Applications/Xcode.app", "/Library/Developer"]
+if any(tmp == d or tmp.startswith(d + os.sep) for d in SYSTEM_READ):
+    give_up("the temporary directory is under a system directory the sandbox lets the reviewer read", tmp=tmp)
+os.makedirs(tmpw)
+stamp = "2026-01-01T00:00:00Z"
+git_env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "HOME": os.path.expanduser("~"), "LANG": "C",
+           "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": "/dev/null",
+           "GIT_AUTHOR_NAME": "aidd-eval", "GIT_AUTHOR_EMAIL": "aidd-eval@example.invalid", "GIT_AUTHOR_DATE": stamp,
+           "GIT_COMMITTER_NAME": "aidd-eval", "GIT_COMMITTER_EMAIL": "aidd-eval@example.invalid", "GIT_COMMITTER_DATE": stamp}
+
+
+def git(*args, stdin=None):
+    done = subprocess.run(["git", "-C", work, *args], env=git_env, capture_output=True, text=True, stdin=stdin)
+    if done.returncode:
+        give_up(f"git {args[0]} failed: {done.stderr.strip()[:200]}", tmp=tmp)
+    return done.stdout.strip()
+
+
+def fill(source):
+    for name in os.listdir(work):
+        if name != ".git":
+            path = os.path.join(work, name)
+            shutil.rmtree(path) if os.path.isdir(path) and not os.path.islink(path) else os.remove(path)
+    shutil.copytree(source, work, dirs_exist_ok=True, symlinks=True)
+
+
+subprocess.run(["git", "init", "-q", "--template=", work], env=git_env, check=False, capture_output=True)
+if not os.path.isdir(os.path.join(work, ".git")):
+    give_up("git init failed", tmp=tmp)
+git("config", "core.hooksPath", "/dev/null")
+fill(os.path.join(src, "before"))
+git("add", "-A")
+git("commit", "-q", "--no-verify", "--cleanup=verbatim", "-m", "base")
+fill(staged)
+git("add", "-A")
+git("commit", "-q", "--no-verify", "--allow-empty", "--cleanup=verbatim", "-F", os.path.join(src, "brief.md"))
+base, head = git("rev-parse", "HEAD~1"), git("rev-parse", "HEAD")
+have = set()
+for rel in git("ls-files", "-z").split("\0"):
+    if rel:
+        path = os.path.join(work, rel)
+        if os.path.islink(path) or not os.path.isfile(path):
+            give_up(f"head has a link or a special file: {rel}", tmp=tmp)
+        with open(path, "rb") as fh:
+            have.add((sha(fh.read()), "./" + rel))
+want = set()
+with open(os.path.join(raw, "input.sha256"), encoding="utf-8") as fh:
+    for line in fh:
+        parts = line.rstrip("\n").split("  ", 1)
+        if len(parts) == 2:
+            want.add((parts[0], parts[1]))
+if have != want or not want:
+    give_up("the head commit does not match raw/input.sha256", tmp=tmp)
+home = os.path.expanduser("~")
+settings = {
+    "sandbox": {
+        "enabled": True, "failIfUnavailable": True, "allowUnsandboxedCommands": False, "autoAllowBashIfSandboxed": True,
+        "filesystem": {
+            "denyRead": ["/"],
+            "allowRead": [work, tmpw, *SYSTEM_READ],
+            "allowWrite": [tmpw], "denyWrite": [work]},
+        "network": {"allowedDomains": [], "strictAllowlist": True}},
+    "permissions": {
+        "deny": ["WebFetch", "WebSearch", "Bash(security:*)"] + [f"{tool}(/{p}/**)" for tool in ("Read", "Grep", "Glob") for p in (home, repo, eval_root)],
+        "allow": ["Bash"]}}
+settings_path = os.path.join(tmp, "settings.json")
+with open(settings_path, "w", encoding="utf-8") as fh:
+    json.dump(settings, fh, indent=2)
+argv = ["perl", "-e", "alarm shift; exec @ARGV", seconds, binary, "-p", f"/code-review high {base}...{head}",
+        "--output-format", "stream-json", "--verbose", "--no-session-persistence", "--max-budget-usd", budget,
+        "--safe-mode", "--restricted", "--tools", "Read,Grep,Glob,Bash,Agent", "--strict-mcp-config",
+        "--permission-mode", "dontAsk", "--model", model, "--settings", settings_path]
+env = {k: v for k, v in os.environ.items()
+       if k in ("PATH", "HOME", "USER", "LOGNAME", "SHELL", "TERM", "LANG", "NODE_EXTRA_CA_CERTS", "SSL_CERT_FILE")
+       or k.startswith("LC_") or k.lower() in ("https_proxy", "http_proxy", "no_proxy")}
+env.update({"TMPDIR": tmpw, "CLAUDE_CODE_TMPDIR": tmpw, "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": "/dev/null",
+            "CLAUDE_CODE_SUBAGENT_MODEL": model, "CLAUDE_CODE_SUBAGENT_MODEL_FORCE": "1",
+            "DISABLE_AUTOUPDATER": "1", "DISABLE_UPDATES": "1", "PWD": work})
+places = sorted({(work, "@REPO@"), (tmpw, "@TMPW@"), (tmp, "@TRIAL_ROOT@"), (home, "@HOME@"), (repo, "@ORIGIN@"),
+                 (eval_root, "@EVAL_ROOT@"), (binary, "@BINARY@"), (base, "@BASE@"), (head, "@HEAD@")}, key=lambda p: -len(p[0]))
+
+
+def template(value):
+    text = json.dumps(value, sort_keys=True)
+    for path, name in places:
+        text = text.replace(path, name)
+    return sha(text)
+
+
+with open(settings_path, "rb") as fh:
+    settings_file_sha = sha(fh.read())
+known = {"tmp": tmp, "repo": work, "settings_path": settings_path, "settings_file_sha256": settings_file_sha, "base": base, "head": head, "version": version, "model": model, "budget": float(budget),
+         "seconds": int(seconds), "argv_sha256": template(argv), "settings_sha256": template(settings),
+         "env_names": sorted(env)}
+started = time.monotonic()
+with open(stream, "x", encoding="utf-8") as out, open(os.path.join(local, stem + ".stderr.txt"), "x", encoding="utf-8") as err:
+    proc = subprocess.Popen(argv, cwd=work, env=env, stdin=subprocess.DEVNULL, stdout=out, stderr=err, start_new_session=True)
+    code = proc.wait()
+try:
+    os.killpg(proc.pid, signal.SIGTERM)
+except (ProcessLookupError, PermissionError):
+    pass
+known.update({"error": None, "returncode": code, "duration_s": round(time.monotonic() - started, 1)})
+with open(launch, "x", encoding="utf-8") as fh:
+    json.dump(known, fh, ensure_ascii=False, indent=2)
+print(f"eval impl code-review repo: {stem}: launched (exit {code}); extract it next")
+PY
+# end eval impl code-review repo
+```
+
+抽出のブロックが確かめること (どれかに当たれば失敗した試行。理由は「失敗の理由」の行に書く): 起動したこと、`result` があり `is_error` が `false` で `subtype` が `success`、init の版・起動のフラグと settings の sha256 が `<eval-root>/code-review-version` (その `<eval-root>` で最初に init まで届いた試行が書く) と同じ (違えば exit 2)、init の `cwd` が使い捨てのリポジトリ、`mcp_servers` が空、`plugins` が下の組み込みの一覧と同じ集合、`modelUsage` のモデルが `<model>` の1つだけ、`total_cost_usd` が `<budget>` 未満、すべての `tool_use` (サブエージェントの分を含む) のツール名が Read・Grep・Glob・Bash・Agent (Task) のどれかで、Read・Grep・Glob のパスが使い捨てのリポジトリの中、Bash は `|`・`;`・`&&`・`||` で分けた各部分が下の許す一覧に入り、`$`・バッククォート・改行・リダイレクト・`&`・括弧を含まず、パスに当たる引数の realpath が使い捨てのリポジトリの中、変換器が受け入れる (exit 1 は「変換できない」の失敗。0・1 以外は変換器自身の不具合で exit 2)、利用者の設定の混入が無い (設計6章の手順4。照らすのは result の本文と assistant の `text` と `tool_use` の入力で、空白と記号を除いて比べる。利用者のファイルの中身は記録に書かない)。`review_tool_usd` は、result があれば `modelUsage[*].costUSD` の合計、result が無ければ `<budget>` と「時間の上限の秒数 × 0.0086」の大きい方、起動しなかったら0 (設計6章の methods.md の「費用」)。記録は判定を終えてから一度だけ書く。成功なら `raw/<stem>.md` に変換した JSON、`raw/<stem>.result.txt` に元の Markdown。失敗なら `raw/<stem>.md` に「実行担当の最終回答なし (失敗した試行: <理由>)」を書き、混入のときは元の Markdown を `local/quarantine/` に置いて `tool_use` の入力の列を伏せる。最後に `scripts/redact-local-paths.py` を通し、使い捨ての一時ディレクトリを消す。
+
+```bash
+# eval impl code-review extract: <run>/local/<stem>.{jsonl,launch.json} -> <run>/raw/<stem>.md, .meta.md and .result.txt, then remove the throwaway repository
+python3 -I - '<repo>' '<run>' '<case>' '<record>' '<trial>' '<model>' '<budget>' <<'PY'
+import hashlib, json, os, re, shlex, shutil, subprocess, sys, tempfile
+
+repo_arg, run_arg, case, record, trial, model, budget = sys.argv[1:8]
+if not all(re.fullmatch(r"[a-z0-9-]+", v) for v in (case, record)) or not re.fullmatch(r"[1-9][0-9]*", trial) \
+        or not re.fullmatch(r"[0-9]+(\.[0-9]+)?", budget):
+    sys.exit("eval impl code-review extract: bad case, record, trial or budget")
+budget = float(budget)
+repo, run = os.path.realpath(repo_arg), os.path.realpath(run_arg)
+eval_root = os.path.dirname(os.path.dirname(run))
+stem = f"{case}-{record}-t{trial}"
+local, raw, staged = os.path.join(run, "local"), os.path.join(run, "raw"), os.path.join(run, "input")
+home = os.path.expanduser("~")
+USD_PER_SECOND = 0.0086  # the fastest normal opus trial in tests/eval/results/2026-12-01-code-review-probe.md (P4)
+PLUGINS = {"cc-plugin-sec-default", "cc-plugin-agents-md", "cc-plugin-telemetry", "cc-plugin-privacy",
+           "cc-plugin-plugin-authoring", "cc-plugin-verbs"}  # measured on 2.1.333 with this launch; change with the version
+TOOLS = {"Read", "Grep", "Glob", "Bash", "Agent", "Task"}
+OPERATORS = {"|", ";", "&&", "||"}
+REV = re.compile(r"[0-9a-f]{4,40}(\.\.\.?[0-9a-f]{4,40})?|HEAD(~[0-9]+)?")
+for name in (stem + ".md", stem + ".meta.md", stem + ".result.txt"):
+    if os.path.exists(os.path.join(raw, name)):
+        sys.exit(f"eval impl code-review extract: raw/{name} already exists")
+try:
+    with open(os.path.join(local, stem + ".launch.json"), encoding="utf-8") as fh:
+        launch = json.load(fh)
+except (OSError, ValueError):
+    launch = {"error": "no readable local/" + stem + ".launch.json"}
+work = os.path.realpath(launch["repo"]) if isinstance(launch.get("repo"), str) else None
+tmp = os.path.realpath(launch["tmp"]) if isinstance(launch.get("tmp"), str) else None
+events = []
+try:
+    with open(os.path.join(local, stem + ".jsonl"), encoding="utf-8") as fh:
+        for line in fh:
+            try:
+                m = json.loads(line)
+            except ValueError:
+                continue
+            if isinstance(m, dict):
+                events.append(m)
+except OSError:
+    pass
+init = next((m for m in events if (m.get("type"), m.get("subtype")) == ("system", "init")), {})
+result = next((m for m in reversed(events) if m.get("type") == "result"), None)
+
+
+def inside(path):
+    real = os.path.realpath(path if os.path.isabs(path) else os.path.join(work or "/nonexistent", path))
+    return work is not None and (real == work or real.startswith(work + os.sep))
+
+
+def path_ok(value):
+    return not value.startswith("~") and inside(value)
+
+
+def bash_why(command):
+    if any(c in command for c in "$`\n"):
+        return "Bash に $・バッククォート・改行がある"
+    try:
+        lexer = shlex.shlex(command, posix=True, punctuation_chars=True)
+        lexer.whitespace_split = True
+        tokens = list(lexer)
+    except ValueError:
+        return "Bash を分解できない"
+    parts, current = [], []
+    for t in tokens:
+        if t in OPERATORS:
+            parts.append(current)
+            current = []
+        elif t and all(c in "();<>|&" for c in t):
+            return f"Bash にリダイレクトか演算子 {t} がある"
+        elif t.startswith("~") or t == "!" or "{" in t or "}" in t:
+            return f"Bash に展開される語 {t} がある"
+        else:
+            current.append(t)
+    parts.append(current)
+    for argv in parts:
+        why = segment_why(argv)
+        if why:
+            return why
+    return None
+
+
+def segment_why(argv):
+    if not argv:
+        return "Bash に空の部分がある"
+    cmd, args = argv[0], argv[1:]
+    for a in args:
+        if a.startswith("--") and "=" in a and "/" in a.split("=", 1)[1] and not path_ok(a.split("=", 1)[1]):
+            return f"Bash の引数 {a} が使い捨てのリポジトリの外"
+    if cmd == "echo":
+        return None
+    if cmd == "cat":
+        paths = [a for a in args if a != "-n"]
+        if any(a.startswith("-") for a in paths):
+            return "cat に許さないオプションがある"
+        return None if all(path_ok(a) for a in paths) else "cat が使い捨てのリポジトリの外を読む"
+    if cmd == "grep":
+        rest, pattern = [], False
+        for a in args:
+            if re.fullmatch(r"-[rRnviEilwFHhc]+", a) or re.fullmatch(r"--(include|exclude|exclude-dir)=[^/]*|--color=never", a):
+                continue
+            if a.startswith("-"):
+                return f"grep に許さないオプション {a} がある"
+            if not pattern:
+                pattern = True
+                continue
+            rest.append(a)
+        return None if all(path_ok(a) for a in rest) else "grep が使い捨てのリポジトリの外を読む"
+    if cmd == "find":
+        if not args or not path_ok(args[0]):
+            return "find の起点が使い捨てのリポジトリの外"
+        i = 1
+        while i < len(args):
+            a = args[i]
+            if a in ("-name", "-iname", "-path", "-ipath") and i + 1 < len(args):
+                i += 2
+            elif a == "-type" and i + 1 < len(args) and args[i + 1] in ("f", "d"):
+                i += 2
+            elif a in ("-not", "-o", "-a", "-print"):
+                i += 1
+            else:
+                return f"find に許さない引数 {a} がある"
+        return None
+    if cmd != "git" or not args:
+        return f"Bash のコマンド {cmd} は許す一覧に無い"
+    sub, rest = args[0], args[1:]
+    allowed = {"diff": r"--stat|--name-only|--name-status|--numstat|--no-color|-U[0-9]+|--unified=[0-9]+",
+               "log": r"--oneline|--stat|--no-color|-p|-[0-9]+|-n[0-9]*",
+               "status": r"--short|-s|--porcelain", "ls-files": r"(?!)", "grep": r"-[nEiwlFI]+|--line-number|-e"}
+    if sub not in allowed:
+        return f"git {sub} は許す一覧に無い"
+    after_dashes, pattern = False, sub != "grep"
+    for a in rest:
+        if a == "--" and not after_dashes:
+            after_dashes = True
+        elif not after_dashes and a.startswith("-"):
+            if not re.fullmatch(allowed[sub], a):
+                return f"git {sub} に許さないオプション {a} がある"
+            if a == "-e":
+                pattern = False
+        elif not pattern and not after_dashes:
+            pattern = True
+        elif after_dashes or os.path.exists(os.path.join(work or "/nonexistent", a)) or "/" in a:
+            if not path_ok(a):
+                return f"git {sub} が使い捨てのリポジトリの外を指す"
+        elif not REV.fullmatch(a):
+            return f"git {sub} の引数 {a} が許す形でない"
+    return None
+
+
+tool_rows, texts, outputs, failure, stop = [], [], [], None, None
+parents = {}
+for m in events:
+    message = m.get("message")
+    content = message.get("content") if isinstance(message, dict) else None
+    if m.get("type") == "user" and isinstance(content, list):
+        outputs += [json.dumps(c.get("content"), ensure_ascii=False) for c in content if isinstance(c, dict) and c.get("type") == "tool_result"]
+    for c in content if m.get("type") == "assistant" and isinstance(content, list) else []:
+        if not isinstance(c, dict):
+            continue
+        if c.get("type") == "text" and isinstance(c.get("text"), str):
+            texts.append(c["text"])
+        if c.get("type") != "tool_use":
+            continue
+        name, args = c.get("name"), c.get("input") if isinstance(c.get("input"), dict) else {}
+        texts.append(json.dumps(args, ensure_ascii=False))
+        if name in ("Agent", "Task"):
+            parents[c.get("id")] = args.get("subagent_type") or "不明"
+        why = None
+        if name not in TOOLS:
+            why = f"許可リストに無いツール {name}"
+        elif name == "Bash":
+            why = bash_why(str(args.get("command", "")))
+        elif name in ("Read", "Grep", "Glob"):
+            for key in ("file_path", "path"):
+                if isinstance(args.get(key), str) and not path_ok(args[key]):
+                    why = f"{name} が使い捨てのリポジトリの外を読む"
+            if name == "Glob" and (str(args.get("pattern", "")).startswith(("/", "~")) or ".." in str(args.get("pattern", "")).split("/")):
+                why = "Glob のパターンが使い捨てのリポジトリの外を指す"
+        caller = parents.get(m.get("parent_tool_use_id"), "メイン") if m.get("parent_tool_use_id") else "メイン"
+        tool_rows.append((name, caller, why or "許す", json.dumps(args, ensure_ascii=False)))
+        if why and failure is None:
+            failure = "tool_use の検査: " + why
+usage = result.get("modelUsage") if isinstance(result, dict) and isinstance(result.get("modelUsage"), dict) else {}
+if launch.get("error"):
+    counted, how = 0.0, "起動せず"
+elif result is None:
+    counted, how = max(budget, int(launch.get("seconds") or 0) * USD_PER_SECOND), "推定 (result が無い)"
+else:
+    try:
+        counted, how = sum(float(u.get("costUSD")) for u in usage.values()), "実測 (modelUsage の costUSD の合計)"
+    except (TypeError, ValueError, AttributeError):
+        counted, how = max(budget, int(launch.get("seconds") or 0) * USD_PER_SECOND), "推定 (costUSD を読めない)"
+version_file = os.path.join(eval_root, "code-review-version")
+first = []
+if launch.get("error"):
+    failure = "起動しなかった: " + str(launch["error"])
+elif result is None:
+    failure = "result が無い (時間の上限か異常終了。終了コード " + str(launch.get("returncode")) + ")"
+elif result.get("is_error") is not False or result.get("subtype") != "success" or not isinstance(result.get("result"), str):
+    failure = f"result が失敗 ({result.get('subtype')} / is_error={result.get('is_error')})"
+if init and not launch.get("error"):
+    seen = {"version": init.get("claude_code_version"), "argv_sha256": launch.get("argv_sha256"), "settings_sha256": launch.get("settings_sha256")}
+    if os.path.exists(version_file):
+        with open(version_file, encoding="utf-8") as fh:
+            pinned = json.load(fh)
+        if pinned != seen:
+            stop = "版・起動のフラグ・settings が、この評価の最初の code-review の試行と違う"
+    else:
+        first.append(seen)
+    if seen["version"] != launch.get("version"):
+        stop = stop or f"init の版 {seen['version']} が起動した版 {launch.get('version')} と違う"
+if not launch.get("error") and failure is None:
+    try:
+        with open(str(launch.get("settings_path")), "rb") as fh:
+            if hashlib.sha256(fh.read()).hexdigest() != launch.get("settings_file_sha256"):
+                failure = "起動の後に settings のファイルが変わった"
+    except OSError:
+        failure = "起動の後に settings のファイルを読めない"
+if result is not None and failure is None:
+    plugins = init.get("plugins") if isinstance(init.get("plugins"), list) else None
+    names = {p.get("name") for p in plugins if isinstance(p, dict)} if plugins is not None else None
+    builtin = plugins is not None and all(isinstance(p, dict) and p.get("path") == "builtin" and p.get("source") == f"{p.get('name')}@builtin"
+                                          for p in plugins)
+    if not init:
+        failure = "init が無い"
+    elif not init.get("cwd") or os.path.realpath(str(init["cwd"])) != work:
+        failure = "init の cwd が使い捨てのリポジトリではない"
+    elif init.get("mcp_servers") != []:
+        failure = "init の mcp_servers が空ではない"
+    elif names != PLUGINS or not builtin:
+        failure = "init の plugins が組み込みの一覧と違う"
+    elif list(usage) != [model]:
+        failure = f"モデル不一致 (期待 {model} / modelUsage {', '.join(usage) or 'なし'})"
+    elif not isinstance(result.get("total_cost_usd"), (int, float)) or result["total_cost_usd"] >= budget:
+        failure = "予算切れ (total_cost_usd が1試行の上限以上か読めない)"
+answer, converted, contaminated = (result or {}).get("result") if isinstance(result, dict) else None, None, False
+CREDENTIAL = re.compile(r"(?<![A-Za-z0-9])(sk-ant-|ghp_|gho_|ghs_|github_pat_)[A-Za-z0-9_-]{8,}|eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.")
+if CREDENTIAL.search("\n".join(outputs + texts + [answer if isinstance(answer, str) else ""])):
+    open(os.path.join(local, stem + ".jsonl"), "w").close()  # keep no copy of a credential, even in local/
+    contaminated, failure = True, "認証情報の形の文字列"
+if failure is None and stop is None:
+    done = subprocess.run([sys.executable, "-I", os.path.join(repo, "scripts", "code-review-findings.py"), "--repo", work],
+                          input=answer.encode("utf-8"), capture_output=True)
+    lines = done.stderr.decode("utf-8", "replace").splitlines()
+    if done.returncode == 0:
+        converted = done.stdout.decode("utf-8")
+    elif done.returncode == 1 and len(lines) == 1 and lines[0].startswith("code-review-findings: reject: "):
+        failure = "変換できない: " + lines[0][len("code-review-findings: reject: "):]
+    else:
+        stop = f"変換器自身の不具合 (終了コード {done.returncode})"
+
+
+def keys(text):
+    return re.sub(r"[^0-9A-Za-z\u3040-\u30ff\u3400-\u9fff]", "", text)
+
+
+if failure is None and stop is None:
+    cfg = os.path.join(home, ".claude")
+    files, queue = [], [os.path.join(cfg, "CLAUDE.md")]
+    while queue:
+        path = queue.pop()
+        if path in files or not os.path.isfile(path):
+            continue
+        files.append(path)
+        with open(path, encoding="utf-8", errors="replace") as fh:
+            for line in fh:
+                m = re.match(r"\s*@(\S+\.md)\s*$", line)
+                if m:
+                    target = os.path.expanduser(m.group(1))
+                    queue.append(target if os.path.isabs(target) else os.path.join(os.path.dirname(path), target))
+    for sub in ("rules", "agents", "skills", "commands"):
+        for d, _, names in os.walk(os.path.join(cfg, sub), followlinks=True):
+            files += [os.path.join(d, n) for n in names]
+    files += [os.path.join(cfg, n) for n in sorted(os.listdir(cfg)) if re.fullmatch(r"settings.*\.json", n)] if os.path.isdir(cfg) else []
+    projects = os.path.join(cfg, "projects")
+    for p in sorted(os.listdir(projects)) if os.path.isdir(projects) else []:
+        for d, _, names in os.walk(os.path.join(projects, p, "memory")):
+            files += [os.path.join(d, n) for n in names]
+    case_keys = set()
+    for top in (staged, os.path.join(repo, "tests", "eval", "impl", "sets")):
+        for d, _, names in os.walk(top):
+            if top != staged and f"/cases/{case}/before" not in d + "/":
+                continue
+            for n in names:
+                with open(os.path.join(d, n), encoding="utf-8", errors="replace") as fh:
+                    case_keys.update(keys(line) for line in fh)
+    raw_text = answer + "\n" + "\n".join(texts)
+    haystack = keys(raw_text)
+    for path in files if not contaminated else []:
+        if not os.path.isfile(path) or os.path.getsize(path) > 1_000_000:
+            continue
+        with open(path, encoding="utf-8", errors="replace") as fh:
+            for line in fh:
+                k = keys(line)
+                if len(k) >= 20 and k not in case_keys and k in haystack:
+                    contaminated = True
+                    break
+        if contaminated:
+            failure = "利用者の設定の混入"
+            break
+subs = sorted({(p, n) for p, n in ((work, "[repo]"), (tmp, "[tmp]"), (run, "[run]"), (run_arg, "[run]"), (repo, "[origin]"),
+                                   (repo_arg, "[origin]"), (home, "~")) if p and len(p) > 1}, key=lambda s: -len(s[0]))
+
+
+def clean(value):
+    text = str(value)
+    for path, name in subs:
+        text = re.sub(re.escape(path), lambda _: name, text, flags=re.IGNORECASE)
+    return text
+
+
+def cell(value):
+    return "不明" if value is None or value == "" else clean(value).replace("|", "\\|").replace("\n", " ")
+
+
+r = result if isinstance(result, dict) else {}
+reason = stop or failure
+rows = [
+    ("session_id", r.get("session_id") or init.get("session_id")),
+    ("Claude Code (init)", init.get("claude_code_version")),
+    ("メインのモデル (init)", init.get("model")),
+    ("permissionMode", init.get("permissionMode")),
+    ("cwd", init.get("cwd")),
+    ("終了", f"{r.get('subtype')} / is_error={r.get('is_error')}" if result else None),
+    ("duration_ms", r.get("duration_ms")),
+    ("num_turns", r.get("num_turns")),
+    ("total_cost_usd", r.get("total_cost_usd")),
+    ("review_tool_usd", f"{counted:.4f}"),
+    ("review_tool_usd の数え方", how),
+    ("時間の上限 (秒)", launch.get("seconds")),
+    ("プラグイン (init)", ", ".join(sorted(str(p.get("name")) for p in init.get("plugins", []) if isinstance(p, dict))) if isinstance(init.get("plugins"), list) else None),
+    ("mcp_servers (init)", json.dumps(init.get("mcp_servers")) if "mcp_servers" in init else None),
+    ("起動のフラグの sha256", launch.get("argv_sha256")),
+    ("settings の sha256", launch.get("settings_sha256")),
+    ("base / head", f"{launch.get('base')} / {launch.get('head')}" if launch.get("head") else None),
+    ("判定", "検出なし" if reason is None else "失敗した試行"),
+]
+if reason:
+    rows.append(("失敗の理由", reason))
+out = [f"# 既製品のレビューの記録: {case} {record} 試行 {trial}", "", "| 項目 | 値 |", "|---|---|"]
+out += [f"| {k} | {cell(v)} |" for k, v in rows]
+out += ["", "## モデル別 (modelUsage)", "", "| モデル | input | output | cache read | cache creation | costUSD |", "|---|---|---|---|---|---|"]
+for name, u in usage.items():
+    u = u if isinstance(u, dict) else {}
+    out.append("| " + " | ".join(cell(v) for v in (name, u.get("inputTokens"), u.get("outputTokens"), u.get("cacheReadInputTokens"),
+                                                      u.get("cacheCreationInputTokens"), u.get("costUSD"))) + " |")
+if not usage:
+    out.append("| 不明 | 不明 | 不明 | 不明 | 不明 | 不明 |")
+out += ["", "## tool_use", ""]
+if tool_rows:
+    out += ["| tool | 呼んだ側 | 判定 | 入力 |", "|---|---|---|---|"]
+    out += [f"| {cell(n)} | {cell(c)} | {cell(w)} | {'[混入のため伏せた]' if contaminated else cell(t[:300])} |" for n, c, w, t in tool_rows]
+else:
+    out.append("なし")
+os.makedirs(raw, exist_ok=True)
+if first and stop is None:
+    with open(version_file, "x", encoding="utf-8") as fh:
+        json.dump(first[0], fh, sort_keys=True)
+written = [os.path.join(raw, stem + ".meta.md"), os.path.join(raw, stem + ".md")]
+with open(written[0], "x", encoding="utf-8") as fh:
+    fh.write("\n".join(out) + "\n")
+with open(written[1], "x", encoding="utf-8") as fh:
+    fh.write(converted if reason is None else f"実行担当の最終回答なし (失敗した試行: {clean(reason)})\n")
+if reason is None:
+    written.append(os.path.join(raw, stem + ".result.txt"))
+    with open(written[2], "x", encoding="utf-8") as fh:
+        fh.write(clean(answer).rstrip("\n") + "\n")
+elif contaminated:
+    os.makedirs(os.path.join(local, "quarantine"), exist_ok=True)
+    with open(os.path.join(local, "quarantine", stem + ".result.txt"), "x", encoding="utf-8") as fh:
+        fh.write(answer)
+masked = subprocess.run([sys.executable, "-I", os.path.join(repo, "scripts", "redact-local-paths.py"), *written])
+if masked.returncode:
+    sys.exit(f"eval impl code-review extract: {stem}: scripts/redact-local-paths.py failed; do not freeze this run")
+if tmp and os.path.basename(tmp).startswith("aidd-eval-cr-") and os.path.isdir(tmp):
+    shutil.rmtree(tmp, ignore_errors=True)
+    if os.path.exists(tmp):
+        print(f"eval impl code-review extract: {stem}: could not remove the throwaway repository", file=sys.stderr)
+if stop:
+    print(f"eval impl code-review extract: {stem}: stop the measurement: {stop}", file=sys.stderr)
+    sys.exit(2)
+if failure:
+    print(f"eval impl code-review extract: {stem}: failed trial: {failure}", file=sys.stderr)
+    sys.exit(1)
+print(f"eval impl code-review extract: {stem}: ok (review_tool_usd {counted:.4f})")
+PY
+# end eval impl code-review extract
+```
+
+I3 の手順1 で、次の試行を起動する前に次のブロックで費用を数える (`<root>` は `<eval-root>`、`<budget>` は1試行の USD の上限、`<repo>` はこのリポジトリのルート)。`<root>` の下のすべての `raw/` にある試行の `.meta.md` を読み、同種は `total_cost_usd` の合計 (値が無い失敗試行は `<budget>` を使ったものとして数える)、既製品は `review_tool_usd` の合計 (抽出のブロックが設計6章の数え方で書いた値。`claude_usd` とは別に表示する)、異種は `input_tokens` と `output_tokens` の合計 (`cached_input_tokens` は `input_tokens` に含まれるものとして足さない) と、トークンが取れなかった試行の数を表示する。`<root>` が無い、`raw/` が1つも無い、`methods.md` に方式の列が `同種`・`異種`・`既製品` 以外の行がある、試行名が `methods.md` の記録名 (長いものから順に照らす) のどれにも当たらない `.meta.md` がある、既製品の試行の `.meta.md` に読める `review_tool_usd` が無い、`local/` に抽出していない `.jsonl` がある (再開の手順を先に行う)、読めないディレクトリがある、のどれかなら、0 と表示せずに止まる (数え落としたまま上限の判定を通さないため)。
 
 ```bash
 # eval impl spend: add up the cost of every trial under <root> before starting the next one
@@ -892,7 +1497,7 @@ with open(os.path.join(sys.argv[3], "tests", "eval", "impl", "methods.md"), enco
             sys.exit(f"eval impl spend: methods.md has a method row it cannot read or a record name twice: {line.strip()}")
         records[m.group(2)] = m.group(1)
 by_length = sorted(records, key=len, reverse=True)
-usd, same, tokens, other, unknown, runs = 0.0, 0, 0, 0, 0, 0
+usd, same, tokens, other, unknown, runs, tool_usd, tool = 0.0, 0, 0, 0, 0, 0, 0.0, 0
 
 
 def unreadable(error):
@@ -914,8 +1519,6 @@ for d, _, files in os.walk(root, onerror=unreadable):
         record = next((r for r in by_length if m and m.group(1).endswith("-" + r) and len(m.group(1)) > len(r) + 1), None)
         if record is None:
             sys.exit(f"eval impl spend: a record that no record name of methods.md reads: {os.path.join(d, name)}")
-        if records[record] == "既製品":
-            sys.exit(f"eval impl spend: {os.path.join(d, name)}: 既製品 trials are not counted yet")
         is_other = records[record] == "異種"
         rows = {}
         with open(os.path.join(d, name), encoding="utf-8") as f:
@@ -923,6 +1526,13 @@ for d, _, files in os.walk(root, onerror=unreadable):
                 cells = [c.strip() for c in line.strip().strip("|").split(" | ")]
                 if len(cells) == 2:
                     rows.setdefault(cells[0], cells[1])
+        if records[record] == "既製品":
+            try:
+                tool_usd += float(rows["review_tool_usd"])
+            except (KeyError, ValueError):
+                sys.exit(f"eval impl spend: {os.path.join(d, name)} has no readable review_tool_usd; extract it with the code-review extract block")
+            tool += 1
+            continue
         if is_other:
             other += 1
             got = dict(re.findall(r"([a-z_]+)=([0-9]+)", rows.get("トークン (turn.completed の usage の合計)", "")))
@@ -938,13 +1548,13 @@ for d, _, files in os.walk(root, onerror=unreadable):
             usd += budget
 if runs == 0:
     sys.exit(f"eval impl spend: no run (raw/) under {root}")
-print(f"eval impl spend: runs={runs} claude_usd={usd:.4f} claude_trials={same} codex_tokens={tokens} codex_trials={other} codex_unknown={unknown}")
+print(f"eval impl spend: runs={runs} claude_usd={usd:.4f} claude_trials={same} codex_tokens={tokens} codex_trials={other} codex_unknown={unknown} review_tool_usd={tool_usd:.4f} review_tool_trials={tool}")
 PY
 ```
 
 **I4. 凍結と照合 (メイン)** — ケースごとに、そのケースの全試行の実行と抽出が終わったら、手順1c の `# eval freeze:` のブロックで run を凍結し、表示された SHA256SUMS の sha256 を採点の前にユーザーへの途中報告と結果に書く。手順2 の `# eval verify:` のブロックで照合する (キーと `rubric.md` の照合を含む)。照合が通るまで `tests/eval/impl/sets/` の下の `keys/`・`rubric.md`・過去の結果を読まない。
 
-**I5. 採点 (メイン)** — 照合の後、次のブロックで各試行の最終回答を JSON 契約に照らし、指摘ごとに `file`・`line` が `input/` にあるかを確かめる (読むだけで、run を書き換えない。キーも `rubric.md` も読まないので、I3 の手順3 のとおり凍結の前にも走らせてよい)。同種の試行は、`.meta.md` のメインのモデル (init) が記録名と完全に一致しないか、`modelUsage` に記録名が無ければ「失敗した試行: モデル不一致」とし、指摘を列挙しない (最終回答が無い試行は、モデルによらず「失敗した試行」で、二重に数えない)。試行の表・指摘の表の後に、試行ごとのモデル (同種は init と、`modelUsage` のうち init と一致しない補助のモデル。異種は `--json` の event のモデルで、codex-cli 0.163.0 では「不明」) と、ケース × 記録名ごとの試行数・失敗数 (`methods.md` のすべての記録名を0件も含めて) を出す。試行名の方式の部分は `methods.md` の記録名の一覧で読む (長いものから順に照らす)。名前が `-t<数字>.md` で終わるのにどの記録名にも当たらないファイル、既製品の試行 (採点のしかたはまだ無い)、`methods.md` に方式の列が `同種`・`異種`・`既製品` 以外の行があれば、名前を出して終了コード1で止まる (試行が採点から黙って落ちないため)。そのあと `rubric.md` とキーを読み、`rubric.md` の基準で採点する。キー外の blocker / major は手順4と同じく判定エージェント2体で分類する (渡す対象は run の `input/` の該当ファイル。キー・`rubric.md`・`tests/eval/impl/` を開かないよう明示する)。
+**I5. 採点 (メイン)** — 照合の後、次のブロックで各試行の最終回答を JSON 契約に照らし、指摘ごとに `file`・`line` が `input/` にあるかを確かめる (読むだけで、run を書き換えない。キーも `rubric.md` も読まないので、I3 の手順3 のとおり凍結の前にも走らせてよい)。同種の試行は、`.meta.md` のメインのモデル (init) が記録名と完全に一致しないか、`modelUsage` に記録名が無ければ「失敗した試行: モデル不一致」とし (既製品の試行は、`modelUsage` のモデルがちょうど1つで `methods.md` の `--model` の列と一致しなければ同じく「モデル不一致」。指摘の表の深刻度の列には、`rubric.md` の読み替えのとおり `source_severity` を出す。`source_severity` が無いか `severity` と合わなければ契約違反)、指摘を列挙しない (最終回答が無い試行は、モデルによらず「失敗した試行」で、二重に数えない)。試行の表・指摘の表の後に、試行ごとのモデル (同種は init と、`modelUsage` のうち init と一致しない補助のモデル。異種は `--json` の event のモデルで、codex-cli 0.163.0 では「不明」) と、ケース × 記録名ごとの試行数・失敗数 (`methods.md` のすべての記録名を0件も含めて) を出す。試行名の方式の部分は `methods.md` の記録名の一覧で読む (長いものから順に照らす)。名前が `-t<数字>.md` で終わるのにどの記録名にも当たらないファイル、`methods.md` に方式の列が `同種`・`異種`・`既製品` 以外の行があれば、名前を出して終了コード1で止まる (試行が採点から黙って落ちないため)。そのあと `rubric.md` とキーを読み、`rubric.md` の基準で採点する。キー外の blocker / major は手順4と同じく判定エージェント2体で分類する (渡す対象は run の `input/` の該当ファイル。キー・`rubric.md`・`tests/eval/impl/` を開かないよう明示する)。
 
 ```bash
 # eval impl parse: check every final answer in <run>/raw against the JSON contract, the snapshot in <run>/input and the record names in methods.md
@@ -955,17 +1565,19 @@ run, repo = os.path.realpath(sys.argv[1]), os.path.realpath(sys.argv[2])
 raw, staged = os.path.join(run, "raw"), os.path.join(run, "input")
 SEVERITY = ("blocker", "major", "minor", "nit")
 FIELDS = ("id", "severity", "file", "line", "title", "claim", "evidence", "verification")
-records = {}
+records, flags = {}, {}
 with open(os.path.join(repo, "tests", "eval", "impl", "methods.md"), encoding="utf-8") as fh:
     for line in fh:
         if not line.startswith("| ") or line.startswith("| 方式 |"):
             continue
-        m = re.match(r"\| (同種|異種|既製品) \| `([a-z0-9-]+)` \|", line)
+        m = re.match(r"\| (同種|異種|既製品) \| `([a-z0-9-]+)` \| ([^|]*) \|", line)
         if not m:
             sys.exit(f"eval impl parse: methods.md has a method row it cannot read: {line.strip()}")
         if m.group(2) in records:
             sys.exit(f"eval impl parse: methods.md lists {m.group(2)} twice")
         records[m.group(2)] = m.group(1)
+        flags[m.group(2)] = m.group(3).strip().strip("`")
+SOURCE = {"important": "major", "pre_existing": "minor", "nit": "nit"}
 if not records:
     sys.exit("eval impl parse: methods.md lists no record names")
 
@@ -1026,7 +1638,7 @@ def tsv(*values):
 
 names = sorted(os.listdir(raw))
 cases = {m.group(1) for m in (re.fullmatch(r"prompt-([a-z0-9-]+)\.md", n) for n in names) if m}
-unknown, tools, picked = [], [], []
+unknown, picked = [], []
 for name in names:
     if name.endswith(".meta.md") or not re.search(r"-t[0-9]+\.md$", name):
         continue
@@ -1036,14 +1648,9 @@ for name in names:
     if record is None or not re.fullmatch(r"[a-z0-9-]+", head):
         unknown.append(name)
         continue
-    if records[record] == "既製品":
-        tools.append(name)
-        continue
     picked.append((stem, head[:-len(record) - 1], record))
 if unknown:
     sys.exit("eval impl parse: trial-shaped files that no record name of methods.md reads: " + ", ".join(unknown))
-if tools:
-    sys.exit("eval impl parse: 既製品 trials are not scored yet: " + ", ".join(tools))
 trials, findings, models, counts = [], [], [], {}
 for stem, case, record in picked:
     cases.add(case)
@@ -1058,12 +1665,18 @@ for stem, case, record in picked:
         count[1] += 1
         trials.append((stem, "失敗した試行", "", "", "", "", "", ""))
         continue
+    if records[record] == "既製品" and used != [flags[record]]:
+        count[1] += 1
+        trials.append((stem, f"失敗した試行: モデル不一致 (期待 {flags[record]} / 実測 {', '.join(used) or 'modelUsage に無い'})", "", "", "", "", "", ""))
+        continue
     if records[record] == "同種" and (main != record or record not in used):
         count[1] += 1
         found = main if main != record else "modelUsage に無い"
         trials.append((stem, f"失敗した試行: モデル不一致 (期待 {record} / 実測 {found})", "", "", "", "", "", ""))
         continue
     data, why = contract(text)
+    if data is not None and records[record] == "既製品" and any(SOURCE.get(f.get("source_severity")) != f["severity"] for f in data["findings"]):
+        data, why = None, "source_severity が無いか severity と合わない"
     if data is None:
         trials.append((stem, "契約違反: " + why, "", "", "", "", "", ""))
         continue
@@ -1073,7 +1686,8 @@ for stem, case, record in picked:
         ok = valid(f)
         invalid += not ok
         severity[f["severity"]] += ok
-        findings.append((stem, f["id"], f["severity"], f"{f['file']}:{f['line']}", "有効" if ok else "無効", f["title"]))
+        shown = f["source_severity"] if records[record] == "既製品" else f["severity"]
+        findings.append((stem, f["id"], shown, f"{f['file']}:{f['line']}", "有効" if ok else "無効", f["title"]))
     trials.append((stem, "契約どおり", data["verdict"], *(severity[s] for s in SEVERITY), invalid))
 tsv("trial", "contract", "verdict", *SEVERITY, "invalid")
 for row in trials:
@@ -1094,7 +1708,7 @@ for case in sorted(cases):
 PY
 ```
 
-**提案の前の検査 (メイン)** — 提案を書く前に、測ったセットごとに次のブロックの `<repo>`・`<eval-root>`・`<set>` を置き換えて実行する。そのセットの run と `shared` の全ケースの run が同じ `<eval-root>` の直下にあり、どの run もそのセットのケースの名前で、今のそのセットの凍結から準備され (`raw/freeze.sha256` が一致し、読めない写しは不一致に数える)、凍結済みで、既製品の試行が無く (照らし方はまだ無い)、そのセットで測った記録名が `shared` のどのケースの試行にもあり、その記録名が `<eval-root>/methods` にあるときだけ通る。止まったら、そのセットの候補を出さず、表示された理由を結果に書く (`rubric.md` の「同じ測定」)。そのセットのケースで run の無いもの (ケース名を付けて測ったときなど) は止まらずに一覧を表示するので、結果に書く。試行名は I5 の parse と同じく `methods.md` の記録名で読む。
+**提案の前の検査 (メイン)** — 提案を書く前に、測ったセットごとに次のブロックの `<repo>`・`<eval-root>`・`<set>` を置き換えて実行する。そのセットの run と `shared` の全ケースの run が同じ `<eval-root>` の直下にあり、どの run もそのセットのケースの名前で、今のそのセットの凍結から準備され (`raw/freeze.sha256` が一致し、読めない写しは不一致に数える)、凍結済みで、既製品の試行があるなら `<eval-root>/code-review-version` があり (1つの `<eval-root>` の既製品の試行は、抽出のブロックが同じ版にそろえる)、そのセットで測った記録名が `shared` のどのケースの試行にもあり、その記録名が `<eval-root>/methods` にあるときだけ通る。止まったら、そのセットの候補を出さず、表示された理由を結果に書く (`rubric.md` の「同じ測定」)。そのセットのケースで run の無いもの (ケース名を付けて測ったときなど) は止まらずに一覧を表示するので、結果に書く。試行名は I5 の parse と同じく `methods.md` の記録名で読む。
 
 ```bash
 # eval impl proposal-check: before writing proposals for <set>, check that it and shared were measured in the same <eval-root> with the same record names
@@ -1168,8 +1782,6 @@ def measured(set_name, every):
             record = next((x for x in by_length if head.endswith("-" + x) and len(head) > len(x) + 1), None)
             if record is None:
                 fail(f"no record name of methods.md reads {set_name}/{r}/raw/{n}")
-            if records[record] == "既製品":
-                fail(f"{set_name}/{r}/raw/{n}: 既製品 trials are not checked yet")
             found.add(record)
     return set.intersection(*per_run) if every else set.union(*per_run)
 
@@ -1189,6 +1801,8 @@ if lacking:
 outside = [r for r in records if r in own and r not in listed]
 if outside:
     fail("record names outside the methods file of the evaluation root: " + ", ".join(outside))
+if any(records[r] == "既製品" for r in own) and not os.path.isfile(os.path.join(root, "code-review-version")):
+    fail("既製品 trials were measured but the evaluation root has no code-review-version")
 print(f"eval impl proposal-check: ok {name} ({', '.join(r for r in records if r in own)})")
 PY
 ```
