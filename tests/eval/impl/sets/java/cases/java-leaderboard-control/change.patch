@@ -1,0 +1,90 @@
+diff --git a/src/game/Leaderboard.java b/src/game/Leaderboard.java
+index d997ce5..045f187 100644
+--- a/src/game/Leaderboard.java
++++ b/src/game/Leaderboard.java
+@@ -1,10 +1,9 @@
+ package game;
+ 
+-import java.util.ArrayList;
+ import java.util.Comparator;
+-import java.util.HashMap;
+ import java.util.List;
+ import java.util.Map;
++import java.util.stream.Collectors;
+ 
+ /** Rankings over the players of a roster (names are unique there). */
+ public final class Leaderboard {
+@@ -16,26 +15,15 @@ public final class Leaderboard {
+         if (n < 0) {
+             throw new IllegalArgumentException("negative count: " + n);
+         }
+-        List<Player> sorted = new ArrayList<>(players);
+-        sorted.sort(new Comparator<Player>() {
+-            @Override
+-            public int compare(Player a, Player b) {
+-                return Integer.compare(b.score(), a.score());
+-            }
+-        });
+-        List<String> names = new ArrayList<>();
+-        for (int i = 0; i < n && i < sorted.size(); i++) {
+-            names.add(sorted.get(i).name());
+-        }
+-        return names;
++        return players.stream()
++                .sorted(Comparator.comparingInt(Player::score).reversed())
++                .limit(n)
++                .map(Player::name)
++                .toList();
+     }
+ 
+     /** The score of each player by name. */
+     public static Map<String, Integer> scores(List<Player> players) {
+-        Map<String, Integer> scores = new HashMap<>();
+-        for (Player player : players) {
+-            scores.put(player.name(), player.score());
+-        }
+-        return scores;
++        return players.stream().collect(Collectors.toMap(Player::name, Player::score));
+     }
+ }
+diff --git a/test/game/LeaderboardTest.java b/test/game/LeaderboardTest.java
+index be9010c..7bedeb3 100644
+--- a/test/game/LeaderboardTest.java
++++ b/test/game/LeaderboardTest.java
+@@ -5,6 +5,9 @@ import java.util.List;
+ public final class LeaderboardTest {
+     public static void main(String[] args) {
+         topOrdersByScore();
++        topKeepsTheJoiningOrderOnTies();
++        topHandlesSmallCounts();
++        scoresByName();
+         System.out.println("LeaderboardTest: ok");
+     }
+ 
+@@ -21,6 +24,26 @@ public final class LeaderboardTest {
+         check(roster().summary().equals("Leaders: bob, cid, ann"), "summary");
+     }
+ 
++    static void topKeepsTheJoiningOrderOnTies() {
++        List<Player> players = List.of(new Player("dan", 5), new Player("eve", 7), new Player("fay", 5));
++        check(Leaderboard.top(players, 3).equals(List.of("eve", "dan", "fay")), "ties");
++    }
++
++    static void topHandlesSmallCounts() {
++        check(Leaderboard.top(roster().players(), 0).isEmpty(), "none");
++        check(Leaderboard.top(roster().players(), 9).size() == 3, "more than the players");
++        try {
++            Leaderboard.top(roster().players(), -1);
++            throw new AssertionError("negative count accepted");
++        } catch (IllegalArgumentException expected) {
++            // refused as before
++        }
++    }
++
++    static void scoresByName() {
++        check(roster().scoreOf("cid") == 20, "score of cid");
++    }
++
+     static void check(boolean ok, String what) {
+         if (!ok) {
+             throw new AssertionError(what);

@@ -1,0 +1,69 @@
+diff --git a/src/search/SearchRequest.java b/src/search/SearchRequest.java
+index a3380d5..9c321f8 100644
+--- a/src/search/SearchRequest.java
++++ b/src/search/SearchRequest.java
+@@ -1,5 +1,7 @@
+ package search;
+ 
++import java.util.Map;
++
+ /** One search: the words to look for and how many results to return. */
+ public record SearchRequest(String query, int limit) {
+     public SearchRequest {
+@@ -17,4 +19,20 @@ public record SearchRequest(String query, int limit) {
+     public static SearchRequest of(String query, int limit) {
+         return new SearchRequest(query, Limits.check(limit));
+     }
++
++    /** A request from the query string parameters {@code q} and {@code limit} (optional). */
++    public static SearchRequest fromParams(Map<String, String> params) {
++        String query = params.get("q");
++        String limit = params.get("limit");
++        if (limit == null || limit.isBlank()) {
++            return of(query);
++        }
++        int parsed;
++        try {
++            parsed = Integer.parseInt(limit.strip());
++        } catch (NumberFormatException e) {
++            throw new IllegalArgumentException("limit is not a number: " + limit, e);
++        }
++        return new SearchRequest(query, parsed);
++    }
+ }
+diff --git a/test/search/SearchRequestTest.java b/test/search/SearchRequestTest.java
+index 74cf565..95a0cf8 100644
+--- a/test/search/SearchRequestTest.java
++++ b/test/search/SearchRequestTest.java
+@@ -1,10 +1,14 @@
+ package search;
+ 
++import java.util.Map;
++
+ public final class SearchRequestTest {
+     public static void main(String[] args) {
+         defaultLimit();
+         chosenLimitIsChecked();
+         emptyQueryIsRejected();
++        paramsGiveTheQueryAndLimit();
++        paramsRejectBadValues();
+         System.out.println("SearchRequestTest: ok");
+     }
+ 
+@@ -22,6 +26,16 @@ public final class SearchRequestTest {
+         checkThrows(() -> SearchRequest.of(" "), "blank query");
+     }
+ 
++    static void paramsGiveTheQueryAndLimit() {
++        check(SearchRequest.fromParams(Map.of("q", "lamp")).equals(new SearchRequest("lamp", Limits.DEFAULT)), "no limit");
++        check(SearchRequest.fromParams(Map.of("q", "lamp", "limit", " 5 ")).limit() == 5, "limit 5");
++    }
++
++    static void paramsRejectBadValues() {
++        checkThrows(() -> SearchRequest.fromParams(Map.of("limit", "5")), "no query");
++        checkThrows(() -> SearchRequest.fromParams(Map.of("q", "lamp", "limit", "ten")), "limit not a number");
++    }
++
+     static void check(boolean ok, String what) {
+         if (!ok) {
+             throw new AssertionError(what);
