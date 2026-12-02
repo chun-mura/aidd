@@ -1088,9 +1088,20 @@ with open(launch, "x", encoding="utf-8") as fh:
     json.dump(known, fh, ensure_ascii=False, indent=2)
 started = time.monotonic()
 proc = None
+
+
+def interrupted(signum, frame):  # SIGTERM/SIGINT/SIGHUP: leave through finally, which kills the reviewer's group
+    sys.exit(f"eval impl code-review repo: {stem}: interrupted by signal {signum}; extract it (counted as a paid trial)")
+
+
+for signum in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
+    signal.signal(signum, interrupted)
 try:
     with open(stream, "x", encoding="utf-8") as out, open(os.path.join(local, stem + ".stderr.txt"), "x", encoding="utf-8") as err:
         proc = subprocess.Popen(argv, cwd=work, env=env, stdin=subprocess.DEVNULL, stdout=out, stderr=err, start_new_session=True)
+        known["pgid"] = proc.pid  # the extract kills this group first, in case this process was killed without the finally
+        with open(launch, "w", encoding="utf-8") as fh:
+            json.dump(known, fh, ensure_ascii=False, indent=2)
         code = proc.wait()
 except OSError as e:
     code, known["error"] = None, f"the launch failed: {e.strerror or e}"
@@ -1116,7 +1127,7 @@ PY
 ```bash
 # eval impl code-review extract: <run>/local/<stem>.{jsonl,launch.json} -> <run>/raw/<stem>.md, .meta.md and .result.txt, then remove the throwaway repository
 python3 -I - '<repo>' '<eval-root>' '<run>' '<case>' '<record>' '<trial>' '<model>' '<budget>' <<'PY'
-import hashlib, json, math, os, re, shlex, shutil, subprocess, sys, tempfile, traceback
+import hashlib, json, math, os, re, shlex, shutil, signal, subprocess, sys, tempfile, traceback
 
 
 def crashed(kind, value, tb):  # an unexpected error writes no record: stop (exit 2), never exit 1
@@ -1161,6 +1172,11 @@ try:
         raise ValueError
 except (OSError, ValueError):
     launch = None
+if launch and isinstance(launch.get("pgid"), int) and launch["pgid"] > 1:
+    try:  # a repo block killed without its finally leaves the reviewer running: stop it before judging
+        os.killpg(launch["pgid"], signal.SIGKILL)
+    except (ProcessLookupError, PermissionError):
+        pass
 work = os.path.realpath(launch["repo"]) if launch and isinstance(launch.get("repo"), str) else None
 tmp = os.path.realpath(launch["tmp"]) if launch and isinstance(launch.get("tmp"), str) else None
 events, broken, lines = [], 0, []
@@ -1429,6 +1445,13 @@ def keys(text):
     return re.sub(r"[^0-9A-Za-z\u3040-\u30ff\u3400-\u9fff]", "", text)
 
 
+unreadable = []
+
+
+def walk(top):  # like os.walk, but an unreadable directory leaves the check open instead of being skipped
+    return os.walk(top, followlinks=True, onerror=lambda e: unreadable.append(e.filename))
+
+
 if failure is None and stop is None:
     cfg = os.path.join(home, ".claude")
     files, queue = [], [os.path.join(cfg, "CLAUDE.md")]
@@ -1447,12 +1470,12 @@ if failure is None and stop is None:
         except OSError:
             pass  # the scan below reads it again and fails the trial closed
     for sub in ("rules", "agents", "skills", "commands"):
-        for d, _, names in os.walk(os.path.join(cfg, sub), followlinks=True):
+        for d, _, names in walk(os.path.join(cfg, sub)) if os.path.lexists(os.path.join(cfg, sub)) else []:
             files += [os.path.join(d, n) for n in names]
     files += [os.path.join(cfg, n) for n in sorted(os.listdir(cfg)) if re.fullmatch(r"settings.*\.json", n)] if os.path.isdir(cfg) else []
     projects = os.path.join(cfg, "projects")
     for p in sorted(os.listdir(projects)) if os.path.isdir(projects) else []:
-        for d, _, names in os.walk(os.path.join(projects, p, "memory")):
+        for d, _, names in walk(os.path.join(projects, p, "memory")) if os.path.lexists(os.path.join(projects, p, "memory")) else []:
             files += [os.path.join(d, n) for n in names]
     case_keys = set()
     for top in (staged, os.path.join(repo, "tests", "eval", "impl", "sets")):
@@ -1465,9 +1488,14 @@ if failure is None and stop is None:
     raw_text = answer + "\n" + "\n".join(texts)
     haystack = keys(raw_text)
     for path in files if not contaminated else []:
-        if not os.path.isfile(path) or os.path.getsize(path) > 1_000_000:
-            continue
+        if os.path.islink(path) and not os.path.exists(path):
+            continue  # a dangling link has nothing to read
         try:
+            if not os.path.isfile(path) and os.path.lexists(path):
+                os.stat(path)  # a path that exists but cannot be stat'ed raises here and leaves the check open
+                continue  # a directory or a special file: not a config text
+            if os.path.getsize(path) > 1_000_000:
+                continue
             with open(path, encoding="utf-8", errors="replace") as fh:
                 for line in fh:
                     k = keys(line)
@@ -1481,6 +1509,8 @@ if failure is None and stop is None:
         if contaminated:
             failure = "利用者の設定の混入"
             break
+    if failure is None and unreadable:
+        failure = "混入の確認ができない (利用者の設定のディレクトリを読めない。サンドボックスの外で抽出する)"
 subs = sorted({(p, n) for p, n in ((work, "[repo]"), (tmp, "[tmp]"), (run, "[run]"), (run_arg, "[run]"), (repo, "[origin]"),
                                    (repo_arg, "[origin]"), (home, "~")) if p and len(p) > 1}, key=lambda s: -len(s[0]))
 
@@ -1532,7 +1562,7 @@ if not usage:
 out += ["", "## tool_use", ""]
 if tool_rows:
     out += ["| tool | 呼んだ側 | 判定 | 入力 |", "|---|---|---|---|"]
-    out += [f"| {cell(n)} | {cell(c)} | {cell(w)} | {'[混入のため伏せた]' if contaminated else cell(t[:300])} |" for n, c, w, t in tool_rows]
+    out += [f"| {cell(n)} | {cell(c)} | {cell(w)} | {'[混入のため伏せた]' if contaminated else '[失敗した試行のため伏せた]' if reason else cell(t[:300])} |" for n, c, w, t in tool_rows]
 else:
     out.append("なし")
 os.makedirs(raw, exist_ok=True)

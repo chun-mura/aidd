@@ -1761,6 +1761,9 @@ cr_case notbuiltin 'plugins が組み込みの一覧と違う' "$cr_answer" "$cr
 cr_case twomodels 'モデル不一致' "$cr_answer" "$cr_ok_cmd" '{"usage": {"claude-opus-5-5": {"costUSD": 0.05}, "claude-haiku-5-5": {"costUSD": 0.05}}}'
 cr_case othermodel 'モデル不一致' "$cr_answer" "$cr_ok_cmd" '{"usage": {"claude-haiku-5-5": {"costUSD": 0.05}}}'
 cr_case webfetch '許可リストに無いツール WebFetch' "$cr_answer" "$cr_ok_cmd" '{"tool": "WebFetch", "input": {"url": "https://example.com"}}'
+# A failed trial's tool_use inputs are not copied into raw/ (raw/ is committed with the results).
+grep -F '[失敗した試行のため伏せた]' "$cr_last/raw/demo-code-review-high-t1.meta.md"
+if grep -qF 'example.com' "$cr_last/raw/demo-code-review-high-t1.meta.md"; then echo "eval impl code-review copied a failed trial's tool input to raw/" >&2; exit 1; fi
 # Only a trial that passed every check pins the version, flags and settings of the evaluation root.
 [ ! -e "$impl_tmp/cr-webfetch/code-review-version" ] || { echo "eval impl code-review pinned a failed trial" >&2; exit 1; }
 cr_case glob 'cat が使い捨てのリポジトリの外を読む' "$cr_answer" 'cat .*/x' '{}'
@@ -1882,10 +1885,14 @@ for _ in 1 2 3 4 5 6 7 8 9 10; do [ -s "$cr_run/local/demo-code-review-high-t1.j
 pkill -KILL -P "$cr_pid" 2>/dev/null || true  # the python of the repo block, not its new-session claude
 kill -KILL "$cr_pid" 2>/dev/null || true
 wait "$cr_pid" 2>/dev/null || true
-sleep 5  # let the orphaned fake claude finish its sleep
-python3 -c 'import json, sys; d = json.load(open(sys.argv[1])); assert d["returncode"] is None and d["error"] is None, d' "$cr_run/local/demo-code-review-high-t1.launch.json"
+python3 -c 'import json, sys; d = json.load(open(sys.argv[1])); assert d["returncode"] is None and d["error"] is None and d["pgid"] > 1, d' "$cr_run/local/demo-code-review-high-t1.launch.json"
+cr_pgid=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["pgid"])' "$cr_run/local/demo-code-review-high-t1.launch.json")
+kill -0 -- "-$cr_pgid"  # the orphaned fake claude still runs
 cr_extract=0; bash "$impl_tmp/cr-extract-$cr_n.sh" > /dev/null 2> "$impl_tmp/cr-extract-$cr_n.err" || cr_extract=$?
 cr_expect killed 1 'result が無い' "$cr_run" 1
+# The extract stopped the orphaned reviewer before judging.
+for _ in 1 2 3 4 5 6 7 8 9 10; do kill -0 -- "-$cr_pgid" 2>/dev/null || break; sleep 0.2; done
+if kill -0 -- "-$cr_pgid" 2>/dev/null; then echo "eval impl code-review left the killed trial's reviewer running" >&2; exit 1; fi
 grep -Fx '| review_tool_usd | 1.0000 |' "$cr_run/raw/demo-code-review-high-t1.meta.md"
 rm -rf "$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["tmp"])' "$cr_run/local/demo-code-review-high-t1.launch.json")"
 
@@ -1896,6 +1903,12 @@ if [ "$(id -u)" != 0 ]; then
   chmod 000 "$HOME/.claude/rules/locked.md"
   cr_case unreadable '混入の確認ができない' "$cr_answer" "$cr_ok_cmd" '{}'
   chmod 600 "$HOME/.claude/rules/locked.md"
+  # An unreadable directory is not skipped either.
+  mkdir -p "$HOME/.claude/skills/locked"
+  printf '%s\n' 'x' > "$HOME/.claude/skills/locked/SKILL.md"
+  chmod 000 "$HOME/.claude/skills/locked"
+  cr_case unreadabledir '混入の確認ができない' "$cr_answer" "$cr_ok_cmd" '{}'
+  chmod 700 "$HOME/.claude/skills/locked"
   rm -rf "$HOME/.claude"
 fi
 
