@@ -1,0 +1,80 @@
+diff --git a/src/Catalog/ListingQuery.cs b/src/Catalog/ListingQuery.cs
+index d4e61fe..71c3c8a 100644
+--- a/src/Catalog/ListingQuery.cs
++++ b/src/Catalog/ListingQuery.cs
+@@ -1,3 +1,4 @@
++using System;
+ using System.Collections.Generic;
+ 
+ namespace Catalog;
+@@ -5,10 +6,21 @@ namespace Catalog;
+ /// <summary>The query of the listing page, read from the URL's query string.</summary>
+ public sealed record ListingQuery(string? Category, SortOrder Order)
+ {
+-    /// <summary>Read the query. Missing parameters take their defaults.</summary>
++    /// <summary>
++    /// Read the query. Missing parameters take their defaults; a sort order the page does not
++    /// offer is refused with an ArgumentException.
++    /// </summary>
+     public static ListingQuery FromParams(IReadOnlyDictionary<string, string> query)
+     {
+         query.TryGetValue("category", out var category);
+-        return new ListingQuery(string.IsNullOrWhiteSpace(category) ? null : category.Trim(), SortOrder.Newest);
++        var order = SortOrder.Newest;
++        if (query.TryGetValue("sort", out var sort) && !string.IsNullOrWhiteSpace(sort))
++        {
++            if (!Enum.TryParse(sort.Trim(), ignoreCase: true, out order))
++            {
++                throw new ArgumentException($"unknown sort order: {sort}", nameof(query));
++            }
++        }
++        return new ListingQuery(string.IsNullOrWhiteSpace(category) ? null : category.Trim(), order);
+     }
+ }
+diff --git a/test/Catalog/ListingQueryTest.cs b/test/Catalog/ListingQueryTest.cs
+index 3ec8dc5..c564924 100644
+--- a/test/Catalog/ListingQueryTest.cs
++++ b/test/Catalog/ListingQueryTest.cs
+@@ -9,6 +9,8 @@ public static class ListingQueryTest
+     {
+         ReadsTheCategory();
+         SortsByOrder();
++        ReadsTheSortOrder();
++        RefusesAnUnknownSortOrder();
+         Console.WriteLine("ListingQueryTest: ok");
+     }
+ 
+@@ -33,6 +35,33 @@ public static class ListingQueryTest
+         Check(Sorter.Sort(listings, SortOrder.Cheapest)[0].Title == "mug", "cheapest");
+     }
+ 
++    static void ReadsTheSortOrder()
++    {
++        Check(Order("cheapest") == SortOrder.Cheapest, "cheapest");
++        Check(Order("Oldest") == SortOrder.Oldest, "any case");
++        Check(Order(" newest ") == SortOrder.Newest, "spaces around");
++        Check(Order("") == SortOrder.Newest, "empty means the default");
++    }
++
++    static void RefusesAnUnknownSortOrder()
++    {
++        foreach (var sort in new[] { "price", "random", "newest-first" })
++        {
++            try
++            {
++                Order(sort);
++            }
++            catch (ArgumentException)
++            {
++                continue;
++            }
++            throw new Exception("accepted the sort order " + sort);
++        }
++    }
++
++    static SortOrder Order(string sort) =>
++        ListingQuery.FromParams(new Dictionary<string, string> { ["sort"] = sort }).Order;
++
+     static void Check(bool ok, string what)
+     {
+         if (!ok)

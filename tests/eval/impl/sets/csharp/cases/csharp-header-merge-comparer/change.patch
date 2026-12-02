@@ -1,0 +1,66 @@
+diff --git a/src/Http/HeaderSet.cs b/src/Http/HeaderSet.cs
+index 075d093..c01f4ae 100644
+--- a/src/Http/HeaderSet.cs
++++ b/src/Http/HeaderSet.cs
+@@ -35,6 +35,21 @@ public sealed class HeaderSet
+     /// <summary>A copy that can be changed without changing this set.</summary>
+     public HeaderSet Clone() => new(new Dictionary<string, string>(_values, _values.Comparer));
+ 
++    /// <summary>
++    /// A copy with the overrides applied: an override replaces the header of the same name and
++    /// the other headers are kept. This set is left unchanged.
++    /// </summary>
++    public HeaderSet With(IReadOnlyDictionary<string, string> overrides)
++    {
++        ArgumentNullException.ThrowIfNull(overrides);
++        var merged = new Dictionary<string, string>(_values);
++        foreach (var (name, value) in overrides)
++        {
++            merged[name] = value;
++        }
++        return new HeaderSet(merged);
++    }
++
+     /// <summary>The header lines in the order the names were first set.</summary>
+     public IEnumerable<string> Lines()
+     {
+diff --git a/test/Http/HeaderSetTest.cs b/test/Http/HeaderSetTest.cs
+index d4f4eca..fd9b775 100644
+--- a/test/Http/HeaderSetTest.cs
++++ b/test/Http/HeaderSetTest.cs
+@@ -1,4 +1,5 @@
+ using System;
++using System.Collections.Generic;
+ using System.Linq;
+ 
+ namespace Http;
+@@ -9,6 +10,7 @@ public static class HeaderSetTest
+     {
+         NamesIgnoreCase();
+         CloneIsSeparate();
++        WithReplacesAndKeeps();
+         Console.WriteLine("HeaderSetTest: ok");
+     }
+ 
+@@ -29,6 +31,21 @@ public static class HeaderSetTest
+         Check(defaults.Get("X-Trace") == null && copy.Get("x-trace") == "1", "clone");
+     }
+ 
++    static void WithReplacesAndKeeps()
++    {
++        var defaults = Defaults();
++        var call = defaults.With(new Dictionary<string, string>
++        {
++            ["Accept"] = "text/csv",
++            ["X-Request-Id"] = "42",
++        });
++        Check(call.Get("Accept") == "text/csv", "replaced");
++        Check(call.Get("User-Agent") == "shop-client/2.1", "kept");
++        Check(call.Get("X-Request-Id") == "42" && call.Count == 3, "added");
++        Check(defaults.Get("Accept") == "application/json" && defaults.Count == 2, "defaults unchanged");
++        Check(call.Lines().First() == "Accept: text/csv", "lines");
++    }
++
+     static void Check(bool ok, string what)
+     {
+         if (!ok)
