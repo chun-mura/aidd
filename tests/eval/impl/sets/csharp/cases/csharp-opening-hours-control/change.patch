@@ -1,0 +1,76 @@
+diff --git a/src/Stores/OpeningHours.cs b/src/Stores/OpeningHours.cs
+index 47d31ef..aded320 100644
+--- a/src/Stores/OpeningHours.cs
++++ b/src/Stores/OpeningHours.cs
+@@ -23,6 +23,28 @@ public sealed record OpeningHours
+     /// <summary>Open from the opening minute up to, but not including, the closing minute.</summary>
+     public bool IsOpenAt(TimeOnly time) => time >= Opens && time < Closes;
+ 
++    /// <summary>
++    /// Read the hours as the store settings form writes them: "HH:mm-HH:mm" on the 24-hour
++    /// clock with two digits each, for example "09:30-18:00". Anything else is refused with a
++    /// FormatException.
++    /// </summary>
++    public static OpeningHours Parse(string text)
++    {
++        ArgumentNullException.ThrowIfNull(text);
++        var parts = text.Split('-');
++        if (parts.Length != 2
++            || !TimeOnly.TryParseExact(parts[0], "HH:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out var opens)
++            || !TimeOnly.TryParseExact(parts[1], "HH:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out var closes))
++        {
++            throw new FormatException($"opening hours are not HH:mm-HH:mm: '{text}'");
++        }
++        if (closes <= opens)
++        {
++            throw new FormatException($"the store closes before it opens: '{text}'");
++        }
++        return new OpeningHours(opens, closes);
++    }
++
+     public override string ToString() =>
+         $"{Opens.ToString("HH:mm", CultureInfo.InvariantCulture)}-{Closes.ToString("HH:mm", CultureInfo.InvariantCulture)}";
+ }
+diff --git a/test/Stores/OpeningHoursTest.cs b/test/Stores/OpeningHoursTest.cs
+index 5bd952d..ca94477 100644
+--- a/test/Stores/OpeningHoursTest.cs
++++ b/test/Stores/OpeningHoursTest.cs
+@@ -8,6 +8,8 @@ public static class OpeningHoursTest
+     {
+         IsOpenBetweenTheTimes();
+         RefusesClosingBeforeOpening();
++        ParsesTheFormText();
++        RefusesOtherText();
+         Console.WriteLine("OpeningHoursTest: ok");
+     }
+ 
+@@ -32,6 +34,29 @@ public static class OpeningHoursTest
+         throw new Exception("closing before opening was accepted");
+     }
+ 
++    static void ParsesTheFormText()
++    {
++        var hours = OpeningHours.Parse("09:30-18:00");
++        Check(hours.Opens == new TimeOnly(9, 30) && hours.Closes == new TimeOnly(18, 0), "parsed");
++        Check(OpeningHours.Parse(hours.ToString()) == hours, "round trip");
++    }
++
++    static void RefusesOtherText()
++    {
++        foreach (var text in new[] { "", "9:30-18:00", "09:30-24:00", " 09:30-18:00", "09:30-18:00-20:00", "18:00-09:30", "09:30-09:30" })
++        {
++            try
++            {
++                OpeningHours.Parse(text);
++            }
++            catch (FormatException)
++            {
++                continue;
++            }
++            throw new Exception($"accepted '{text}'");
++        }
++    }
++
+     static void Check(bool ok, string what)
+     {
+         if (!ok)
