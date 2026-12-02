@@ -1081,11 +1081,18 @@ with open(settings_path, "rb") as fh:
 known = {"tmp": tmp, "repo": work, "settings_path": settings_path, "settings_file_sha256": settings_file_sha, "base": base, "head": head, "version": version, "model": model, "budget": float(budget),
          "seconds": int(seconds), "argv_sha256": template(argv), "settings_sha256": template(settings),
          "env_names": sorted(env)}
+
+
+def record():  # write the launch record atomically, so a signal mid-write never leaves half a record
+    with open(launch + ".tmp", "w", encoding="utf-8") as fh:
+        json.dump(known, fh, ensure_ascii=False, indent=2)
+    os.replace(launch + ".tmp", launch)
+
+
 # A provisional record first: if this process is killed mid-trial (a Bash timeout below <seconds>), the
 # extract still knows the trial ran and counts it as an unfinished, paid trial instead of "not launched".
 known.update({"error": None, "returncode": None, "duration_s": None})
-with open(launch, "x", encoding="utf-8") as fh:
-    json.dump(known, fh, ensure_ascii=False, indent=2)
+record()
 started = time.monotonic()
 proc = None
 
@@ -1100,8 +1107,7 @@ try:
     with open(stream, "x", encoding="utf-8") as out, open(os.path.join(local, stem + ".stderr.txt"), "x", encoding="utf-8") as err:
         proc = subprocess.Popen(argv, cwd=work, env=env, stdin=subprocess.DEVNULL, stdout=out, stderr=err, start_new_session=True)
         known["pgid"] = proc.pid  # the extract kills this group first, in case this process was killed without the finally
-        with open(launch, "w", encoding="utf-8") as fh:
-            json.dump(known, fh, ensure_ascii=False, indent=2)
+        record()
         code = proc.wait()
 except OSError as e:
     code, known["error"] = None, f"the launch failed: {e.strerror or e}"
@@ -1111,9 +1117,9 @@ finally:
             os.killpg(proc.pid, signal.SIGKILL)
         except (ProcessLookupError, PermissionError):
             pass
+known.pop("pgid", None)  # the finally killed the group; a pid kept here could later name an unrelated process
 known.update({"returncode": code, "duration_s": round(time.monotonic() - started, 1)})
-with open(launch, "w", encoding="utf-8") as fh:
-    json.dump(known, fh, ensure_ascii=False, indent=2)
+record()
 if known["error"]:
     print(f"eval impl code-review repo: {stem}: not launched: {known['error']}", file=sys.stderr)
     sys.exit(1)
@@ -1127,7 +1133,7 @@ PY
 ```bash
 # eval impl code-review extract: <run>/local/<stem>.{jsonl,launch.json} -> <run>/raw/<stem>.md, .meta.md and .result.txt, then remove the throwaway repository
 python3 -I - '<repo>' '<eval-root>' '<run>' '<case>' '<record>' '<trial>' '<model>' '<budget>' <<'PY'
-import hashlib, json, math, os, re, shlex, shutil, signal, subprocess, sys, tempfile, traceback
+import hashlib, json, math, os, re, shlex, shutil, signal, stat, subprocess, sys, tempfile, traceback
 
 
 def crashed(kind, value, tb):  # an unexpected error writes no record: stop (exit 2), never exit 1
@@ -1457,8 +1463,8 @@ if failure is None and stop is None:
     files, queue = [], [os.path.join(cfg, "CLAUDE.md")]
     while queue:
         path = queue.pop()
-        if path in files or not os.path.isfile(path):
-            continue
+        if path in files or not os.path.lexists(path):
+            continue  # a missing @import or CLAUDE.md is nothing to read; an unreadable one fails the scan below
         files.append(path)
         try:
             with open(path, encoding="utf-8", errors="replace") as fh:
@@ -1488,13 +1494,14 @@ if failure is None and stop is None:
     raw_text = answer + "\n" + "\n".join(texts)
     haystack = keys(raw_text)
     for path in files if not contaminated else []:
-        if os.path.islink(path) and not os.path.exists(path):
-            continue  # a dangling link has nothing to read
         try:
-            if not os.path.isfile(path) and os.path.lexists(path):
-                os.stat(path)  # a path that exists but cannot be stat'ed raises here and leaves the check open
-                continue  # a directory or a special file: not a config text
-            if os.path.getsize(path) > 1_000_000:
+            try:
+                info = os.stat(path)
+            except FileNotFoundError:
+                continue  # a dangling link or a file removed meanwhile has nothing to read
+            # any other stat error (a link into a directory the scan cannot search, a denied target) leaves the
+            # check open and falls into the except below
+            if not stat.S_ISREG(info.st_mode) or info.st_size > 1_000_000:
                 continue
             with open(path, encoding="utf-8", errors="replace") as fh:
                 for line in fh:

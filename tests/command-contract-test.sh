@@ -1695,6 +1695,7 @@ import json, re, sys
 launch = json.load(open(sys.argv[1]))
 assert re.fullmatch(r"[0-9a-f]{40}", launch["base"]) and re.fullmatch(r"[0-9a-f]{40}", launch["head"])
 assert launch["error"] is None and launch["returncode"] == 0
+assert "pgid" not in launch, "a finished launch record keeps a pid the extract would kill"
 PYEOF
 grep -F 'BRIEF_TEXT' "$cr_fake/commits.txt"
 grep -F 'aidd-eval' "$cr_fake/commits.txt"
@@ -1909,6 +1910,14 @@ if [ "$(id -u)" != 0 ]; then
   chmod 000 "$HOME/.claude/skills/locked"
   cr_case unreadabledir '混入の確認ができない' "$cr_answer" "$cr_ok_cmd" '{}'
   chmod 700 "$HOME/.claude/skills/locked"
+  # A link whose target cannot be stat'ed is not taken for a dangling link.
+  mkdir -p "$HOME/hidden"
+  printf '%s\n' 'x' > "$HOME/hidden/rule.md"
+  ln -s "$HOME/hidden/rule.md" "$HOME/.claude/rules/linked.md"
+  chmod 000 "$HOME/hidden"
+  cr_case unreadablelink '混入の確認ができない' "$cr_answer" "$cr_ok_cmd" '{}'
+  chmod 700 "$HOME/hidden"
+  rm -rf "$HOME/hidden"
   rm -rf "$HOME/.claude"
 fi
 
