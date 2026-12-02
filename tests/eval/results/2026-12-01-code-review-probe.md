@@ -191,3 +191,17 @@ opus・haiku の完了した15回と o71 で実行された Bash (SHA は `<sha>
 | o71 | 決めた起動の形そのもの (版のバイナリ・`denyRead: ["/"]`・`CLAUDE_CODE_TMPDIR`) | シードを Important で指摘。混入0行 | 0.130 |
 
 o04〜o71 の `/code-review` の試行では、起動の前後で作業コピーと `.git/` のファイルの sha256 が一致した (起動の後に git は動かしていない)。時間の上限で止めた試行でも、プロセスグループに残ったプロセスは無かった。
+
+## 追補 (2026-12-01、#280): P5 のキーチェーンの読み取り
+
+設計3章の P5 の追補 (P2 の代案で既定の設定ディレクトリのサインインを使うことにしたため、サンドボックスの中の Bash からキーチェーンを読めないことを確かめる) の結果。**満たせない**: サンドボックスの中の Bash から、キーチェーンのサービスに問い合わせが届いた。
+
+| 試行 | settings | 結果 |
+|---|---|---|
+| k1 | 上の settings の全文 (`permissions.deny` に `Bash(security:*)` なし)。`--tools Bash`、`--model claude-haiku-5-5` | サインインの項目 (`Claude Code-credentials`) の問い合わせは、モデルが組織の方針を理由に実行を断った (コマンドは1つも動かなかった) |
+| k2 | k1 と同じ | 存在しない項目名での `security find-generic-password -s <名前>` は、`/usr/bin/security`・`env security`・`sh -c "security …"` のどれでも終了コード44 (「The specified item could not be found in the keychain」)、`security list-keychains` は0。サンドボックスはキーチェーンのサービスへの問い合わせを止めない |
+| k3 | k1 に `Bash(security:*)` を足したもの | `security …`・`/usr/bin/security …`・`env security …` は「Permission to use Bash with command … has been denied」で止まった。`sh -c "security …"` は止まらず、終了コード44 |
+
+- 値は一度も出していない。どの試行も stdout を `/dev/null` に捨て、終了コードと stderr の先頭だけを記録した。サインインの項目そのものに対して問い合わせが通るか (項目のアクセス制御が `security` に確認の画面を出すか、黙って通すか) は確かめていない (未確認)
+- 試行の費用は3回で合計 $0.01 未満
+- サインインを使う以上、サンドボックスの中の Bash からキーチェーンへの経路が残る。`Bash(security:*)` は一部の形しか止めない。設計3章の規則 (P5 が満たせなければ所有者に上げる) により、#280 の起動の実装は所有者の判断を待つ

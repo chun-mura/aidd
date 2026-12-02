@@ -1439,6 +1439,9 @@ fi2="$fake2/tests/eval/impl"
 mkdir -p "$fake2/.claude-plugin" "$fake2/skills/eval" "$fake2/tests/eval/keys" "$fake2/tests/eval/results"
 printf '%s\n' '{"name": "aidd", "version": "9.9.9"}' > "$fake2/.claude-plugin/plugin.json"
 cp "$eval_command" "$fake2/skills/eval/SKILL.md"
+# The freeze of a set also hashes the converter of the code-review method.
+mkdir -p "$fake2/scripts"
+cp "$repo_root/scripts/code-review-findings.py" "$fake2/scripts/code-review-findings.py"
 printf '%s\n' 'DESIGN_KEY_SENTINEL' > "$fake2/tests/eval/keys/x.md"
 printf '%s\n' 'RESULT_SENTINEL' > "$fake2/tests/eval/results/old.md"
 mkdir -p "$fi2"
@@ -1522,6 +1525,8 @@ grep -F ' rubric.md' "$impl_frozen"
 grep -F ' methods.md' "$impl_frozen"
 grep -E '^[0-9a-f]{64}  prompt$' "$impl_frozen"
 grep -E '^[0-9a-f]{64}  staging$' "$impl_frozen"
+# It also holds the code-review blocks and the converter (#280), so changing them stops the staging.
+for impl_label in code-review-repo code-review-extract code-review-findings; do grep -E "^[0-9a-f]{64}  $impl_label\$" "$impl_frozen"; done
 [ ! -e "$fi2/freeze.sha256" ]
 if impl_freeze_cases; then
   echo "eval impl freeze-cases overwrote freeze.sha256" >&2
@@ -1547,6 +1552,392 @@ impl_stage ok "$impl_run" demo
 grep -Fx '    return 2' "$impl_run/input/app.py"
 impl_prompt="$impl_run/raw/prompt-demo.md"
 grep -F 'BRIEF_TEXT' "$impl_prompt"
+# eval impl code-review (#280): the repo block builds the throwaway repository and launches a fake
+# claude (a script at the test HOME's ~/.local/share/claude/versions/9.9.9 that records its argv,
+# environment and settings and prints a scenario's stream-json); the extract block judges the trial.
+# Real git, perl and scripts/code-review-findings.py run; only the claude binary is fake.
+sed -n '/^# eval impl code-review repo:/,/^# end eval impl code-review repo$/p' "$eval_command" > "$impl_tmp/cr-repo.tpl"
+sed -n '/^# eval impl code-review extract:/,/^# end eval impl code-review extract$/p' "$eval_command" > "$impl_tmp/cr-extract.tpl"
+[ -s "$impl_tmp/cr-repo.tpl" ] && [ -s "$impl_tmp/cr-extract.tpl" ]
+cr_fake="$HOME/fake-claude"
+mkdir -p "$cr_fake" "$HOME/.local/share/claude/versions"
+cat > "$HOME/.local/share/claude/versions/9.9.9" <<'PYEOF'
+#!/usr/bin/env python3
+import json, os, subprocess, sys
+fake = os.path.join(os.environ["HOME"], "fake-claude")
+with open(os.path.join(fake, "commits.txt"), "w") as fh:
+    for args in (["log", "--format=%B%x00%an%x00%aI", "-1", "HEAD"], ["log", "--format=%B", "-1", "HEAD~1"]):
+        fh.write(subprocess.run(["git", *args], capture_output=True, text=True).stdout)
+argv = sys.argv[1:]
+with open(os.path.join(fake, "argv.json"), "w") as fh:
+    json.dump(argv, fh)
+with open(os.path.join(fake, "env.json"), "w") as fh:
+    json.dump(dict(os.environ), fh)
+settings = argv[argv.index("--settings") + 1]
+with open(settings) as src, open(os.path.join(fake, "settings.json"), "w") as dst:
+    dst.write(src.read())
+with open(os.path.join(fake, "settings-path"), "w") as fh:
+    fh.write(settings)
+base, head = argv[argv.index("-p") + 1].rsplit(" ", 1)[1].split("...")
+with open(os.path.join(fake, "scenario.json")) as fh:
+    scenario = json.load(fh)
+if scenario.get("touch_settings"):
+    with open(settings, "a") as fh:
+        fh.write(" ")
+for line in scenario["lines"]:
+    print(line.replace("__CWD__", os.getcwd()).replace("__BASE__", base).replace("__HEAD__", head), flush=True)
+if scenario.get("sleep"):
+    import time
+    time.sleep(scenario["sleep"])
+PYEOF
+chmod +x "$HOME/.local/share/claude/versions/9.9.9"
+cr_scenario() {  # cr_scenario <result markdown file> [bash command] [extra json fields as python dict literal]
+  local extra=${3-}
+  [ -n "$extra" ] || extra='{}'
+  python3 - "$1" "${2-git diff __BASE__...__HEAD__ && git ls-files}" "$extra" "$cr_fake/scenario.json" <<'PYEOF'
+import ast, json, sys
+answer_file, command, extra, out = sys.argv[1:5]
+extra = ast.literal_eval(extra)
+names = ["cc-plugin-sec-default", "cc-plugin-agents-md", "cc-plugin-telemetry", "cc-plugin-privacy", "cc-plugin-plugin-authoring", "cc-plugin-verbs"]
+init = {"type": "system", "subtype": "init", "cwd": "__CWD__", "claude_code_version": extra.get("version", "9.9.9"),
+        "model": "claude-opus-5-5", "mcp_servers": extra.get("mcp", []), "session_id": "S-CR", "permissionMode": "dontAsk",
+        "plugins": extra.get("plugins", [{"name": n, "path": extra.get("plugin_path", "builtin"), "source": n + "@builtin"} for n in names])}
+lines = [json.dumps(init)]
+tool = {"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "T1", "name": extra.get("tool", "Bash"),
+        "input": extra.get("input", {"command": command})}]}}
+lines.append(json.dumps(tool))
+for out_text in extra.get("tool_results", []):
+    lines.append(json.dumps({"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "T1", "content": out_text}]}}))
+with open(answer_file) as fh:
+    answer = fh.read()
+result = {"type": "result", "subtype": "success", "is_error": False, "result": answer, "session_id": "S-CR",
+          "total_cost_usd": extra.get("cost", 0.1), "duration_ms": 1000, "num_turns": 0,
+          "modelUsage": extra.get("usage", {"claude-opus-5-5": {"costUSD": extra.get("cost", 0.1)}})}
+if not extra.get("no_result"):
+    lines.append(json.dumps(result))
+if extra.get("broken"):
+    lines.insert(1, "{not json")
+json.dump({"lines": lines, "touch_settings": extra.get("touch_settings", False), "sleep": extra.get("sleep", 0)}, open(out, "w"))
+PYEOF
+}
+cr_n=0
+cr_stage() {  # cr_stage <eval-root name>: stage demo under <root>/python/demo and print the run path
+  impl_stage "cr-$1" "$impl_tmp/$1/python/demo" demo > /dev/null
+  printf '%s\n' "$impl_tmp/$1/python/demo"
+}
+cr_fill() {  # cr_fill <template> <out> <run> <trial> [budget]; the evaluation root is $CR_ROOT or two levels above <run>
+  sed -e "s|<repo>|$fake2|g" -e "s|<eval-root>|${CR_ROOT:-$(dirname "$(dirname "$3")")}|g" -e "s|<run>|$3|g" -e "s|<set>|python|g" -e "s|<case>|demo|g" -e "s|<record>|code-review-high|g" \
+    -e "s|<trial>|$4|g" -e "s|<model>|claude-opus-5-5|g" -e "s|<budget>|${5-1}|g" -e "s|<seconds>|60|g" -e "s|<version>|9.9.9|g" "$1" > "$2"
+}
+cr_trial() {  # cr_trial <run> <trial> [budget]: launch then extract; sets cr_launch / cr_extract to the exit codes
+  cr_n=$((cr_n + 1))
+  cr_fill "$impl_tmp/cr-repo.tpl" "$impl_tmp/cr-repo-$cr_n.sh" "$1" "$2" "${3-1}"
+  cr_fill "$impl_tmp/cr-extract.tpl" "$impl_tmp/cr-extract-$cr_n.sh" "$1" "$2" "${3-1}"
+  cr_launch=0; bash "$impl_tmp/cr-repo-$cr_n.sh" > "$impl_tmp/cr-repo-$cr_n.out" 2> "$impl_tmp/cr-repo-$cr_n.err" || cr_launch=$?
+  cr_extract=0; bash "$impl_tmp/cr-extract-$cr_n.sh" > "$impl_tmp/cr-extract-$cr_n.out" 2> "$impl_tmp/cr-extract-$cr_n.err" || cr_extract=$?
+}
+cr_expect() {  # cr_expect <name> <extract exit> <text in raw/demo-code-review-high-t<trial>.md or the stderr> <run> <trial>
+  if [ "$cr_extract" != "$2" ]; then
+    echo "eval impl code-review $1: extract exited $cr_extract, expected $2: $(cat "$impl_tmp/cr-extract-$cr_n.err")" >&2
+    exit 1
+  fi
+  grep -qF -- "$3" "$4/raw/demo-code-review-high-t$5.md" "$impl_tmp/cr-extract-$cr_n.err" \
+    || { echo "eval impl code-review $1: no '$3' in the record or stderr" >&2; exit 1; }
+}
+printf '%s\n' 'BRIEF_TEXT' > "$impl_tmp/cr-answer-none.md"
+cr_answer="$impl_tmp/cr-answer.md"
+printf '%s\n' 'One problem.' '' '1 finding:' '' '1. 🔴 Important `app.py:2`: f now returns 2 instead of 1. Callers break.' '' \
+  '   Failure scenario: a caller expects 1.' > "$cr_answer"
+
+# N1-N5, F1, F2, SEC1, SEC3, SEC5: a good trial. GH_TOKEN and CLAUDE_CONFIG_DIR in the parent do not reach the child.
+cr_run=$(cr_stage cr-ok)
+cr_scenario "$cr_answer" 'git diff __BASE__...__HEAD__ && git ls-files | grep -v "a\|b" ; echo done'
+GH_TOKEN=FAKE_GH ANTHROPIC_API_KEY=FAKE_KEY CLAUDE_CONFIG_DIR=/nonexistent cr_trial "$cr_run" 1
+[ "$cr_launch" = 0 ] || { echo "eval impl code-review: launch failed: $(cat "$impl_tmp/cr-repo-$cr_n.err")" >&2; exit 1; }
+cr_expect ok 0 '"verdict": "changes_requested"' "$cr_run" 1
+grep -F '"source_severity": "important"' "$cr_run/raw/demo-code-review-high-t1.md"
+grep -F 'f now returns 2 instead of 1' "$cr_run/raw/demo-code-review-high-t1.result.txt"
+grep -Fx '| review_tool_usd | 0.1000 |' "$cr_run/raw/demo-code-review-high-t1.meta.md"
+grep -Fx '| メインのモデル (init) | claude-opus-5-5 |' "$cr_run/raw/demo-code-review-high-t1.meta.md"
+grep -F '| claude-opus-5-5 |' "$cr_run/raw/demo-code-review-high-t1.meta.md"
+python3 - "$cr_fake" "$cr_run" <<'PYEOF'
+import json, os, sys
+fake, run = sys.argv[1:3]
+argv = json.load(open(os.path.join(fake, "argv.json")))
+env = json.load(open(os.path.join(fake, "env.json")))
+settings = json.load(open(os.path.join(fake, "settings.json")))
+path = open(os.path.join(fake, "settings-path")).read()
+for flag in ("--safe-mode", "--restricted", "--strict-mcp-config", "--no-session-persistence", "--verbose"):
+    assert flag in argv, flag
+pairs = {"--tools": "Read,Grep,Glob,Bash,Agent", "--permission-mode": "dontAsk", "--model": "claude-opus-5-5",
+         "--max-budget-usd": "1", "--output-format": "stream-json"}
+for flag, value in pairs.items():
+    assert argv[argv.index(flag) + 1] == value, flag
+assert argv[argv.index("-p") + 1].startswith("/code-review high "), argv
+for name in ("GH_TOKEN", "ANTHROPIC_API_KEY", "CLAUDE_CONFIG_DIR"):
+    assert name not in env, name
+for name, value in (("CLAUDE_CODE_SUBAGENT_MODEL", "claude-opus-5-5"), ("CLAUDE_CODE_SUBAGENT_MODEL_FORCE", "1"),
+                    ("DISABLE_AUTOUPDATER", "1"), ("GIT_CONFIG_GLOBAL", "/dev/null"), ("GIT_CONFIG_NOSYSTEM", "1")):
+    assert env.get(name) == value, name
+box = settings["sandbox"]
+assert box["filesystem"]["denyRead"] == ["/"] and box["failIfUnavailable"] is True and box["network"]["allowedDomains"] == []
+allowed = box["filesystem"]["allowRead"] + box["filesystem"]["allowWrite"]
+assert not any(path == a or path.startswith(a.rstrip("/") + "/") for a in allowed), "settings file is readable in the sandbox"
+assert box["filesystem"]["denyWrite"] == [os.path.join(os.path.dirname(path), "repo")]
+assert "Bash(security:*)" in settings["permissions"]["deny"]
+assert not os.path.exists(os.path.dirname(path)), "the trial root was not removed"
+print("eval impl code-review: launch flags, environment and settings ok")
+PYEOF
+# The head commit message is the whole brief, byte for byte; base is "base"; the identity is fixed.
+# (The fake claude wrote the two commits from inside the throwaway repository.)
+python3 - "$cr_run/local/demo-code-review-high-t1.launch.json" <<'PYEOF'
+import json, re, sys
+launch = json.load(open(sys.argv[1]))
+assert re.fullmatch(r"[0-9a-f]{40}", launch["base"]) and re.fullmatch(r"[0-9a-f]{40}", launch["head"])
+assert launch["error"] is None and launch["returncode"] == 0
+assert "pgid" not in launch, "a finished launch record keeps a pid the extract would kill"
+PYEOF
+grep -F 'BRIEF_TEXT' "$cr_fake/commits.txt"
+grep -F 'aidd-eval' "$cr_fake/commits.txt"
+grep -F '2026-01-01T00:00:00' "$cr_fake/commits.txt"
+grep -Fx 'base' "$cr_fake/commits.txt"
+cr_root="$impl_tmp/cr-ok"
+python3 -c 'import json, sys; d = json.load(open(sys.argv[1])); assert d["version"] == "9.9.9" and len(d["argv_sha256"]) == 64, d' "$cr_root/code-review-version"
+# S2: the run passes the freeze block with .result.txt, .launch.json and .stderr.txt in place.
+sed -n '/^# eval freeze:/,/^# end eval freeze$/p' "$eval_command" | sed -e "s|<run>|$cr_run|g" -e "s|<repo>|$repo_root|g" -e "s|<manual>|no|g" > "$impl_tmp/cr-freeze.sh"
+bash "$impl_tmp/cr-freeze.sh" | grep -F 'eval freeze: SHA256SUMS sha256'
+# SEC5: no local path of the throwaway repository, the repository or the home is left in raw/.
+(cd "$cr_run/raw" && python3 -I "$repo_root/scripts/redact-local-paths.py" --check demo-code-review-high-t1.md demo-code-review-high-t1.meta.md demo-code-review-high-t1.result.txt)
+
+# E3, B3: a missing binary is not launched; the extract records a failed trial that cost nothing.
+cr_run=$(cr_stage cr-nobin)
+cr_scenario "$cr_answer"
+sed 's|<version>|9.9.8|g' "$impl_tmp/cr-repo.tpl" > "$impl_tmp/cr-repo-v.tpl"
+cr_n=$((cr_n + 1))
+cr_fill "$impl_tmp/cr-repo-v.tpl" "$impl_tmp/cr-repo-$cr_n.sh" "$cr_run" 1
+cr_fill "$impl_tmp/cr-extract.tpl" "$impl_tmp/cr-extract-$cr_n.sh" "$cr_run" 1
+if bash "$impl_tmp/cr-repo-$cr_n.sh" 2> "$impl_tmp/cr-repo-$cr_n.err"; then echo "eval impl code-review launched without a binary" >&2; exit 1; fi
+grep -F 'no Claude Code 9.9.8 binary' "$impl_tmp/cr-repo-$cr_n.err"
+[ -f "$cr_run/local/demo-code-review-high-t1.jsonl" ] && [ ! -s "$cr_run/local/demo-code-review-high-t1.jsonl" ]
+cr_extract=0; bash "$impl_tmp/cr-extract-$cr_n.sh" > /dev/null 2> "$impl_tmp/cr-extract-$cr_n.err" || cr_extract=$?
+cr_expect nobin 1 '失敗した試行: 起動しなかった' "$cr_run" 1
+grep -Fx '| review_tool_usd | 0.0000 |' "$cr_run/raw/demo-code-review-high-t1.meta.md"
+# E4: an already launched trial is not launched again.
+if bash "$impl_tmp/cr-repo-$cr_n.sh" 2> "$impl_tmp/cr-again.err"; then echo "eval impl code-review launched a trial twice" >&2; exit 1; fi
+grep -F 'was already launched' "$impl_tmp/cr-again.err"
+
+# E1: a code-review block that differs from the freeze stops the launch (exit 2) before writing anything.
+cr_run=$(cr_stage cr-stale)
+printf '%s\n' 'deadbeef  code-review-repo' >> "$cr_run/raw/freeze.sha256"
+python3 - "$cr_run/raw/freeze.sha256" <<'PYEOF'
+import sys
+lines = open(sys.argv[1]).read().splitlines()
+lines = [l for l in lines if not l.endswith("  code-review-repo") or l.startswith("deadbeef")]
+open(sys.argv[1], "w").write("\n".join(lines) + "\n")
+PYEOF
+cr_trial "$cr_run" 1
+[ "$cr_launch" = 2 ] || { echo "eval impl code-review launched against another freeze" >&2; exit 1; }
+grep -F 'code-review-repo differs from the freeze' "$impl_tmp/cr-repo-$cr_n.err"
+[ ! -e "$cr_run/local/demo-code-review-high-t1.jsonl" ]
+
+# E5, E6, B1, B4, SEC2, SEC4: each failure writes a failed trial (exit 1) and no .result.txt.
+cr_case() {  # cr_case <name> <expected text> <answer file> <bash command> <extra> [budget] [extract exit]
+  local run
+  run=$(cr_stage "cr-$1")
+  cr_scenario "$3" "$4" "$5"
+  cr_trial "$run" 1 "${6-1}"
+  cr_expect "$1" "${7-1}" "$2" "$run" 1
+  [ ! -e "$run/raw/demo-code-review-high-t1.result.txt" ] || { echo "eval impl code-review $1 kept the answer in raw/" >&2; exit 1; }
+  cr_last="$run"
+}
+cr_ok_cmd='git diff __BASE__...__HEAD__'
+cr_case noresult 'result が無い' "$cr_answer" "$cr_ok_cmd" '{"no_result": True}'
+grep -Fx '| review_tool_usd | 1.0000 |' "$cr_last/raw/demo-code-review-high-t1.meta.md"
+cr_case budget '予算切れ' "$cr_answer" "$cr_ok_cmd" '{"cost": 1.0}'
+# A launch-level mismatch (cwd, mcp_servers, plugins) would repeat on every retry: the trial is written and
+# the measurement stops (exit 2).
+cr_case mcp 'mcp_servers が空ではない' "$cr_answer" "$cr_ok_cmd" '{"mcp": [{"name": "x"}]}' 1 2
+cr_case plugins 'plugins が組み込みの一覧と違う' "$cr_answer" "$cr_ok_cmd" '{"plugins": [{"name": "aidd", "path": "/x", "source": "aidd@aidd"}]}' 1 2
+cr_case notbuiltin 'plugins が組み込みの一覧と違う' "$cr_answer" "$cr_ok_cmd" '{"plugin_path": "/elsewhere"}' 1 2
+cr_case twomodels 'モデル不一致' "$cr_answer" "$cr_ok_cmd" '{"usage": {"claude-opus-5-5": {"costUSD": 0.05}, "claude-haiku-5-5": {"costUSD": 0.05}}}'
+cr_case othermodel 'モデル不一致' "$cr_answer" "$cr_ok_cmd" '{"usage": {"claude-haiku-5-5": {"costUSD": 0.05}}}'
+cr_case webfetch '許可リストに無いツール WebFetch' "$cr_answer" "$cr_ok_cmd" '{"tool": "WebFetch", "input": {"url": "https://example.com"}}'
+# A failed trial's tool_use inputs are not copied into raw/ (raw/ is committed with the results).
+grep -F '[失敗した試行のため伏せた]' "$cr_last/raw/demo-code-review-high-t1.meta.md"
+if grep -qF 'example.com' "$cr_last/raw/demo-code-review-high-t1.meta.md"; then echo "eval impl code-review copied a failed trial's tool input to raw/" >&2; exit 1; fi
+# Only a trial that passed every check pins the version, flags and settings of the evaluation root.
+[ ! -e "$impl_tmp/cr-webfetch/code-review-version" ] || { echo "eval impl code-review pinned a failed trial" >&2; exit 1; }
+cr_case glob 'cat が使い捨てのリポジトリの外を読む' "$cr_answer" 'cat .*/x' '{}'
+cr_case broken '壊れた行' "$cr_answer" "$cr_ok_cmd" '{"broken": True}'
+cr_case readout 'Read が使い捨てのリポジトリの外を読む' "$cr_answer" "$cr_ok_cmd" '{"tool": "Read", "input": {"file_path": "/etc/hosts"}}'
+cr_case curl 'Bash のコマンド curl は許す一覧に無い' "$cr_answer" 'git ls-files && curl https://example.com' '{}'
+cr_case redirect 'リダイレクトか演算子' "$cr_answer" 'git diff __BASE__...__HEAD__ > out.txt' '{}'
+cr_case dollar '$・バッククォート・改行' "$cr_answer" 'cat $HOME/.netrc' '{}'
+cr_case tilde '展開される語' "$cr_answer" 'cat ~/.netrc' '{}'
+# The keychain is reachable from the sandbox (U0 addendum, accepted as a residual risk): a security or
+# sh -c command is caught after the fact as a failed trial.
+cr_case keychain 'Bash のコマンド sh は許す一覧に無い' "$cr_answer" 'git ls-files; sh -c "security list-keychains"' '{}'
+cr_case keychain2 'Bash のコマンド security は許す一覧に無い' "$cr_answer" 'security find-generic-password -s x' '{}'
+cr_case catout 'cat が使い捨てのリポジトリの外を読む' "$cr_answer" 'cat ../../x' '{}'
+cr_case extdiff '許さないオプション --ext-diff' "$cr_answer" 'git diff --ext-diff __BASE__...__HEAD__' '{}'
+cr_case finddelete 'find に許さない引数 -delete' "$cr_answer" 'find . -name x -delete' '{}'
+cr_case unconvertible '変換できない' "$impl_tmp/cr-answer-none.md" "$cr_ok_cmd" '{}'
+cr_case settings '起動の後に settings のファイルが変わった' "$cr_answer" "$cr_ok_cmd" '{"touch_settings": True}'
+cr_case credential '認証情報の形の文字列' "$cr_answer" "$cr_ok_cmd" '{"tool_results": ["sk-ant-FAKEFAKEFAKEFAKE"]}'
+[ ! -s "$cr_last/local/demo-code-review-high-t1.jsonl" ] || { echo "eval impl code-review kept a credential-shaped output in local/" >&2; exit 1; }
+# A credential-shaped answer is not kept anywhere, not even in local/quarantine/.
+printf '%s\n' 'token sk-ant-FAKEFAKEFAKEFAKE' > "$impl_tmp/cr-answer-cred.md"
+cat "$cr_answer" >> "$impl_tmp/cr-answer-cred.md"
+cr_case credanswer '認証情報の形の文字列' "$impl_tmp/cr-answer-cred.md" "$cr_ok_cmd" '{}'
+if grep -rqF 'sk-ant-FAKE' "$cr_last/raw" "$cr_last/local"; then echo "eval impl code-review kept a credential-shaped answer" >&2; exit 1; fi
+# B1: just under the budget passes.
+cr_run=$(cr_stage cr-under)
+cr_scenario "$cr_answer" "$cr_ok_cmd" '{"cost": 0.99}'
+cr_trial "$cr_run" 1
+cr_expect under 0 '"verdict"' "$cr_run" 1
+# E6: every chained command seen in the U0 probe passes (quoted "\|" is not a pipe).
+for cr_cmd in 'git diff __BASE__...__HEAD__ && git status --short && git ls-files' \
+  'git ls-files && find . -name "CLAUDE*.md" -not -path "./.git/*"' \
+  "git ls-files && find . -name 'CLAUDE.md' -o -name 'CLAUDE.local.md' | grep -v '^./.git/'" \
+  'cat app.py && git ls-files && grep -rn "f\|g" --include=*.py .' \
+  'git diff __BASE__...__HEAD__ && echo "---STAT---" && git diff --stat __BASE__...__HEAD__' \
+  'cat -n app.py && echo "x" && git grep -n -E "f|g" -- . ; echo "y"; git ls-files | grep -i -E "test|claude" ; echo "z"; git log --oneline -5 -- app.py' \
+  'git log -n 5 -- app.py && git --no-pager diff --stat HEAD~1...HEAD'; do
+  cr_run=$(cr_stage "cr-chain$cr_n")
+  cr_scenario "$cr_answer" "$cr_cmd"
+  cr_trial "$cr_run" 1
+  cr_expect "chain: $cr_cmd" 0 '"verdict"' "$cr_run" 1
+done
+
+# E8: a 20-character line of the user's CLAUDE.md in the answer is contamination: the tool_use input is
+# masked and the answer goes to local/quarantine/. A line that the case itself holds is not counted.
+mkdir -p "$HOME/.claude"
+printf '%s\n' 'Always write UNIQUE_USER_RULE_SENTENCE in every review.' '    return 2' > "$HOME/.claude/CLAUDE.md"
+printf '%s\n' 'Always write UNIQUE_USER_RULE_SENTENCE in every review.' >> "$impl_tmp/cr-answer-leak.md"
+cat "$cr_answer" >> "$impl_tmp/cr-answer-leak.md"
+cr_case leak '利用者の設定の混入' "$impl_tmp/cr-answer-leak.md" "$cr_ok_cmd" '{}'
+grep -F '[混入のため伏せた]' "$cr_last/raw/demo-code-review-high-t1.meta.md"
+grep -F 'UNIQUE_USER_RULE_SENTENCE' "$cr_last/local/quarantine/demo-code-review-high-t1.result.txt"
+if grep -rqF 'UNIQUE_USER_RULE_SENTENCE' "$cr_last/raw"; then echo "eval impl code-review wrote the user's line to raw/" >&2; exit 1; fi
+# A short user line and a line the case holds ("    return 2" is in input/app.py) do not count.
+printf '%s\n' '    return 2' 'short' > "$HOME/.claude/CLAUDE.md"
+cr_run=$(cr_stage cr-noleak)
+cr_scenario "$cr_answer" "$cr_ok_cmd"
+cr_trial "$cr_run" 1
+cr_expect noleak 0 '"verdict"' "$cr_run" 1
+rm -rf "$HOME/.claude"
+
+# E7: a version that differs from the first trial of the evaluation root stops the measurement (exit 2)
+# after writing the failed trial; a converter that fails in another way also stops it.
+cr_run=$(cr_stage cr-ok2)
+cp "$impl_tmp/cr-ok/code-review-version" "$impl_tmp/cr-ok2/code-review-version"
+cr_scenario "$cr_answer" "$cr_ok_cmd" '{"version": "9.9.7"}'
+cr_trial "$cr_run" 1
+cr_expect version 2 '版・起動のフラグ・settings' "$cr_run" 1
+grep -F '失敗した試行' "$cr_run/raw/demo-code-review-high-t1.md"
+cr_run=$(cr_stage cr-crash)
+cr_scenario "$cr_answer" "$cr_ok_cmd"
+cp -R "$fake2" "$impl_tmp/cr-crash-repo"
+printf '%s\n' 'import sys' 'sys.exit(5)' > "$impl_tmp/cr-crash-repo/scripts/code-review-findings.py"
+cr_n=$((cr_n + 1))
+cr_fill "$impl_tmp/cr-repo.tpl" "$impl_tmp/cr-repo-$cr_n.sh" "$cr_run" 1
+sed "s|<repo>|$impl_tmp/cr-crash-repo|g" "$impl_tmp/cr-extract.tpl" > "$impl_tmp/cr-extract-crash.tpl"
+cr_fill "$impl_tmp/cr-extract-crash.tpl" "$impl_tmp/cr-extract-$cr_n.sh" "$cr_run" 1
+bash "$impl_tmp/cr-repo-$cr_n.sh" > /dev/null
+cr_extract=0; bash "$impl_tmp/cr-extract-$cr_n.sh" > /dev/null 2> "$impl_tmp/cr-extract-$cr_n.err" || cr_extract=$?
+cr_expect crash 2 '変換器自身の不具合' "$cr_run" 1
+
+# A converter that exits 0 without JSON is a defect of the converter: stop (exit 2).
+cr_run=$(cr_stage cr-nojson)
+cr_scenario "$cr_answer" "$cr_ok_cmd"
+cp -R "$fake2" "$impl_tmp/cr-nojson-repo"
+printf '%s\n' 'import sys' 'sys.exit(0)' > "$impl_tmp/cr-nojson-repo/scripts/code-review-findings.py"
+cr_n=$((cr_n + 1))
+cr_fill "$impl_tmp/cr-repo.tpl" "$impl_tmp/cr-repo-$cr_n.sh" "$cr_run" 1
+sed "s|<repo>|$impl_tmp/cr-nojson-repo|g" "$impl_tmp/cr-extract.tpl" > "$impl_tmp/cr-extract-nojson.tpl"
+cr_fill "$impl_tmp/cr-extract-nojson.tpl" "$impl_tmp/cr-extract-$cr_n.sh" "$cr_run" 1
+bash "$impl_tmp/cr-repo-$cr_n.sh" > /dev/null
+cr_extract=0; bash "$impl_tmp/cr-extract-$cr_n.sh" > /dev/null 2> "$impl_tmp/cr-extract-$cr_n.err" || cr_extract=$?
+cr_expect nojson 2 'JSON を出さなかった' "$cr_run" 1
+
+# A pre-check run (<eval-root>/precheck-<case>, one level below the root) launches with the given root.
+CR_ROOT="$impl_tmp/cr-pre"
+mkdir -p "$CR_ROOT"
+impl_stage cr-pre "$CR_ROOT/precheck-demo" demo > /dev/null
+cr_scenario "$cr_answer" "$cr_ok_cmd"
+CR_ROOT="$impl_tmp/cr-pre" cr_trial "$CR_ROOT/precheck-demo" 1
+cr_expect precheck 0 '"verdict"' "$CR_ROOT/precheck-demo" 1
+[ -f "$impl_tmp/cr-pre/code-review-version" ]
+# The repo block denies reading the given evaluation root itself (not the directory above the pre-check run).
+python3 -c 'import json, os, sys; d = json.load(open(sys.argv[1]))["permissions"]["deny"]; assert "Read(/" + os.path.realpath(sys.argv[2]) + "/**)" in d, d' \
+  "$cr_fake/settings.json" "$impl_tmp/cr-pre"
+unset CR_ROOT
+
+# A repo block killed mid-trial leaves its provisional launch record: the extract counts a paid trial with
+# no result (max(budget, seconds x rate)), not a free "not launched" one.
+cr_run=$(cr_stage cr-killed)
+cr_scenario "$cr_answer" "$cr_ok_cmd" '{"no_result": True, "sleep": 4}'
+cr_n=$((cr_n + 1))
+cr_fill "$impl_tmp/cr-repo.tpl" "$impl_tmp/cr-repo-$cr_n.sh" "$cr_run" 1
+cr_fill "$impl_tmp/cr-extract.tpl" "$impl_tmp/cr-extract-$cr_n.sh" "$cr_run" 1
+bash "$impl_tmp/cr-repo-$cr_n.sh" > /dev/null 2>&1 &
+cr_pid=$!
+for _ in 1 2 3 4 5 6 7 8 9 10; do [ -s "$cr_run/local/demo-code-review-high-t1.jsonl" ] && break; sleep 0.5; done
+pkill -KILL -P "$cr_pid" 2>/dev/null || true  # the python of the repo block, not its new-session claude
+kill -KILL "$cr_pid" 2>/dev/null || true
+wait "$cr_pid" 2>/dev/null || true
+python3 -c 'import json, sys; d = json.load(open(sys.argv[1])); assert d["returncode"] is None and d["error"] is None and d["pgid"] > 1, d' "$cr_run/local/demo-code-review-high-t1.launch.json"
+cr_pgid=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["pgid"])' "$cr_run/local/demo-code-review-high-t1.launch.json")
+kill -0 -- "-$cr_pgid"  # the orphaned fake claude still runs
+cr_extract=0; bash "$impl_tmp/cr-extract-$cr_n.sh" > /dev/null 2> "$impl_tmp/cr-extract-$cr_n.err" || cr_extract=$?
+cr_expect killed 1 'result が無い' "$cr_run" 1
+# The extract stopped the orphaned reviewer before judging.
+for _ in 1 2 3 4 5 6 7 8 9 10; do kill -0 -- "-$cr_pgid" 2>/dev/null || break; sleep 0.2; done
+if kill -0 -- "-$cr_pgid" 2>/dev/null; then echo "eval impl code-review left the killed trial's reviewer running" >&2; exit 1; fi
+grep -Fx '| review_tool_usd | 1.0000 |' "$cr_run/raw/demo-code-review-high-t1.meta.md"
+rm -rf "$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["tmp"])' "$cr_run/local/demo-code-review-high-t1.launch.json")"
+
+# A user config file the extract cannot read fails the trial closed instead of skipping it.
+if [ "$(id -u)" != 0 ]; then
+  mkdir -p "$HOME/.claude/rules"
+  printf '%s\n' 'x' > "$HOME/.claude/rules/locked.md"
+  chmod 000 "$HOME/.claude/rules/locked.md"
+  cr_case unreadable '混入の確認ができない' "$cr_answer" "$cr_ok_cmd" '{}'
+  chmod 600 "$HOME/.claude/rules/locked.md"
+  # An unreadable directory is not skipped either.
+  mkdir -p "$HOME/.claude/skills/locked"
+  printf '%s\n' 'x' > "$HOME/.claude/skills/locked/SKILL.md"
+  chmod 000 "$HOME/.claude/skills/locked"
+  cr_case unreadabledir '混入の確認ができない' "$cr_answer" "$cr_ok_cmd" '{}'
+  chmod 700 "$HOME/.claude/skills/locked"
+  # A link whose target cannot be stat'ed is not taken for a dangling link.
+  mkdir -p "$HOME/hidden"
+  printf '%s\n' 'x' > "$HOME/hidden/rule.md"
+  ln -s "$HOME/hidden/rule.md" "$HOME/.claude/rules/linked.md"
+  chmod 000 "$HOME/hidden"
+  cr_case unreadablelink '混入の確認ができない' "$cr_answer" "$cr_ok_cmd" '{}'
+  rm "$HOME/.claude/rules/linked.md"
+  # An @import into a directory the scan cannot search is not taken for a missing one.
+  printf '%s\n' "@$HOME/hidden/rule.md" > "$HOME/.claude/CLAUDE.md"
+  cr_case unreadableimport '混入の確認ができない' "$cr_answer" "$cr_ok_cmd" '{}'
+  chmod 700 "$HOME/hidden"
+  rm -rf "$HOME/hidden"
+  rm -rf "$HOME/.claude"
+fi
+
+# E2: a CLAUDE.md in the case stops before any trial is made (exit 2).
+cr_run=$(cr_stage cr-claudemd)
+printf '%s\n' 'x' > "$cr_run/input/claude.md"
+cr_trial "$cr_run" 1
+[ "$cr_launch" = 2 ] || { echo "eval impl code-review launched with a CLAUDE.md in the case" >&2; exit 1; }
+grep -F 'which /code-review would read' "$impl_tmp/cr-repo-$cr_n.err"
+# E3: a head that does not match raw/input.sha256 is not launched.
+cr_run=$(cr_stage cr-mismatch)
+printf '%s\n' 'extra' > "$cr_run/input/extra.py"
+cr_trial "$cr_run" 1
+[ "$cr_launch" = 1 ] || { echo "eval impl code-review launched a head that differs from input.sha256" >&2; exit 1; }
+cr_expect mismatch 1 'does not match raw/input.sha256' "$cr_run" 1
+echo "eval impl code-review: repo and extract blocks ok"
 grep -Fx '+    return 2' "$impl_prompt"
 grep -F '"verdict": "approved" | "changes_requested"' "$impl_prompt"
 if grep -rqF -e KEY_SENTINEL -e DESIGN_KEY_SENTINEL -e RESULT_SENTINEL -e RUBRIC_SENTINEL -e '# eval impl prompt' -e "$fake2" \
@@ -1798,14 +2189,28 @@ impl_meta "$impl_tmp/copy-split/raw/x-claude-y-claude-opus-5-5-t1.meta.md" claud
 bash "$impl_tmp/parse-split.sh" > "$impl_tmp/parse-split.out"
 grep -Fx "$(printf 'x-claude-y-claude-opus-5-5-t1\t契約どおり\tapproved\t0\t0\t0\t0\t0')" "$impl_tmp/parse-split.out"
 grep -Fx "$(printf 'x-claude-y\tclaude-opus-5-5\t1\t0')" "$impl_tmp/parse-split.out"
-# A ready-made (既製品) trial is not scored until that method is added: the parse stops on it.
+# A ready-made (既製品) trial is scored (#280): its modelUsage must be exactly the --model column
+# (claude-unused-0-0 for tool-x in the fake methods.md; the init model is not checked), each finding
+# needs a source_severity that maps to its severity, and the findings table shows source_severity.
 impl_copy tool
-printf '%s\n' "$impl_answer" > "$impl_tmp/copy-tool/raw/demo-tool-x-t1.md"
-if bash "$impl_tmp/parse-tool.sh" > /dev/null 2> "$impl_tmp/parse-tool.err"; then
-  echo "eval impl parse scored a 既製品 trial" >&2
-  exit 1
-fi
-grep -F 'demo-tool-x-t1' "$impl_tmp/parse-tool.err"
+impl_cr='{"verdict": "changes_requested", "findings": [{"id": "CR1", "severity": "major", "source_severity": "important", "file": "app.py", "line": 2, "title": "t", "claim": "c", "evidence": "", "verification": ""}]}'
+printf '%s\n' "$impl_cr" > "$impl_tmp/copy-tool/raw/demo-tool-x-t1.md"
+impl_meta "$impl_tmp/copy-tool/raw/demo-tool-x-t1.meta.md" claude-unused-0-0
+sed -i.bak 's/^| メインのモデル (init) | claude-unused-0-0 |$/| メインのモデル (init) | claude-opus-5-5 |/' "$impl_tmp/copy-tool/raw/demo-tool-x-t1.meta.md"
+printf '%s\n' "$impl_cr" > "$impl_tmp/copy-tool/raw/demo-tool-x-t2.md"
+impl_meta "$impl_tmp/copy-tool/raw/demo-tool-x-t2.meta.md" claude-opus-5-5
+printf '%s\n' "$impl_cr" | sed 's/"source_severity": "important", //' > "$impl_tmp/copy-tool/raw/demo-tool-x-t3.md"
+impl_meta "$impl_tmp/copy-tool/raw/demo-tool-x-t3.meta.md" claude-unused-0-0
+printf '%s\n' "$impl_cr" | sed 's/"important"/"nit"/' > "$impl_tmp/copy-tool/raw/demo-tool-x-t4.md"
+impl_meta "$impl_tmp/copy-tool/raw/demo-tool-x-t4.meta.md" claude-unused-0-0
+rm -f "$impl_tmp/copy-tool/raw/"*.bak
+bash "$impl_tmp/parse-tool.sh" > "$impl_tmp/parse-tool.out"
+grep -Fx "$(printf 'demo-tool-x-t1\t契約どおり\tchanges_requested\t0\t1\t0\t0\t0')" "$impl_tmp/parse-tool.out"
+grep -Fx "$(printf 'demo-tool-x-t1\tCR1\timportant\tapp.py:2\t有効\tt')" "$impl_tmp/parse-tool.out"
+grep -Fx "$(printf 'demo-tool-x-t2\t失敗した試行: モデル不一致 (期待 claude-unused-0-0 / 実測 claude-opus-5-5)\t\t\t\t\t\t')" "$impl_tmp/parse-tool.out"
+grep -Fx "$(printf 'demo-tool-x-t3\t契約違反: source_severity が無いか severity と合わない\t\t\t\t\t\t')" "$impl_tmp/parse-tool.out"
+grep -Fx "$(printf 'demo-tool-x-t4\t契約違反: source_severity が無いか severity と合わない\t\t\t\t\t\t')" "$impl_tmp/parse-tool.out"
+grep -Fx "$(printf 'demo\ttool-x\t4\t1')" "$impl_tmp/parse-tool.out"
 # The real methods.md: the codex row passes no --model, and a trial named after each record name
 # parses as a contract-shaped answer (record names no longer need a claude- prefix: since v4 the trial
 # names are read through this list, longest first).
@@ -1841,7 +2246,7 @@ printf '%s\n' '| トークン (turn.completed の usage の合計) | 不明 |' >
 printf '%s\n' 'not a trial' > "$impl_root/a/raw/conditions.md"
 sed -e "s|<root>|$impl_root|g" -e "s|<budget>|2|g" -e "s|<repo>|$fake2|g" "$impl_tmp/spend.tpl" > "$impl_tmp/spend.sh"
 bash "$impl_tmp/spend.sh" > "$impl_tmp/spend.out"
-grep -Fx 'eval impl spend: runs=2 claude_usd=2.2500 claude_trials=2 codex_tokens=107 codex_trials=2 codex_unknown=1' "$impl_tmp/spend.out"
+grep -Fx 'eval impl spend: runs=2 claude_usd=2.2500 claude_trials=2 codex_tokens=107 codex_trials=2 codex_unknown=1 review_tool_usd=0.0000 review_tool_trials=0' "$impl_tmp/spend.out"
 # It stops instead of printing a short total: no root, no run under it, a record it does not read,
 # and a trial that is not extracted yet.
 impl_spend_fails() {  # impl_spend_fails <name> <root> <expected stderr>
@@ -1869,14 +2274,20 @@ rm "$impl_root/a/local/a-claude-opus-5-5-t2.jsonl"
 printf '%s\n' '| total_cost_usd | 0.5 |' > "$impl_root/a/raw/x-claude-y-claude-opus-5-5-t1.meta.md"
 sed -e "s|<root>|$impl_root|g" -e "s|<budget>|2|g" -e "s|<repo>|$fake2|g" "$impl_tmp/spend.tpl" > "$impl_tmp/spend.sh"
 bash "$impl_tmp/spend.sh" > "$impl_tmp/spend.out"
-grep -Fx 'eval impl spend: runs=2 claude_usd=2.7500 claude_trials=3 codex_tokens=107 codex_trials=2 codex_unknown=1' "$impl_tmp/spend.out"
+grep -Fx 'eval impl spend: runs=2 claude_usd=2.7500 claude_trials=3 codex_tokens=107 codex_trials=2 codex_unknown=1 review_tool_usd=0.0000 review_tool_trials=0' "$impl_tmp/spend.out"
 rm "$impl_root/a/raw/x-claude-y-claude-opus-5-5-t1.meta.md"
 printf '%s\n' '| total_cost_usd | 0.5 |' > "$impl_root/a/raw/a-claude-haiku-9-t1.meta.md"
 impl_spend_fails unknownrecord "$impl_root" 'a-claude-haiku-9-t1.meta.md'
 rm "$impl_root/a/raw/a-claude-haiku-9-t1.meta.md"
+# A 既製品 trial is counted from its review_tool_usd row, apart from claude_usd (#280); without a
+# readable value the spend stops instead of counting it as 0.
 printf '%s\n' '| total_cost_usd | 0.5 |' > "$impl_root/a/raw/a-tool-x-t1.meta.md"
-impl_spend_fails tooltrial "$impl_root" 'a-tool-x-t1.meta.md'
-rm "$impl_root/a/raw/a-tool-x-t1.meta.md"
+impl_spend_fails tooltrial "$impl_root" 'a-tool-x-t1.meta.md has no readable review_tool_usd'
+printf '%s\n' '| total_cost_usd | 0.5 |' '| review_tool_usd | 1.2500 |' > "$impl_root/a/raw/a-tool-x-t1.meta.md"
+printf '%s\n' '| review_tool_usd | 0.0000 |' > "$impl_root/a/raw/a-tool-x-t2.meta.md"
+bash "$impl_tmp/spend.sh" > "$impl_tmp/spend.out"
+grep -Fx 'eval impl spend: runs=2 claude_usd=2.2500 claude_trials=2 codex_tokens=107 codex_trials=2 codex_unknown=1 review_tool_usd=1.2500 review_tool_trials=2' "$impl_tmp/spend.out"
+rm "$impl_root/a/raw/a-tool-x-t1.meta.md" "$impl_root/a/raw/a-tool-x-t2.meta.md"
 cp "$fi2/methods.md" "$impl_tmp/methods.keep"
 printf '%s\n' '| 他 | `claude-x-1` | x | y |' >> "$fi2/methods.md"
 impl_spend_fails badkind "$impl_root" 'methods.md'
@@ -1958,7 +2369,7 @@ mkdir -p "$impl_tmp/root-nomethods/shared/sharedctl/raw"
 impl_root_fails nomethods "$impl_tmp/root-nomethods" python '' 'the methods file of the evaluation root is missing'
 mkdir -p "$impl_tmp/root-all"
 impl_root_run all "$impl_tmp/root-all" python ''
-[ "$(cat "$impl_tmp/root-all/methods")" = "$(printf '%s\n' claude-opus-5-5 claude-fable-5-2 codex claude-unused-0-0 tool-x opus-5-5)" ]
+[ "$(cat "$impl_tmp/root-all/methods")" = "$(printf '%s\n' claude-opus-5-5 claude-fable-5-2 codex code-review-high claude-unused-0-0 tool-x opus-5-5)" ]
 # The proposal pre-check: candidates for a set only when its runs and every shared run sit directly
 # under the same <eval-root>, all frozen, and shared holds every record name the set was measured with.
 impl_block '# eval impl proposal-check:' 'PY' "$impl_tmp/pc.tpl"
@@ -2017,7 +2428,8 @@ impl_pc_fails outside "$impl_tmp/pc-outside-root" python 'record names outside t
 impl_pc_copy unknown
 printf '%s\n' "$impl_answer" > "$impl_tmp/pc-unknown-root/python/demo/raw/demo-claude-haiku-9-t1.md"
 impl_pc_fails unknown "$impl_tmp/pc-unknown-root" python 'demo-claude-haiku-9-t1.md'
-# Each run must be a case of its set, staged from that set's current freeze; 既製品 trials stop it.
+# Each run must be a case of its set, staged from that set's current freeze; 既製品 trials need the
+# code-review-version of the evaluation root (#280).
 impl_pc_copy stale
 printf '%s\n' 'x' >> "$impl_tmp/pc-stale-root/shared/sharedctl2/raw/freeze.sha256"
 impl_pc_fails stale "$impl_tmp/pc-stale-root" python 'shared/sharedctl2 was staged from another freeze'
@@ -2032,7 +2444,10 @@ printf '%s\n' tool-x >> "$impl_tmp/pc-tool-root/methods"
 for impl_r in python/demo shared/sharedctl shared/sharedctl2; do
   printf '%s\n' "$impl_answer" > "$impl_tmp/pc-tool-root/$impl_r/raw/${impl_r#*/}-tool-x-t1.md"
 done
-impl_pc_fails tool "$impl_tmp/pc-tool-root" python 'demo-tool-x-t1.md: 既製品 trials are not checked yet'
+impl_pc_fails tool "$impl_tmp/pc-tool-root" python '既製品 trials were measured but the evaluation root has no code-review-version'
+printf '%s\n' '{}' > "$impl_tmp/pc-tool-root/code-review-version"
+sed -e "s|<repo>|$fake2|g" -e "s|<eval-root>|$impl_tmp/pc-tool-root|g" -e "s|<set>|python|g" "$impl_tmp/pc.tpl" > "$impl_tmp/pc-tool-ok.sh"
+bash "$impl_tmp/pc-tool-ok.sh" | grep -F 'eval impl proposal-check: ok python (' | grep -F 'tool-x'
 impl_pc_copy noset
 rm -rf "$impl_tmp/pc-noset-root/python"
 impl_pc_fails noset "$impl_tmp/pc-noset-root" python 'python was not measured in this evaluation root'
