@@ -1,0 +1,98 @@
+diff --git a/digest/digest.go b/digest/digest.go
+index b841246..763e7cc 100644
+--- a/digest/digest.go
++++ b/digest/digest.go
+@@ -6,6 +6,7 @@ import (
+ 	"fmt"
+ 	"io"
+ 	"os"
++	"sync"
+ )
+ 
+ // File returns the hex SHA-256 of the file at path.
+@@ -23,15 +24,30 @@ func File(path string) (string, error) {
+ }
+ 
+ // Files returns the digests of paths, in the order of paths. If a file cannot
+-// be read, it returns the error of the first such file in that order.
+-func Files(paths []string) ([]string, error) {
++// be read, it returns the error of the first such file in that order. It reads
++// up to workers files at the same time; workers below 1 counts as 1.
++func Files(paths []string, workers int) ([]string, error) {
++	if workers < 1 {
++		workers = 1
++	}
+ 	sums := make([]string, len(paths))
++	errs := make([]error, len(paths))
++	sem := make(chan struct{}, workers)
++	var wg sync.WaitGroup
+ 	for i, p := range paths {
+-		sum, err := File(p)
++		sem <- struct{}{}
++		wg.Add(1)
++		go func(i int, p string) {
++			defer wg.Done()
++			defer func() { <-sem }()
++			sums[i], errs[i] = File(p)
++		}(i, p)
++	}
++	wg.Wait()
++	for i, err := range errs {
+ 		if err != nil {
+-			return nil, fmt.Errorf("digest %s: %w", p, err)
++			return nil, fmt.Errorf("digest %s: %w", paths[i], err)
+ 		}
+-		sums[i] = sum
+ 	}
+ 	return sums, nil
+ }
+diff --git a/digest/digest_test.go b/digest/digest_test.go
+index 560a932..ead4e3e 100644
+--- a/digest/digest_test.go
++++ b/digest/digest_test.go
+@@ -37,8 +37,23 @@ func TestFilesMissing(t *testing.T) {
+ 	dir := t.TempDir()
+ 	a := write(t, dir, "a.txt", "abc")
+ 	missing := filepath.Join(dir, "missing.txt")
+-	_, err := Files([]string{a, missing})
+-	if err == nil || !strings.Contains(err.Error(), missing) || !errors.Is(err, fs.ErrNotExist) {
+-		t.Fatalf("Files error = %v", err)
++	for _, workers := range []int{-1, 0, 1, 2, 8} {
++		_, err := Files([]string{a, missing, missing + "2", a}, workers)
++		if err == nil || !strings.Contains(err.Error(), missing+":") || !errors.Is(err, fs.ErrNotExist) {
++			t.Fatalf("workers %d: Files error = %v", workers, err)
++		}
++	}
++}
++
++func TestFilesOrder(t *testing.T) {
++	dir := t.TempDir()
++	paths := []string{write(t, dir, "a", "abc"), write(t, dir, "b", ""), write(t, dir, "c", "abc"), write(t, dir, "d", strings.Repeat("x", 1<<20))}
++	one, err := Files(paths, 1)
++	if err != nil {
++		t.Fatal(err)
++	}
++	many, err := Files(paths, 3)
++	if err != nil || strings.Join(many, ",") != strings.Join(one, ",") || one[0] != one[2] || one[0] == one[1] {
++		t.Fatalf("Files = %v, %v (one worker: %v)", many, err, one)
+ 	}
+ }
+diff --git a/digest/manifest.go b/digest/manifest.go
+index ca9a26a..f0dcbed 100644
+--- a/digest/manifest.go
++++ b/digest/manifest.go
+@@ -2,10 +2,13 @@ package digest
+ 
+ import "strings"
+ 
++// manifestWorkers is how many files Manifest reads at the same time.
++const manifestWorkers = 4
++
+ // Manifest returns the lines "<digest>  <path>" for paths, in the order of
+ // paths, in the format that sha256sum -c reads.
+ func Manifest(paths []string) (string, error) {
+-	sums, err := Files(paths)
++	sums, err := Files(paths, manifestWorkers)
+ 	if err != nil {
+ 		return "", err
+ 	}

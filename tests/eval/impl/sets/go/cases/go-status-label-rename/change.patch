@@ -1,0 +1,65 @@
+diff --git a/parcel/status.go b/parcel/status.go
+index ecb71c6..d58814b 100644
+--- a/parcel/status.go
++++ b/parcel/status.go
+@@ -12,8 +12,8 @@ const (
+ 
+ var all = []Status{Pending, Shipped, Delivered, Returned}
+ 
+-// String returns the label shown to customers.
+-func (s Status) String() string {
++// Label returns the label shown to customers.
++func (s Status) Label() string {
+ 	switch s {
+ 	case Pending:
+ 		return "pending"
+@@ -30,7 +30,7 @@ func (s Status) String() string {
+ // ParseStatus returns the status whose label is label.
+ func ParseStatus(label string) (Status, bool) {
+ 	for _, s := range all {
+-		if s.String() == label {
++		if s.Label() == label {
+ 			return s, true
+ 		}
+ 	}
+@@ -41,7 +41,7 @@ func ParseStatus(label string) (Status, bool) {
+ func Labels() []string {
+ 	labels := make([]string, 0, len(all))
+ 	for _, s := range all {
+-		labels = append(labels, s.String())
++		labels = append(labels, s.Label())
+ 	}
+ 	return labels
+ }
+diff --git a/parcel/status_test.go b/parcel/status_test.go
+index 03c8012..78788b7 100644
+--- a/parcel/status_test.go
++++ b/parcel/status_test.go
+@@ -5,20 +5,20 @@ import (
+ 	"testing"
+ )
+ 
+-func TestString(t *testing.T) {
+-	if Shipped.String() != "shipped" || Returned.String() != "returned" {
+-		t.Fatalf("labels: %s, %s", Shipped.String(), Returned.String())
++func TestLabel(t *testing.T) {
++	if Shipped.Label() != "shipped" || Returned.Label() != "returned" {
++		t.Fatalf("labels: %s, %s", Shipped.Label(), Returned.Label())
+ 	}
+-	if Status(9).String() != "unknown" {
+-		t.Fatalf("Status(9) = %s", Status(9).String())
++	if Status(9).Label() != "unknown" {
++		t.Fatalf("Status(9) = %s", Status(9).Label())
+ 	}
+ }
+ 
+ func TestParseStatus(t *testing.T) {
+ 	for _, s := range all {
+-		got, ok := ParseStatus(s.String())
++		got, ok := ParseStatus(s.Label())
+ 		if !ok || got != s {
+-			t.Errorf("ParseStatus(%s) = %d, %v", s.String(), got, ok)
++			t.Errorf("ParseStatus(%s) = %d, %v", s.Label(), got, ok)
+ 		}
+ 	}
+ 	if _, ok := ParseStatus("Shipped"); ok {

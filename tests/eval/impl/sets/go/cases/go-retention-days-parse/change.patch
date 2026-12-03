@@ -1,0 +1,79 @@
+diff --git a/retention/config.go b/retention/config.go
+index 7c423d8..5892e7a 100644
+--- a/retention/config.go
++++ b/retention/config.go
+@@ -1,7 +1,9 @@
+ package retention
+ 
+ import (
++	"errors"
+ 	"fmt"
++	"strconv"
+ 	"strings"
+ )
+ 
+@@ -36,6 +38,12 @@ func Load(lines []string) (Config, error) {
+ // Apply sets one key from the settings file.
+ func (c *Config) Apply(key, value string) error {
+ 	switch key {
++	case "days":
++		days, err := parseDays(value)
++		if err != nil {
++			return err
++		}
++		c.Days = days
+ 	case "dry_run":
+ 		switch value {
+ 		case "true":
+@@ -50,3 +58,23 @@ func (c *Config) Apply(key, value string) error {
+ 	}
+ 	return nil
+ }
++
++// parseDays reads the retention period: a decimal number of days, 1 to 3650.
++func parseDays(value string) (int, error) {
++	if value == "" {
++		return 0, errors.New("days: empty")
++	}
++	for _, r := range value {
++		if r < '0' || r > '9' {
++			return 0, fmt.Errorf("days: %q is not a decimal number", value)
++		}
++	}
++	n, err := strconv.ParseInt(value, 0, 32)
++	if err != nil {
++		return 0, fmt.Errorf("days: %w", err)
++	}
++	if n < 1 || n > 3650 {
++		return 0, fmt.Errorf("days: %d is out of range 1..3650", n)
++	}
++	return int(n), nil
++}
+diff --git a/retention/config_test.go b/retention/config_test.go
+index 3ada331..dea28f7 100644
+--- a/retention/config_test.go
++++ b/retention/config_test.go
+@@ -13,9 +13,22 @@ func TestLoadDefaults(t *testing.T) {
+ }
+ 
+ func TestLoadRejects(t *testing.T) {
+-	for _, lines := range [][]string{{"dry_run=yes"}, {"colour=red"}, {"dry_run"}} {
++	for _, lines := range [][]string{{"dry_run=yes"}, {"colour=red"}, {"dry_run"},
++		{"days="}, {"days=0"}, {"days=3651"}, {"days=-7"}, {"days=+7"}, {"days=7d"}, {"days=1.5"}, {"days=９"}} {
+ 		if _, err := Load(lines); err == nil {
+ 			t.Errorf("Load(%q) accepted", lines)
+ 		}
+ 	}
+ }
++
++func TestLoadDays(t *testing.T) {
++	for value, want := range map[string]int{"1": 1, "7": 7, "90": 90, "365": 365, "3650": 3650} {
++		c, err := Load([]string{"days = " + value})
++		if err != nil {
++			t.Fatalf("days=%s: %v", value, err)
++		}
++		if c.Days != want || c.DryRun {
++			t.Errorf("days=%s: Load = %+v", value, c)
++		}
++	}
++}
