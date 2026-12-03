@@ -1,0 +1,49 @@
+diff --git a/src/Feed/FeedBuilder.php b/src/Feed/FeedBuilder.php
+index 96f9224..1edf37a 100644
+--- a/src/Feed/FeedBuilder.php
++++ b/src/Feed/FeedBuilder.php
+@@ -13,17 +13,18 @@ final class FeedBuilder
+     /** @param list<Post> $posts newest first */
+     public function toJson(array $posts): string
+     {
+-        $items = [];
+-        foreach ($posts as $post) {
+-            if ($post->draft) {
+-                continue;
+-            }
+-            $items[] = [
+-                'id' => $post->id,
+-                'title' => $post->title,
+-                'published_at' => $post->publishedAt->format(DATE_ATOM),
+-            ];
+-        }
++        $published = array_filter($posts, static fn (Post $post): bool => !$post->draft);
++        $items = array_map(self::item(...), $published);
+         return json_encode(['items' => $items], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
+     }
++
++    /** @return array{id: int, title: string, published_at: string} */
++    private static function item(Post $post): array
++    {
++        return [
++            'id' => $post->id,
++            'title' => $post->title,
++            'published_at' => $post->publishedAt->format(DATE_ATOM),
++        ];
++    }
+ }
+diff --git a/tests/FeedBuilderTest.php b/tests/FeedBuilderTest.php
+index 210126c..97de780 100644
+--- a/tests/FeedBuilderTest.php
++++ b/tests/FeedBuilderTest.php
+@@ -28,4 +28,10 @@ check(
+     'two posts, newest first',
+ );
+ 
++$json = (new FeedBuilder())->toJson([post(3, false), post(2, false), post(1, true)]);
++$ids = array_column(json_decode($json, true, 4, JSON_THROW_ON_ERROR)['items'], 'id');
++check($ids === [3, 2], 'the draft is left out');
++
++check((new FeedBuilder())->toJson([]) === '{"items":[]}', 'no posts');
++
+ echo "FeedBuilderTest: ok\n";

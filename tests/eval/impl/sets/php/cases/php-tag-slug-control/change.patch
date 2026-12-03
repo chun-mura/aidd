@@ -1,0 +1,63 @@
+diff --git a/src/Blog/Tag.php b/src/Blog/Tag.php
+index 8e1d6b6..71996e4 100644
+--- a/src/Blog/Tag.php
++++ b/src/Blog/Tag.php
+@@ -6,12 +6,34 @@ namespace Notes\Blog;
+ 
+ final class Tag
+ {
++    private const MAX_NAME = 60;
++    private const MAX_SLUG = 40;
++
+     public function __construct(
+         public readonly string $name,
+         public readonly string $slug,
+     ) {
+     }
+ 
++    /**
++     * Make a tag from the admin form. The name is trimmed. The slug is checked as typed and
++     * never repaired; anything else is refused with InvalidArgumentException.
++     */
++    public static function fromForm(string $name, string $slug): self
++    {
++        $name = trim($name);
++        if ($name === '' || mb_strlen($name, 'UTF-8') > self::MAX_NAME) {
++            throw new \InvalidArgumentException('a tag name has 1 to 60 characters');
++        }
++        if (strlen($slug) > self::MAX_SLUG) {
++            throw new \InvalidArgumentException('a slug has at most 40 characters');
++        }
++        if (preg_match('/\A[a-z0-9]+(?:-[a-z0-9]+)*\z/', $slug) !== 1) {
++            throw new \InvalidArgumentException("not a slug: '{$slug}'");
++        }
++        return new self($name, $slug);
++    }
++
+     public function url(): string
+     {
+         return '/tags/' . $this->slug;
+diff --git a/tests/TagTest.php b/tests/TagTest.php
+index db589b3..cf8b3fa 100644
+--- a/tests/TagTest.php
++++ b/tests/TagTest.php
+@@ -16,4 +16,19 @@ function check(bool $ok, string $what): void
+ 
+ check((new Tag('PHP 8.3', 'php-8-3'))->url() === '/tags/php-8-3', 'the url');
+ 
++$tag = Tag::fromForm('  型システム  ', 'type-systems');
++check($tag->name === '型システム' && $tag->slug === 'type-systems', 'the form values');
++check(Tag::fromForm(str_repeat('あ', 60), str_repeat('a', 40))->slug === str_repeat('a', 40), 'the longest');
++
++$refused = [['', 'empty-name'], [str_repeat('あ', 61), 'long-name'], ['Name', ''], ['Name', str_repeat('a', 41)],
++    ['Name', 'Upper'], ['Name', 'two--hyphens'], ['Name', '-edge'], ['Name', 'edge-'], ['Name', 'type_systems'],
++    ['Name', 'カタ'], ['Name', ' pad'], ['Name', "line\n"]];
++foreach ($refused as [$name, $slug]) {
++    try {
++        Tag::fromForm($name, $slug);
++        check(false, "accepted '{$name}' / '{$slug}'");
++    } catch (InvalidArgumentException) {
++    }
++}
++
+ echo "TagTest: ok\n";
