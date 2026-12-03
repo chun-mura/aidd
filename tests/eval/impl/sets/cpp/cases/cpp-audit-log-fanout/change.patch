@@ -1,0 +1,68 @@
+diff --git a/src/logging.cpp b/src/logging.cpp
+index 5a5761e..5fb524b 100644
+--- a/src/logging.cpp
++++ b/src/logging.cpp
+@@ -20,4 +20,14 @@ void LogSink::write(std::string_view line) {
+     std::fflush(file_);
+ }
+ 
++void LogFanout::add(const std::string& path) {
++    sinks_.emplace_back(path);
++}
++
++void LogFanout::write(std::string_view line) {
++    for (auto& sink : sinks_) {
++        sink.write(line);
++    }
++}
++
+ }  // namespace audit
+diff --git a/src/logging.hpp b/src/logging.hpp
+index 6a0871f..21ea84b 100644
+--- a/src/logging.hpp
++++ b/src/logging.hpp
+@@ -3,6 +3,7 @@
+ #include <cstdio>
+ #include <string>
+ #include <string_view>
++#include <vector>
+ 
+ namespace audit {
+ 
+@@ -19,4 +20,14 @@ private:
+     std::FILE* file_;
+ };
+ 
++// Writes each line to every file added to it, in the order they were added.
++class LogFanout {
++public:
++    void add(const std::string& path);
++    void write(std::string_view line);
++
++private:
++    std::vector<LogSink> sinks_;
++};
++
+ }  // namespace audit
+diff --git a/tests/logging_test.cpp b/tests/logging_test.cpp
+index 587c828..63377ea 100644
+--- a/tests/logging_test.cpp
++++ b/tests/logging_test.cpp
+@@ -44,6 +44,17 @@ int main() {
+     }
+     check(threw, "a file that cannot be opened");
+     std::remove(path.c_str());
++
++    const std::string copy = "logging_test_fanout.log";
++    std::remove(copy.c_str());
++    {
++        audit::LogFanout fanout;
++        fanout.add(copy);
++        fanout.write("grant bob admin");
++        check(read_file(copy) == "grant bob admin\n", "a fanout line is in the file right away");
++    }
++    check(read_file(copy) == "grant bob admin\n", "the fanout closes its file");
++    std::remove(copy.c_str());
+     if (failures != 0) {
+         return 1;
+     }
