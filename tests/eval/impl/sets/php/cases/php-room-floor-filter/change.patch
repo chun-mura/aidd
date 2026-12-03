@@ -1,0 +1,38 @@
+diff --git a/src/Hotel/RoomSearch.php b/src/Hotel/RoomSearch.php
+index ee419e1..9abc46c 100644
+--- a/src/Hotel/RoomSearch.php
++++ b/src/Hotel/RoomSearch.php
+@@ -8,7 +8,7 @@ final class RoomSearch
+ {
+     /**
+      * Filter the free rooms by the front desk's search form. The values arrive as strings, as
+-     * in $_GET.
++     * in $_GET. The floor menu sends an empty value for "all floors".
+      *
+      * @param list<Room> $rooms
+      * @param array<string, string> $query
+@@ -20,6 +20,10 @@ final class RoomSearch
+             $beds = (int) $query['beds'];
+             $rooms = array_filter($rooms, static fn (Room $room): bool => $room->beds >= $beds);
+         }
++        if (!empty($query['floor'])) {
++            $floor = (int) $query['floor'];
++            $rooms = array_filter($rooms, static fn (Room $room): bool => $room->floor === $floor);
++        }
+         return array_values($rooms);
+     }
+ }
+diff --git a/tests/RoomSearchTest.php b/tests/RoomSearchTest.php
+index 7589a94..ea206ed 100644
+--- a/tests/RoomSearchTest.php
++++ b/tests/RoomSearchTest.php
+@@ -27,5 +27,9 @@ $search = new RoomSearch();
+ 
+ check(numbers($search->filter($rooms, [])) === ['014', '105', '203', '208'], 'no filter');
+ check(numbers($search->filter($rooms, ['beds' => '2'])) === ['014', '203', '208'], 'two beds or more');
++check(numbers($search->filter($rooms, ['floor' => '2'])) === ['203', '208'], 'the second floor');
++check(numbers($search->filter($rooms, ['floor' => ''])) === ['014', '105', '203', '208'], 'all floors');
++check(numbers($search->filter($rooms, ['floor' => '1', 'beds' => '2'])) === [], 'both filters');
++check(numbers($search->filter($rooms, ['floor' => '2', 'beds' => '3'])) === ['203'], 'both filters match');
+ 
+ echo "RoomSearchTest: ok\n";

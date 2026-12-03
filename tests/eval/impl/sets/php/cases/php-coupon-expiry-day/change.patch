@@ -1,0 +1,76 @@
+diff --git a/src/Checkout/CouponBook.php b/src/Checkout/CouponBook.php
+index 9ec3ae4..cd4b86d 100644
+--- a/src/Checkout/CouponBook.php
++++ b/src/Checkout/CouponBook.php
+@@ -9,8 +9,11 @@ final class CouponBook
+     /** @var array<string, Coupon> */
+     private array $coupons = [];
+ 
+-    /** @param list<Coupon> $coupons */
+-    public function __construct(array $coupons)
++    /**
++     * @param list<Coupon> $coupons
++     * @param \DateTimeZone $shopZone the zone the shop's calendar days are counted in
++     */
++    public function __construct(array $coupons, private readonly \DateTimeZone $shopZone)
+     {
+         foreach ($coupons as $coupon) {
+             $this->coupons[strtoupper($coupon->code)] = $coupon;
+@@ -18,15 +21,20 @@ final class CouponBook
+     }
+ 
+     /**
+-     * The discount the code gives on the subtotal. Codes are matched without regard to case.
+-     * An unknown code is refused with OutOfBoundsException.
++     * The discount the code gives on the subtotal at the time $at. Codes are matched without
++     * regard to case. An unknown code is refused with OutOfBoundsException, and a code past its
++     * last day with DomainException.
+      */
+-    public function discountFor(string $code, int $subtotalCents): int
++    public function discountFor(string $code, int $subtotalCents, \DateTimeImmutable $at): int
+     {
+         $coupon = $this->coupons[strtoupper($code)] ?? null;
+         if ($coupon === null) {
+             throw new \OutOfBoundsException("unknown coupon: {$code}");
+         }
++        $lastDay = new \DateTimeImmutable($coupon->expires, $this->shopZone);
++        if ($at > $lastDay) {
++            throw new \DomainException("coupon {$code} expired on {$coupon->expires}");
++        }
+         return $coupon->discountCents($subtotalCents);
+     }
+ }
+diff --git a/tests/CouponBookTest.php b/tests/CouponBookTest.php
+index e0c5ebe..76f8b89 100644
+--- a/tests/CouponBookTest.php
++++ b/tests/CouponBookTest.php
+@@ -18,15 +18,26 @@ function check(bool $ok, string $what): void
+ 
+ function book(): CouponBook
+ {
+-    return new CouponBook([new Coupon('WINTER10', 10, '2026-12-31')]);
++    return new CouponBook([new Coupon('WINTER10', 10, '2026-12-31')], new DateTimeZone('Asia/Tokyo'));
+ }
+ 
+-check(book()->discountFor('winter10', 4990) === 499, 'ten percent, rounded down');
++function at(string $time): DateTimeImmutable
++{
++    return new DateTimeImmutable($time, new DateTimeZone('Asia/Tokyo'));
++}
++
++check(book()->discountFor('winter10', 4990, at('2026-12-20 12:00')) === 499, 'ten percent, rounded down');
+ 
+ try {
+-    book()->discountFor('SUMMER', 4990);
++    book()->discountFor('SUMMER', 4990, at('2026-12-20 12:00'));
+     check(false, 'an unknown code was accepted');
+ } catch (OutOfBoundsException) {
+ }
+ 
++try {
++    book()->discountFor('WINTER10', 4990, at('2027-01-01 09:00'));
++    check(false, 'a code past its last day was accepted');
++} catch (DomainException) {
++}
++
+ echo "CouponBookTest: ok\n";

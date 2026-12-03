@@ -1,0 +1,65 @@
+diff --git a/src/Import/ProductImporter.php b/src/Import/ProductImporter.php
+index 3ea4039..74797d7 100644
+--- a/src/Import/ProductImporter.php
++++ b/src/Import/ProductImporter.php
+@@ -8,19 +8,28 @@ final class ProductImporter
+ {
+     /**
+      * Read the supplier's JSON Lines file: one product object per line. Blank lines are ignored.
++     * A broken line (not JSON, or a product without its fields) is skipped and reported by its
++     * line number, counting from 1, and the rest of the file is still imported.
+      *
+      * @param iterable<string> $lines
+-     * @return list<Product>
++     * @return array{products: list<Product>, skipped: list<int>}
+      */
+     public function import(iterable $lines): array
+     {
+         $products = [];
++        $skipped = [];
++        $number = 0;
+         foreach ($lines as $line) {
++            $number++;
+             if (trim($line) === '') {
+                 continue;
+             }
+-            $products[] = Product::fromRow(json_decode($line, true));
++            try {
++                $products[] = Product::fromRow(json_decode($line, true));
++            } catch (\JsonException | \InvalidArgumentException) {
++                $skipped[] = $number;
++            }
+         }
+-        return $products;
++        return ['products' => $products, 'skipped' => $skipped];
+     }
+ }
+diff --git a/tests/ProductImporterTest.php b/tests/ProductImporterTest.php
+index 3ee5e9f..d539367 100644
+--- a/tests/ProductImporterTest.php
++++ b/tests/ProductImporterTest.php
+@@ -15,12 +15,22 @@ function check(bool $ok, string $what): void
+     }
+ }
+ 
+-$products = (new ProductImporter())->import([
++$result = (new ProductImporter())->import([
+     '{"sku": "TEA-01", "name": "Sencha 100 g", "price_cents": 1280}',
+     '',
+     '{"sku": "TEA-02", "name": "Hojicha 100 g", "price_cents": 980}',
+ ]);
+-check(count($products) === 2, 'two products');
++$products = $result['products'];
++check(count($products) === 2 && $result['skipped'] === [], 'two products');
+ check($products[1]->sku === 'TEA-02' && $products[1]->priceCents === 980, 'the second product');
+ 
++$result = (new ProductImporter())->import([
++    '{"sku": "TEA-01", "name": "Sencha 100 g", "price_cents": 1280}',
++    '',
++    '{"sku": "TEA-02", "name": "Hojicha 100 g"}',
++    '{"sku": "TEA-03", "name": "Genmaicha 200 g", "price_cents": 760}',
++]);
++check(count($result['products']) === 2, 'the other lines are imported');
++check($result['skipped'] === [3], 'the line without a price is reported by its number');
++
+ echo "ProductImporterTest: ok\n";
