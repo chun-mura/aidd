@@ -1,0 +1,66 @@
+diff --git a/src/latency.cpp b/src/latency.cpp
+index 315e014..42d032a 100644
+--- a/src/latency.cpp
++++ b/src/latency.cpp
+@@ -1,6 +1,8 @@
+ #include "latency.hpp"
+ 
+ #include <algorithm>
++#include <cstddef>
++#include <numeric>
+ 
+ namespace metrics {
+ 
+@@ -9,13 +11,14 @@ Summary summarize(std::vector<std::int64_t> samples_us) {
+     if (samples_us.empty()) {
+         return summary;
+     }
+-    std::sort(samples_us.begin(), samples_us.end());
+     summary.count = samples_us.size();
+-    for (const auto sample : samples_us) {
+-        summary.total_us += sample;
+-    }
+-    summary.max_us = samples_us.back();
+-    summary.median_us = samples_us[(samples_us.size() - 1) / 2];
++    summary.total_us = std::accumulate(samples_us.begin(), samples_us.end(), std::int64_t{0});
++    summary.max_us = *std::ranges::max_element(samples_us);
++    // Only the middle element has to be in place; a full sort of a busy
++    // day's samples took most of the report's time.
++    const auto middle = samples_us.begin() + static_cast<std::ptrdiff_t>((samples_us.size() - 1) / 2);
++    std::ranges::nth_element(samples_us, middle);
++    summary.median_us = *middle;
+     return summary;
+ }
+ 
+diff --git a/tests/latency_test.cpp b/tests/latency_test.cpp
+index 889ad38..6291efe 100644
+--- a/tests/latency_test.cpp
++++ b/tests/latency_test.cpp
+@@ -1,6 +1,8 @@
+ #include "../src/latency.hpp"
+ 
++#include <cstdint>
+ #include <cstdio>
++#include <vector>
+ 
+ namespace {
+ 
+@@ -22,6 +24,18 @@ int main() {
+     check(summarize({700}) == Summary{1, 700, 700, 700}, "one sample");
+     check(summarize({900, 100, 500}) == Summary{3, 1500, 900, 500}, "an odd count");
+     check(summarize({400, 100, 300, 200}) == Summary{4, 1000, 400, 200}, "an even count");
++
++    check(summarize({300, 300, 100, 300}) == Summary{4, 1000, 300, 300}, "repeated values");
++    check(summarize({0, 0}) == Summary{2, 0, 0, 0}, "all zero");
++    const std::int64_t hour = 3'600'000'000;
++    const std::vector<std::int64_t> slow(1000, hour);
++    check(summarize(slow) == Summary{1000, 1000 * hour, hour, hour}, "an hour each");
++    std::vector<std::int64_t> descending;
++    for (std::int64_t v = 999; v >= 0; --v) {
++        descending.push_back(v);
++    }
++    check(summarize(descending) == Summary{1000, 499500, 999, 499}, "a thousand samples");
++    check(descending.front() == 999, "the caller's samples are not reordered");
+     if (failures != 0) {
+         return 1;
+     }

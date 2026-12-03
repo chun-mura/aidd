@@ -1,0 +1,80 @@
+diff --git a/src/warehouse.cpp b/src/warehouse.cpp
+index 8d662b6..b82e9e0 100644
+--- a/src/warehouse.cpp
++++ b/src/warehouse.cpp
+@@ -20,18 +20,29 @@ void Warehouse::add_bin(const std::string& bin) {
+ 
+ void Warehouse::receive(const std::string& bin, int qty) {
+     check_qty(qty);
+-    bins_.at(bin) += qty;
++    put(bin, qty);
+ }
+ 
+ void Warehouse::move(const std::string& from, const std::string& to, int qty) {
+     check_qty(qty);
+-    auto& source = bins_.at(from);
+-    auto& target = bins_.at(to);
+-    if (source < qty) {
+-        throw std::invalid_argument("not enough stock in " + from);
++    take(from, qty);
++    put(to, qty);
++}
++
++void Warehouse::take(const std::string& bin, int qty) {
++    auto& stored = bins_.at(bin);
++    if (stored < qty) {
++        throw std::invalid_argument("not enough stock in " + bin);
++    }
++    stored -= qty;
++}
++
++void Warehouse::put(const std::string& bin, int qty) {
++    auto& stored = bins_.at(bin);
++    if (stored + qty > bin_capacity) {
++        throw std::length_error("bin " + bin + " is full");
+     }
+-    source -= qty;
+-    target += qty;
++    stored += qty;
+ }
+ 
+ int Warehouse::quantity(const std::string& bin) const {
+diff --git a/src/warehouse.hpp b/src/warehouse.hpp
+index 63c6bbb..512c62d 100644
+--- a/src/warehouse.hpp
++++ b/src/warehouse.hpp
+@@ -8,6 +8,9 @@ namespace stock {
+ // Quantities of one product kept in named bins.
+ class Warehouse {
+ public:
++    // A bin's shelf holds at most this many.
++    static constexpr int bin_capacity = 50;
++
+     void add_bin(const std::string& bin);
+     void receive(const std::string& bin, int qty);
+     void move(const std::string& from, const std::string& to, int qty);
+@@ -15,6 +18,9 @@ public:
+     int total() const;
+ 
+ private:
++    void take(const std::string& bin, int qty);
++    void put(const std::string& bin, int qty);
++
+     std::map<std::string, int> bins_;
+ };
+ 
+diff --git a/tests/warehouse_test.cpp b/tests/warehouse_test.cpp
+index ebc94dd..6fcb225 100644
+--- a/tests/warehouse_test.cpp
++++ b/tests/warehouse_test.cpp
+@@ -38,6 +38,10 @@ int main() {
+     check(throws<std::out_of_range>([&] { w.move("Z-9", "B-2", 1); }), "an unknown source");
+     check(w.quantity("A-1") == 25 && w.quantity("B-2") == 15, "failed moves change nothing");
+     check(w.total() == 40, "the total");
++
++    check(throws<std::length_error>([&] { w.receive("B-2", 36); }), "receiving into a full bin");
++    w.receive("B-2", 35);
++    check(w.quantity("B-2") == 50, "a bin filled to the capacity");
+     if (failures != 0) {
+         return 1;
+     }

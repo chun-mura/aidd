@@ -1,0 +1,60 @@
+diff --git a/src/attendance.cpp b/src/attendance.cpp
+index 101999b..9516374 100644
+--- a/src/attendance.cpp
++++ b/src/attendance.cpp
+@@ -15,4 +15,13 @@ std::vector<std::string> Attendance::members() const {
+     return names;
+ }
+ 
++std::size_t Attendance::visit_days(const std::string& member) {
++    return days_[member].size();
++}
++
++bool Attendance::came_on(const std::string& member, std::chrono::sys_days day) const {
++    const auto found = days_.find(member);
++    return found != days_.end() && found->second.contains(day);
++}
++
+ }  // namespace gym
+diff --git a/src/attendance.hpp b/src/attendance.hpp
+index d1601aa..98b7120 100644
+--- a/src/attendance.hpp
++++ b/src/attendance.hpp
+@@ -1,6 +1,7 @@
+ #pragma once
+ 
+ #include <chrono>
++#include <cstddef>
+ #include <map>
+ #include <set>
+ #include <string>
+@@ -17,6 +18,11 @@ public:
+     // to the owner lists these members.
+     std::vector<std::string> members() const;
+ 
++    // For the front desk screen: on how many different days the member came,
++    // and whether the member came on the given day.
++    std::size_t visit_days(const std::string& member);
++    bool came_on(const std::string& member, std::chrono::sys_days day) const;
++
+ private:
+     std::map<std::string, std::set<std::chrono::sys_days>> days_;
+ };
+diff --git a/tests/attendance_test.cpp b/tests/attendance_test.cpp
+index 2601a0d..b70a13d 100644
+--- a/tests/attendance_test.cpp
++++ b/tests/attendance_test.cpp
+@@ -23,6 +23,13 @@ int main() {
+     log.check_in("aoki", sys_days{2026y / 11 / 2});
+     log.check_in("mori", sys_days{2026y / 11 / 3});
+     check(log.members() == std::vector<std::string>{"aoki", "mori"}, "members by name");
++
++    log.check_in("mori", sys_days{2026y / 11 / 3});
++    check(log.visit_days("mori") == 2, "a second check-in on the same day counts once");
++    check(log.visit_days("aoki") == 1, "one day");
++    check(log.came_on("aoki", sys_days{2026y / 11 / 2}), "came on that day");
++    check(!log.came_on("aoki", sys_days{2026y / 11 / 3}), "did not come on that day");
++    check(!log.came_on("ueda", sys_days{2026y / 11 / 3}), "someone who never came");
+     if (failures != 0) {
+         return 1;
+     }
