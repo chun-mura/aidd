@@ -1129,7 +1129,7 @@ PY
 # end eval impl code-review repo
 ```
 
-抽出のブロックが確かめること (どれかに当たれば失敗した試行。理由は「失敗の理由」の行に書く): 起動したこと、`result` があり `is_error` が `false` で `subtype` が `success`、stream-json に壊れた行が無い (切れた最後の1行は許す)、init の版・起動のフラグと settings の sha256 が `<eval-root>/code-review-version` (その `<eval-root>` で最初にすべての確認を通った試行が書く) と同じ (違えば exit 2)、init の `cwd` が使い捨てのリポジトリ・`mcp_servers` が空・`plugins` が下の組み込みの一覧と同じ集合で、どれも `builtin` (違えば、やり直しても変わらないので exit 2)、`modelUsage` のモデルが `<model>` の1つだけ、`total_cost_usd` が `<budget>` 未満、すべての `tool_use` (サブエージェントの分を含む) のツール名が Read・Grep・Glob・Bash・Agent (Task) のどれかで、Read・Grep・Glob のパスが使い捨てのリポジトリの中、Bash は `|`・`;`・`&&`・`||` で分けた各部分が下の許す一覧に入り、`$`・バッククォート・改行・リダイレクト (`2>/dev/null` だけは許す)・`&`・括弧 (find の引数の `\(`・`\)` だけは許す) を含まず、パスに当たる引数の realpath が使い捨てのリポジトリの中、変換器が受け入れる (exit 1 は「変換できない」の失敗。0・1 以外は変換器自身の不具合で exit 2)、利用者の設定の混入が無い (設計6章の手順4。照らすのは result の本文と assistant の `text` と `tool_use` の入力で、空白と記号を除いて比べる。利用者のファイルの中身は記録に書かない)。`review_tool_usd` は、result があれば `modelUsage[*].costUSD` の合計と `total_cost_usd` の大きい方 (どちらも読めなければ下の推定)、result が無ければ (起動の記録が途中のままのものを含む) `<budget>` と「時間の上限の秒数 × 0.0086」の大きい方、起動しなかったら0 (設計6章の methods.md の「費用」)。記録は判定を終えてから一度だけ書く。成功なら `raw/<stem>.md` に変換した JSON、`raw/<stem>.result.txt` に元の Markdown。失敗なら `raw/<stem>.md` に「実行担当の最終回答なし (失敗した試行: <理由>)」を書き、混入のときは元の Markdown を `local/quarantine/` に置いて `tool_use` の入力の列を伏せる。認証情報の形の文字列 (result の本文・assistant・`tool_use`・`tool_result`・起動の stderr のどこか) に当たったときは、元の Markdown をどこにも置かず、`local/` の stream-json と stderr の中身も消す。利用者の設定のファイルを読めないときは「混入の確認ができない」の失敗にする。最後に `scripts/redact-local-paths.py` を通し、使い捨ての一時ディレクトリを消す。
+抽出のブロックが確かめること (どれかに当たれば失敗した試行。理由は「失敗の理由」の行に書く): 起動したこと、`result` があり `is_error` が `false` で `subtype` が `success`、stream-json に壊れた行が無い (切れた最後の1行は許す)、init の版・起動のフラグと settings の sha256 が `<eval-root>/code-review-version` (その `<eval-root>` で最初にすべての確認を通った試行が書く) と同じ (違えば exit 2)、init の `cwd` が使い捨てのリポジトリ・`mcp_servers` が空・`plugins` が下の組み込みの一覧と同じ集合 (または、その一覧に `cc-plugin-easel` を1つだけ足した集合。2.1.336 の一部の試行にだけ出るため、#287) で、どれも `builtin` (違えば、やり直しても変わらないので exit 2)、`modelUsage` のモデルが `<model>` の1つだけ、`total_cost_usd` が `<budget>` 未満、すべての `tool_use` (サブエージェントの分を含む) のツール名が Read・Grep・Glob・Bash・Agent (Task) のどれかで、Read・Grep・Glob のパスが使い捨てのリポジトリの中、Bash は `|`・`;`・`&&`・`||` で分けた各部分が下の許す一覧に入り、`$`・バッククォート・改行・リダイレクト (`2>/dev/null` だけは許す)・`&`・括弧 (find の引数の `\(`・`\)` だけは許す) を含まず、パスに当たる引数の realpath が使い捨てのリポジトリの中、変換器が受け入れる (exit 1 は「変換できない」の失敗。0・1 以外は変換器自身の不具合で exit 2)、利用者の設定の混入が無い (設計6章の手順4。照らすのは result の本文と assistant の `text` と `tool_use` の入力で、空白と記号を除いて比べる。利用者のファイルの中身は記録に書かない)。`review_tool_usd` は、result があれば `modelUsage[*].costUSD` の合計と `total_cost_usd` の大きい方 (どちらも読めなければ下の推定)、result が無ければ (起動の記録が途中のままのものを含む) `<budget>` と「時間の上限の秒数 × 0.0086」の大きい方、起動しなかったら0 (設計6章の methods.md の「費用」)。記録は判定を終えてから一度だけ書く。成功なら `raw/<stem>.md` に変換した JSON、`raw/<stem>.result.txt` に元の Markdown。失敗なら `raw/<stem>.md` に「実行担当の最終回答なし (失敗した試行: <理由>)」を書き、混入のときは元の Markdown を `local/quarantine/` に置いて `tool_use` の入力の列を伏せる。認証情報の形の文字列 (result の本文・assistant・`tool_use`・`tool_result`・起動の stderr のどこか) に当たったときは、元の Markdown をどこにも置かず、`local/` の stream-json と stderr の中身も消す。利用者の設定のファイルを読めないときは「混入の確認ができない」の失敗にする。最後に `scripts/redact-local-paths.py` を通し、使い捨ての一時ディレクトリを消す。
 
 ```bash
 # eval impl code-review extract: <run>/local/<stem>.{jsonl,launch.json} -> <run>/raw/<stem>.md, .meta.md and .result.txt, then remove the throwaway repository
@@ -1165,6 +1165,7 @@ home = os.path.expanduser("~")
 USD_PER_SECOND = 0.0086  # the highest observed rate (o71) in tests/eval/results/2026-12-01-code-review-probe.md (P4)
 PLUGINS = {"cc-plugin-sec-default", "cc-plugin-agents-md", "cc-plugin-telemetry", "cc-plugin-privacy",
            "cc-plugin-plugin-authoring", "cc-plugin-verbs"}  # measured on 2.1.333 with this launch; change with the version
+OPTIONAL_PLUGINS = {"cc-plugin-easel"}  # in some 2.1.336 trials only (an intermittent rollout, #287): allowed on top of PLUGINS
 TOOLS = {"Read", "Grep", "Glob", "Bash", "Agent", "Task"}
 OPERATORS = {"|", ";", "&&", "||"}
 ONE_REV = r"(?:[0-9a-f]{4,40}|HEAD(?:~[0-9]+)?)"
@@ -1460,7 +1461,7 @@ if result is not None and failure is None:
         stop = "init の cwd が使い捨てのリポジトリではない"
     elif init.get("mcp_servers") != []:
         stop = "init の mcp_servers が空ではない"
-    elif names != PLUGINS or not builtin:
+    elif names not in (PLUGINS, PLUGINS | OPTIONAL_PLUGINS) or not builtin:
         stop = "init の plugins が組み込みの一覧と違う (版を変えたなら、このブロックの一覧を直して凍結し直す)"
     elif list(usage) != [model]:
         failure = f"モデル不一致 (期待 {model} / modelUsage {', '.join(usage) or 'なし'})"

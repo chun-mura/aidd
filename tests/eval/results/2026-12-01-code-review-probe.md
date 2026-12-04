@@ -248,3 +248,9 @@ U4 の先行確認 (Java の欠陥ありケース2件 × 1試行、Claude Code 2
 どの形も、引数が使い捨てのリポジトリの外を読むものは無かった (`/dev/null` はリダイレクトの書き先)。
 
 所有者の決定 (2026-12-04): 次の6つを、1つ目の追補と同じく狭く許す (読み取りを止めるのはサンドボックスで、この検査は事後の確認)。`git -C <パス>` は `<パス>` が使い捨てのリポジトリそのものになるときだけで、続くサブコマンドは今の許す一覧 (`diff`・`log`・`ls-files`・下の `show` など) で照らす。`git show <rev>:<path>` は `<rev>` が16進の SHA か ref の名前、`<path>` が `..` の成分を含まない相対パスのときだけ (git のオブジェクトを読み、ファイルを読まない)。`head -<数>`・`head -n <数>` は `tail` と同じ扱い (ファイルを渡すならリポジトリの中だけ)。`sed` は `-n` が必須で、スクリプトは1行か行の範囲に `p` を付けたもの1つだけ (`-i`・ほかのオプション・`w`・`e`・`r` は不可)、ファイルはリポジトリの中だけ。`find` は `-prune`・`-print` と、引数としてエスケープした `\(`・`\)` を許す (`-exec`・`-execdir`・`-delete`・`-ok`・`-fprint*` は不可、起点はリポジトリの中。ほかのコマンドの括弧は不可のまま)。リダイレクトは `2>/dev/null` だけを許し、ほかのリダイレクトは不可のまま。`python3` (pytest・`-c` など、リポジトリのコードを実行するもの) は許さない。その試行は失敗の試行のままで、skill のとおりやり直しに回る。
+
+## 追補 3 (2026-12-04、#286・#287): init の `plugins` に断続的に出る `cc-plugin-easel`
+
+code-review-high の本実行 (2.1.336) が、`shared/range-control` の t3 の抽出で「init の plugins が組み込みの一覧と違う」として測定を止めた (exit 2)。この試行の init の `plugins` には、組み込みの一覧 (`cc-plugin-sec-default`・`cc-plugin-agents-md`・`cc-plugin-telemetry`・`cc-plugin-privacy`・`cc-plugin-plugin-authoring`・`cc-plugin-verbs`) に加えて `cc-plugin-easel` (source `cc-plugin-easel@builtin`、path `builtin`) があった。同じケースの t1・t2 と、2つの先行確認は、同じ 2.1.336 のバイナリ・同じ起動のフラグと settings の sha256 で起動していて、easel は無かった。v3 (2026-11-30) でも easel は一部の試行にだけ出ていた。U0 の 2.1.333 で easel が無かったこと (#287 の組み込みのプラグインの一覧の違い) と合わせ、版の違いではなく、サーバー側の断続的な配信 (rollout) とみなした。
+
+所有者の決定 (2026-12-04): 抽出は、init の `plugins` の名前の集合が組み込みの一覧と同じか、その一覧に `cc-plugin-easel` を1つだけ足した集合のときに通す。どの場合も、すべてのプラグインが path `builtin`・source `<名前>@builtin` であることを求める。ほかのプラグインの追加・組み込みの一覧の欠け・builtin でない source の easel は、今までどおり測定を止める (exit 2)。どちらの形だったかは、試行ごとの `.meta.md` の「プラグイン (init)」の行に残る。
