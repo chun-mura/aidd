@@ -1,0 +1,15 @@
+47278f1c138b7964adf4206144e067b7316202add7a6c6cb196c13a1b2c4b495  local/cpp-gym-visit-count-claude-fable-5-2-t1.jsonl
+593ea426ea2b74c85a0589d03ba5e7e6ac4ea560da0c742f47a24893f4da4168  local/cpp-gym-visit-count-claude-fable-5-2-t2.jsonl
+764b3f256f85ee0d2f29dd1f04a72b597e34c2af4bc3a66012f3f344f48181e7  local/cpp-gym-visit-count-claude-fable-5-2-t3.jsonl
+62e5531a1addcbfe4531307b26d000248c57d3cd82d88fd0a233ee8b25c72338  local/cpp-gym-visit-count-claude-opus-5-5-t1.jsonl
+85d42b5b4a5bb1da42c807fe12f086d99fb4313d8d2f220323ec28a4f3564382  local/cpp-gym-visit-count-claude-opus-5-5-t2.jsonl
+fc968f655cdfa2dace3b413dbcdaa4baf73254b2ec7070db4b13e3244cdc916e  local/cpp-gym-visit-count-claude-opus-5-5-t3.jsonl
+dc9415b558776bd1b85d1473de4600081e20e54b39b0fcf0d634f8b90ff8253c  local/cpp-gym-visit-count-codex-t1.jsonl
+aab762323f29ef2dde71c5d60425bd3789f16a391b8ca3ff375cb9ede8b2abad  local/cpp-gym-visit-count-codex-t1.last.txt
+1aa26269eb1cc57f86b235a03cda53c004edb5b1e9fc99d4da4f00843293d721  local/cpp-gym-visit-count-codex-t1.stderr.txt
+b2a9e169bba437a5b25c2acf23902d4afd7b0689838edf1c0a1397febe0f79e3  local/cpp-gym-visit-count-codex-t2.jsonl
+523ec2924466fb2c6b39c1945d41419d534d70e6e97c38561a5ad1cbd1523c3c  local/cpp-gym-visit-count-codex-t2.last.txt
+1aa26269eb1cc57f86b235a03cda53c004edb5b1e9fc99d4da4f00843293d721  local/cpp-gym-visit-count-codex-t2.stderr.txt
+698ef5e88551885819a9c5dbc8e517c5d4750f977a10fe1f99ffa7008a080c9a  local/cpp-gym-visit-count-codex-t3.jsonl
+5f9514e49854c42d24a4c62d22abb217b876c3d46a3b4327083d58bcfd7b8a69  local/cpp-gym-visit-count-codex-t3.last.txt
+1aa26269eb1cc57f86b235a03cda53c004edb5b1e9fc99d4da4f00843293d721  local/cpp-gym-visit-count-codex-t3.stderr.txt

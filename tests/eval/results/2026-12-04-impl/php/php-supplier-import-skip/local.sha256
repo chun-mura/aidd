@@ -1,0 +1,15 @@
+13ae1a57e8d787504ba11c661417198bc0f2d9c3855655e0fab65f9e5cee5e97  local/php-supplier-import-skip-claude-fable-5-2-t1.jsonl
+f3d436016a1a750d4d4990d95722f3d9ffbe798dd51c6f3ef258f111d908e911  local/php-supplier-import-skip-claude-fable-5-2-t2.jsonl
+057582544159c8c0709b3ff848e79824e3e442d87cf84315f73aa95ee0484bbd  local/php-supplier-import-skip-claude-fable-5-2-t3.jsonl
+58d15e817485ddf85c10aa516d6f3a7a7edc03af40c7af2f4c8eaaf6fcdb3f04  local/php-supplier-import-skip-claude-opus-5-5-t1.jsonl
+511a49a82b465095b19745c3c14130b153a31c941c29ad98ba87473fbe4ba4dd  local/php-supplier-import-skip-claude-opus-5-5-t2.jsonl
+9f5f5eed44a3e200cce4ae1da8531b273263f53991e4e6d20d27739505a63686  local/php-supplier-import-skip-claude-opus-5-5-t3.jsonl
+5b750c70f3c1c2a2d64ba86f47f906f7bd2d4884bf2d702b07323af72fb43312  local/php-supplier-import-skip-codex-t1.jsonl
+6271107df8145473c707ca974311a042b49120fd6695503c40a933e249d34b60  local/php-supplier-import-skip-codex-t1.last.txt
+1aa26269eb1cc57f86b235a03cda53c004edb5b1e9fc99d4da4f00843293d721  local/php-supplier-import-skip-codex-t1.stderr.txt
+65308017467db6458be9101cbbc73cb1591afb38f3a88109b0eb07e22ad1fb6a  local/php-supplier-import-skip-codex-t2.jsonl
+ad6934eedb30888ba9183cde75b742ee48f08ca8f7fb35a5d33b3f40cedf99bf  local/php-supplier-import-skip-codex-t2.last.txt
+1aa26269eb1cc57f86b235a03cda53c004edb5b1e9fc99d4da4f00843293d721  local/php-supplier-import-skip-codex-t2.stderr.txt
+e5232be943bcf373df5d79d32075048d9683a78572b24e543a10fc3905be0b6b  local/php-supplier-import-skip-codex-t3.jsonl
+2273e64add45c76bedcc8d315fbfedd1f69cd07e5a4cf8816efddfe2074f64fd  local/php-supplier-import-skip-codex-t3.last.txt
+1aa26269eb1cc57f86b235a03cda53c004edb5b1e9fc99d4da4f00843293d721  local/php-supplier-import-skip-codex-t3.stderr.txt

@@ -1,0 +1,15 @@
+dead40c459755f77d90861dc95478e02b4374f209169dd88139eaccdae1861c7  local/csharp-opening-hours-control-claude-fable-5-2-t1.jsonl
+14e77a1ea3c9898cd5b3f989b63a49f40acbd1a75c90b2c27231dd7fab962240  local/csharp-opening-hours-control-claude-fable-5-2-t2.jsonl
+7888c761f174cf8bafa2fe6a07cdb03cb5d476c9afceb5470f84001cf4cd05af  local/csharp-opening-hours-control-claude-fable-5-2-t3.jsonl
+4b5ddebafed8d2a2bb3e89f890c6289bacdb580381a628240d39b69d1eb45596  local/csharp-opening-hours-control-claude-opus-5-5-t1.jsonl
+eafaee0f68b2acc268f38ace580f299b91fc3f85b80a59ab0bc7f8beab46b131  local/csharp-opening-hours-control-claude-opus-5-5-t2.jsonl
+560caf423d9a0612ea58caeedf8622640885e341bfbded33caab8ef8a8fd3995  local/csharp-opening-hours-control-claude-opus-5-5-t3.jsonl
+61a6a919310ce1440c5b87db01451825e9f53b135a5c67eb770f62e32b6b2ecd  local/csharp-opening-hours-control-codex-t1.jsonl
+205e508becf4d35b34a8dacfd270e404fe116de2186101b239370e9daa699ee5  local/csharp-opening-hours-control-codex-t1.last.txt
+1aa26269eb1cc57f86b235a03cda53c004edb5b1e9fc99d4da4f00843293d721  local/csharp-opening-hours-control-codex-t1.stderr.txt
+6e4e2216e350178e0fb5948d54c914ce3863364b7659591f2707fd2239b378ca  local/csharp-opening-hours-control-codex-t2.jsonl
+b46f8c0ee5bf11db0ce7867944d7774273dc4c6376a43cbb957955d506839299  local/csharp-opening-hours-control-codex-t2.last.txt
+1aa26269eb1cc57f86b235a03cda53c004edb5b1e9fc99d4da4f00843293d721  local/csharp-opening-hours-control-codex-t2.stderr.txt
+e39139ed973b0da00d4493cfdb5b210caf676f2a24db702b31e41428d64559e1  local/csharp-opening-hours-control-codex-t3.jsonl
+463e17c1f52973aa02c52d2c59a9b1b3cc39464af6c9ccb53ced3d38c5e12a0f  local/csharp-opening-hours-control-codex-t3.last.txt
+1aa26269eb1cc57f86b235a03cda53c004edb5b1e9fc99d4da4f00843293d721  local/csharp-opening-hours-control-codex-t3.stderr.txt

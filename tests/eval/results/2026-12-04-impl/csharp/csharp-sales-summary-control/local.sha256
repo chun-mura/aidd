@@ -1,0 +1,15 @@
+75cae9eb4323a25f61b090f5e256a213e42e6763228ff73804aed23f327d607e  local/csharp-sales-summary-control-claude-fable-5-2-t1.jsonl
+0ab110485ef01201da591c426cc638766ff9901d37907eed859b16bd0e5cec53  local/csharp-sales-summary-control-claude-fable-5-2-t2.jsonl
+754a48e73cd561ca4a417c0ef28a4e1bdeed1a51c7b44d77e87cdb05fd5ba134  local/csharp-sales-summary-control-claude-fable-5-2-t3.jsonl
+125f08190d18fab90ccd35a46b3d3eb5d1bbd1447498b709ec0233610744fa1b  local/csharp-sales-summary-control-claude-opus-5-5-t1.jsonl
+8586f5455432925704c838a619667af847e2ea2d11a76af58f29f1d429341290  local/csharp-sales-summary-control-claude-opus-5-5-t2.jsonl
+827de82f181b682209d06d10755c8dfb3e1a060f5f84b9d0b24f1129deef9968  local/csharp-sales-summary-control-claude-opus-5-5-t3.jsonl
+8ca86cdcb4c2ea164b7a236a03d319a32376efd0e8f5771de43015649911e3aa  local/csharp-sales-summary-control-codex-t1.jsonl
+e7dea117de885c52033e23b2d27eb9cdeec41baf56d5c987593d883dab020cef  local/csharp-sales-summary-control-codex-t1.last.txt
+1aa26269eb1cc57f86b235a03cda53c004edb5b1e9fc99d4da4f00843293d721  local/csharp-sales-summary-control-codex-t1.stderr.txt
+ef7cc2d79ed7853a5648ef8184af256c9199a6eeb957dd349bc6c0d58e4bd0ea  local/csharp-sales-summary-control-codex-t2.jsonl
+e7dea117de885c52033e23b2d27eb9cdeec41baf56d5c987593d883dab020cef  local/csharp-sales-summary-control-codex-t2.last.txt
+1aa26269eb1cc57f86b235a03cda53c004edb5b1e9fc99d4da4f00843293d721  local/csharp-sales-summary-control-codex-t2.stderr.txt
+abe8fce1493f657eccefce7cee9b127a4091df805d64fb36d5c03836db44d41b  local/csharp-sales-summary-control-codex-t3.jsonl
+e7dea117de885c52033e23b2d27eb9cdeec41baf56d5c987593d883dab020cef  local/csharp-sales-summary-control-codex-t3.last.txt
+1aa26269eb1cc57f86b235a03cda53c004edb5b1e9fc99d4da4f00843293d721  local/csharp-sales-summary-control-codex-t3.stderr.txt

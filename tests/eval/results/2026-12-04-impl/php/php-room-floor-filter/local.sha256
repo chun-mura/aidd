@@ -1,0 +1,15 @@
+35c019c0bb80e3d04e0af61f19595d9c2e4ab651bd7b002d3bb59cca72d6c8e5  local/php-room-floor-filter-claude-fable-5-2-t1.jsonl
+7ea4888db9f8b30d02979281641d1b4b69435478522c5879161f9aa0e2744215  local/php-room-floor-filter-claude-fable-5-2-t2.jsonl
+49d6f9b08f14fc6da0eee580456d781d7773631b6d572d0ae0701a7080f18258  local/php-room-floor-filter-claude-fable-5-2-t3.jsonl
+d3c39e706aa03a813eb813983d96b0f89dc9fd95b4b92b15765b2fa2cc82f540  local/php-room-floor-filter-claude-opus-5-5-t1.jsonl
+54fda25e116ff35d6360ef8f165065aca3cc671155026074a8ee2595b457c90c  local/php-room-floor-filter-claude-opus-5-5-t2.jsonl
+17775cdf3af75e861a589791c3918e4e96a7e9ce70813d96d3ab7f9c2041551e  local/php-room-floor-filter-claude-opus-5-5-t3.jsonl
+ef0904955c58eb492a7e22362b8daaff6cf11c451b03080fcfb3c15ad5e72b4c  local/php-room-floor-filter-codex-t1.jsonl
+f56dd225eea0d4329e53cbc27113d945b6de8f2606730e9212cd1e16042af9cf  local/php-room-floor-filter-codex-t1.last.txt
+1aa26269eb1cc57f86b235a03cda53c004edb5b1e9fc99d4da4f00843293d721  local/php-room-floor-filter-codex-t1.stderr.txt
+13d6a53ed2a2585f4d07cf88c8f5d3ff215268d07df0b8c81659e13cc7f4be82  local/php-room-floor-filter-codex-t2.jsonl
+8b666554b76d0d3dac7458760a1501c9cf7c6498179de9fea0e295718e6abab5  local/php-room-floor-filter-codex-t2.last.txt
+1aa26269eb1cc57f86b235a03cda53c004edb5b1e9fc99d4da4f00843293d721  local/php-room-floor-filter-codex-t2.stderr.txt
+22c6b194d54719eef1f5f41ce17937c6722518855104f9775eb3cbfb6471175f  local/php-room-floor-filter-codex-t3.jsonl
+c69b60698bbb05e539572e4e8ae59fc77656585ad6b63a40614cf2b4f16fa3de  local/php-room-floor-filter-codex-t3.last.txt
+1aa26269eb1cc57f86b235a03cda53c004edb5b1e9fc99d4da4f00843293d721  local/php-room-floor-filter-codex-t3.stderr.txt

@@ -1,0 +1,15 @@
+b3e8fd278bc955376af09a005af188451ee8bbdfb9aa878bd177398eccf92ac6  local/js-format-control-claude-fable-5-2-t1.jsonl
+8ddbc011514a5b14fbc5a5554726a11dc9f6b9554d328d7c326c26ab43fcca18  local/js-format-control-claude-fable-5-2-t2.jsonl
+8363138aff1e378f130876708ebd50c5c656177d7f5e9b238a49b481098611fc  local/js-format-control-claude-fable-5-2-t3.jsonl
+a29b2a645dfee209ee7e5df70d5c46d4c3aa30479950a21cc7eaf55f36c2740d  local/js-format-control-claude-opus-5-5-t1.jsonl
+0045aae66bad470be91c87689e1b6906369fda080b8548aa6c0f0c36f4ed4d6b  local/js-format-control-claude-opus-5-5-t2.jsonl
+1567c0731842619faa4b6de57f25e9b07c62fcc3b67596eee967ea858952058e  local/js-format-control-claude-opus-5-5-t3.jsonl
+e9cc191553af8cb5cb35e6c8e472f58a4bf4889fb13cd41bae982b2004f474e2  local/js-format-control-codex-t1.jsonl
+e7dea117de885c52033e23b2d27eb9cdeec41baf56d5c987593d883dab020cef  local/js-format-control-codex-t1.last.txt
+1aa26269eb1cc57f86b235a03cda53c004edb5b1e9fc99d4da4f00843293d721  local/js-format-control-codex-t1.stderr.txt
+931f59b06bfa5c49316f96909934fb8a20e4789b74c95202959fb8b1670a819c  local/js-format-control-codex-t2.jsonl
+e7dea117de885c52033e23b2d27eb9cdeec41baf56d5c987593d883dab020cef  local/js-format-control-codex-t2.last.txt
+1aa26269eb1cc57f86b235a03cda53c004edb5b1e9fc99d4da4f00843293d721  local/js-format-control-codex-t2.stderr.txt
+a6be7e07897400822e410ad1823004dc98cd40e494639e74df02a13679817991  local/js-format-control-codex-t3.jsonl
+e7dea117de885c52033e23b2d27eb9cdeec41baf56d5c987593d883dab020cef  local/js-format-control-codex-t3.last.txt
+1aa26269eb1cc57f86b235a03cda53c004edb5b1e9fc99d4da4f00843293d721  local/js-format-control-codex-t3.stderr.txt

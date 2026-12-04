@@ -1,0 +1,15 @@
+e20d222a80b56f0286b0928537072a4561680df81e2a2c4d414457a6a5bc3733  local/go-checksum-workers-control-claude-fable-5-2-t1.jsonl
+838d781216cf213634b8b876a97f645b73273b39b8f371ee2c5c77532721b60e  local/go-checksum-workers-control-claude-fable-5-2-t2.jsonl
+5b3f4befd02ca6965bb15a9148cedc70bf212650777569592d9c004bb2dbe5fb  local/go-checksum-workers-control-claude-fable-5-2-t3.jsonl
+59b8773ca312678c54a6487e5464ef9c97116f77fa3cf64e3c117b6b0d10e4cb  local/go-checksum-workers-control-claude-opus-5-5-t1.jsonl
+746e9c2374fcc462fb526c1694e0aa31fa3b9cd3794a16200f489099609824b6  local/go-checksum-workers-control-claude-opus-5-5-t2.jsonl
+ca0422feed0ba581014d8b908b0dfe6aefd8fe24db89c642d18e8e1ca6c6e869  local/go-checksum-workers-control-claude-opus-5-5-t3.jsonl
+0f37b2903a3a5c560654df09b84f4e9f6e99f7fde8c9531dbf22e637272c2508  local/go-checksum-workers-control-codex-t1.jsonl
+e7dea117de885c52033e23b2d27eb9cdeec41baf56d5c987593d883dab020cef  local/go-checksum-workers-control-codex-t1.last.txt
+1aa26269eb1cc57f86b235a03cda53c004edb5b1e9fc99d4da4f00843293d721  local/go-checksum-workers-control-codex-t1.stderr.txt
+bfda8b7fe4008d6823791cb00c8d9d4287d1247fb9ec03f5fd96dc4f3d995ed7  local/go-checksum-workers-control-codex-t2.jsonl
+e7dea117de885c52033e23b2d27eb9cdeec41baf56d5c987593d883dab020cef  local/go-checksum-workers-control-codex-t2.last.txt
+1aa26269eb1cc57f86b235a03cda53c004edb5b1e9fc99d4da4f00843293d721  local/go-checksum-workers-control-codex-t2.stderr.txt
+4f8676c1fd436f9525723cb76c326e140f60fa32d71cde2d1a0385898ab4bf93  local/go-checksum-workers-control-codex-t3.jsonl
+e7dea117de885c52033e23b2d27eb9cdeec41baf56d5c987593d883dab020cef  local/go-checksum-workers-control-codex-t3.last.txt
+1aa26269eb1cc57f86b235a03cda53c004edb5b1e9fc99d4da4f00843293d721  local/go-checksum-workers-control-codex-t3.stderr.txt
