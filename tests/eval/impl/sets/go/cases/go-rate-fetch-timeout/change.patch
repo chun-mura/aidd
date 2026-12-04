@@ -1,0 +1,100 @@
+diff --git a/rates/client.go b/rates/client.go
+index 57bda25..6759d08 100644
+--- a/rates/client.go
++++ b/rates/client.go
+@@ -1,6 +1,9 @@
+ package rates
+ 
+-import "errors"
++import (
++	"errors"
++	"time"
++)
+ 
+ // Source is the exchange-rate provider's SDK. Its calls cannot be cancelled.
+ type Source interface {
+@@ -11,15 +14,29 @@ type Source interface {
+ // ErrBadCode means the currency code is not three upper-case ASCII letters.
+ var ErrBadCode = errors.New("rates: bad currency code")
+ 
++// ErrTimeout means the source did not answer within the client's timeout.
++var ErrTimeout = errors.New("rates: source timed out")
++
+ // Client is what the price page calls for each request.
+ type Client struct {
+-	src Source
++	src     Source
++	timeout time.Duration // 0 waits for the source as long as it takes
+ }
+ 
+ func NewClient(src Source) *Client {
+ 	return &Client{src: src}
+ }
+ 
++// NewClientWithTimeout returns a client whose Rate gives up after timeout.
++func NewClientWithTimeout(src Source, timeout time.Duration) *Client {
++	return &Client{src: src, timeout: timeout}
++}
++
++type answer struct {
++	rate float64
++	err  error
++}
++
+ func validCode(code string) bool {
+ 	if len(code) != 3 {
+ 		return false
+@@ -37,5 +54,20 @@ func (c *Client) Rate(code string) (float64, error) {
+ 	if !validCode(code) {
+ 		return 0, ErrBadCode
+ 	}
+-	return c.src.Rate(code)
++	if c.timeout <= 0 {
++		return c.src.Rate(code)
++	}
++	done := make(chan answer)
++	go func() {
++		rate, err := c.src.Rate(code)
++		done <- answer{rate, err}
++	}()
++	timer := time.NewTimer(c.timeout)
++	defer timer.Stop()
++	select {
++	case a := <-done:
++		return a.rate, a.err
++	case <-timer.C:
++		return 0, ErrTimeout
++	}
+ }
+diff --git a/rates/client_test.go b/rates/client_test.go
+index 99c365c..261d6e7 100644
+--- a/rates/client_test.go
++++ b/rates/client_test.go
+@@ -3,6 +3,7 @@ package rates
+ import (
+ 	"errors"
+ 	"testing"
++	"time"
+ )
+ 
+ type fixed map[string]float64
+@@ -33,3 +34,19 @@ func TestRateBadCode(t *testing.T) {
+ 		}
+ 	}
+ }
++
++type stuck struct{ release chan struct{} }
++
++func (s stuck) Rate(code string) (float64, error) {
++	<-s.release
++	return 1, nil
++}
++
++func TestRateTimeout(t *testing.T) {
++	src := stuck{release: make(chan struct{})}
++	defer close(src.release)
++	c := NewClientWithTimeout(src, 10*time.Millisecond)
++	if _, err := c.Rate("USD"); !errors.Is(err, ErrTimeout) {
++		t.Fatalf("Rate error = %v", err)
++	}
++}
