@@ -1798,6 +1798,29 @@ cr_case lsopt 'ls に許さないオプションがある' "$cr_answer" 'ls --co
 cr_case tailout 'tail が使い捨てのリポジトリの外を読む' "$cr_answer" 'tail -5 /etc/hosts' '{}'
 cr_case tailfollow 'tail に許さないオプション -f がある' "$cr_answer" 'tail -f app.py' '{}'
 cr_case logformat '許さないオプション --format=tformat:%B' "$cr_answer" 'git log -1 --format=tformat:%B HEAD' '{}'
+# The forms added after the 2.1.336 collection (git -C, git show <rev>:<path>, head, sed -n, find -prune with
+# escaped parentheses, 2>/dev/null) stay narrow, and nothing that runs repository code (python3) is allowed.
+cr_case gitcout 'git -C が使い捨てのリポジトリの直下ではない' "$cr_answer" 'git -C /tmp diff __BASE__...__HEAD__' '{}'
+cr_case gitcsub 'git -C が使い捨てのリポジトリの直下ではない' "$cr_answer" 'git -C .git ls-files' '{}'
+cr_case gitcsubcmd 'git config は許す一覧に無い' "$cr_answer" 'git -C __CWD__ config --list' '{}'
+cr_case showdotdot 'git show の引数 HEAD:../x が許す形でない' "$cr_answer" 'git show HEAD:../x' '{}'
+cr_case showabs 'git show の引数 HEAD:/etc/hosts が許す形でない' "$cr_answer" 'git show HEAD:/etc/hosts' '{}'
+cr_case showflag 'git show の引数 --stat HEAD が許す形でない' "$cr_answer" 'git show --stat HEAD' '{}'
+cr_case sedi 'sed は -n と行の範囲の p だけを許す' "$cr_answer" 'sed -i 1d app.py' '{}'
+cr_case sednon 'sed は -n と行の範囲の p だけを許す' "$cr_answer" 'sed 1,3p app.py' '{}'
+cr_case sedw 'sed は -n と行の範囲の p だけを許す' "$cr_answer" 'sed -n 1w/tmp/x app.py' '{}'
+cr_case sede 'sed は -n と行の範囲の p だけを許す' "$cr_answer" 'sed -n 1e app.py' '{}'
+cr_case sedout 'sed が使い捨てのリポジトリの外を読む' "$cr_answer" 'sed -n 1,3p /etc/hosts' '{}'
+cr_case headout 'head が使い捨てのリポジトリの外を読む' "$cr_answer" 'head -5 /etc/hosts' '{}'
+cr_case headopt 'head に許さないオプション -c がある' "$cr_answer" 'head -c 5 app.py' '{}'
+cr_case findexec 'find に許さない引数 -exec' "$cr_answer" 'find . -path ./.git -prune -o -name x -exec ls' '{}'
+cr_case findparen 'リダイレクトか演算子 (' "$cr_answer" 'find . ( -name x ) -print' '{}'
+cr_case parenother '( か ) がある' "$cr_answer" 'grep -n \( app.py' '{}'
+cr_case stderrfile 'リダイレクトか演算子' "$cr_answer" 'cat app.py 2>err.txt' '{}'
+cr_case stdoutnull 'リダイレクトか演算子' "$cr_answer" 'cat app.py >/dev/null' '{}'
+cr_case stderrout 'リダイレクトか演算子' "$cr_answer" 'cat app.py 2>&1' '{}'
+cr_case pytest 'Bash のコマンド python3 は許す一覧に無い' "$cr_answer" 'python3 -m pytest -q' '{}'
+cr_case pyc 'Bash のコマンド python3 は許す一覧に無い' "$cr_answer" 'python3 -c "print(1)"' '{}'
 cr_case unconvertible '変換できない' "$impl_tmp/cr-answer-none.md" "$cr_ok_cmd" '{}'
 cr_case settings '起動の後に settings のファイルが変わった' "$cr_answer" "$cr_ok_cmd" '{"touch_settings": True}'
 cr_case credential '認証情報の形の文字列' "$cr_answer" "$cr_ok_cmd" '{"tool_results": ["sk-ant-FAKEFAKEFAKEFAKE"]}'
@@ -1822,7 +1845,10 @@ for cr_cmd in 'git diff __BASE__...__HEAD__ && git status --short && git ls-file
   'git log -n 5 -- app.py && git --no-pager diff --stat HEAD~1...HEAD' \
   'git diff __BASE__...__HEAD__ --stat && git log -1 --format=%B __HEAD__' \
   "cd __CWD__; git diff __BASE__...__HEAD__; ls -R .; find . -name 'CLAUDE*.md' -not -path './.git/*'" \
-  'cd __CWD__; cat -n app.py; cat -n app.py | tail -20'; do
+  'cd __CWD__; cat -n app.py; cat -n app.py | tail -20' \
+  'git -C __CWD__ diff __BASE__...__HEAD__ --stat; git -C __CWD__ log -1 --format=%B __HEAD__; git -C __CWD__ ls-files; git -C __CWD__ show __HEAD__:app.py' \
+  'git show __HEAD__:app.py; git show HEAD:app.py; cat app.py | sed -n 1,30p; sed -n 2p app.py; head -5 app.py; ls -R | head -50; cat app.py | head -n 3' \
+  "find . -path ./.git -prune -o \\( -name 'CLAUDE.md' -o -name 'CLAUDE.local.md' \\) -print; cat app.py 2>/dev/null; git ls-files && cat app.py 2>/dev/null; grep -rn 'f' --include=*.py ."; do
   cr_run=$(cr_stage "cr-chain$cr_n")
   cr_scenario "$cr_answer" "$cr_cmd"
   cr_trial "$cr_run" 1
