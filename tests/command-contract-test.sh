@@ -1318,10 +1318,10 @@ done
 # Language table rows: | <language> | `<set>` | `.<ext>`[・`.<ext>`...] | -> language<TAB>set<TAB>ext ext
 sed -nE 's/^\| ([^|`]+) \| `([a-z0-9-]+)` \| (`\.[a-z]+`(・`\.[a-z]+`)*) \|$/\1\t\2\t\3/p' "$impl_rubric" \
   | sed -e 's/`//g' -e 's/・/ /g' > "$impl_tmp/langs"
-for impl_set in python typescript javascript; do
+for impl_set in python typescript javascript java csharp cpp go; do
   awk -F'\t' -v s="$impl_set" '$2 == s { f = 1 } END { exit !f }' "$impl_tmp/langs" || { echo "rubric.md has no language table row for the set $impl_set" >&2; exit 1; }
 done
-impl_ar_langs=$(for impl_lang in Python TypeScript JavaScript; do
+impl_ar_langs=$(for impl_lang in Python TypeScript JavaScript Java C# C++ Go; do
   awk -F'\t' -v l="$impl_lang" '$1 == l { n = split($3, e, " "); s = ""; for (i = 1; i <= n; i++) s = s (i > 1 ? "・" : "") "`" e[i] "`"; print s " (" l ")" }' "$impl_tmp/langs"
 done | paste -sd '|' - | sed 's/|/・/g')
 grep -qF -- "差分で変わったコードのファイルがすべて $impl_ar_langs で、少なくとも1つある" "$repo_root/skills/autonomous-review/SKILL.md" \
