@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.128.0 (2026-12-04)
+
+- `autonomous-review`: `--reviewer claude` (既定のレビュー担当) が Claude Code 2.1.336 で毎回止まっていたのを直した (#287)。実機で出荷したブロックを動かすと、まず init の `plugins` に新しい組み込みのプラグイン `cc-plugin-verbs` があって `the session loaded plugins`、それを許すと `rate_limit_event` の新しいキー `written_at` で `an event the check does not know` で1で終わった。`cc-plugin-verbs` (2.1.332 には無く、2.1.333 の eval の先行確認と 2.1.336 で現れた) は、CLI に埋め込まれたマニフェストが `scan: {hooks: ["ui.verbs"], calls: []}`・`files: {}` で、スピナーの語句のフックだけを登録する (指示・ツール・ファイルの読み込みを足さない) ことを確かめてから、名前・`path: builtin`・`source: <名前>@builtin` の完全一致の許可リストに足した。`path: builtin` の形だけで通す案は、確かめていない組み込みを通すので採らない (設計書の「ほかの組み込みは通さない」を維持)。`written_at` (init・`rate_limit_event`・result に付く時刻の文字列) は、数だけのイベント `rate_limit_event` と `thinking_tokens` の許すキーに足した (`thinking_tokens` は実測で出ておらず、同じ形で付くと見込んだ)。直したブロックは 2.1.336 で `claude review: ok` で終わった。設計書 `docs/superpowers/specs/2026-11-29-autonomous-review-fresh-claude-reviewer-design.md` に実測と決定を書いた
+- `tests/autonomous-review-contract-test.sh`: 2.1.336 で実測した7つの組み込みのプラグインの一覧と、`written_at` の付いたイベントで `claude review: ok` になること、`cc-plugin-verbs` の名前でも `source` が `@inline` なら止まることを確かめる
+
 ## 0.127.0 (2026-12-04)
 
 - `eval impl`: 既製品 (`code-review-high`) の抽出が照らす Bash の許す一覧に、Claude Code 2.1.336 の `/code-review` が使う4つを足した (#286)。U4 の先行確認で、`git log -1 --format=%B <sha>`・`ls -R src test`・`cd <使い捨てのリポジトリ>;`・`… | tail -20` が U0 (2.1.333) の一覧に無く、全試行が失敗の試行になったため。所有者の決定 (2026-12-04) で観測した形だけを狭く許す: `git log` の `--format=` は `%` と英字の並びだけ、`ls` はオプション `-[1aRlF]+` と使い捨てのリポジトリの中のパス、`cd` は使い捨てのリポジトリそのものへの移動だけ (サブディレクトリは不可)、`tail` は `-<数>`・`-n <数>` とリポジトリの中のパス。読み取りを止めるのはサンドボックスで、この検査は事後の二重確認であることは変わらない。観測は `tests/eval/results/2026-12-01-code-review-probe.md` の追補に書いた。抽出のブロックは全セットの凍結に入るので、9セットを凍結し直す必要がある

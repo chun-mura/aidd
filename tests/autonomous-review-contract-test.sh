@@ -1543,6 +1543,12 @@ if mode == "builtin-unknown-name":  # built in, but not one measured and allowed
     init["plugins"].append({"name": "cc-plugin-other", "path": "builtin", "source": "cc-plugin-other@builtin"})
 if mode == "builtin-wrong-path":
     init["plugins"].append({"name": "x", "path": "/x", "source": "x@builtin"})
+if mode == "builtin-2.1.336":  # the list measured with Claude Code 2.1.336 on 2026-12-04 (#287)
+    init["plugins"] = [{"name": n, "path": "builtin", "source": n + "@builtin"} for n in (
+        "cc-plugin-sec-default", "cc-plugin-agents-md", "cc-plugin-telemetry", "cc-plugin-privacy",
+        "cc-plugin-plugin-authoring", "cc-plugin-verbs", "cc-plugin-easel")]
+if mode == "verbs-inline":  # an allowed name is still refused when a host, not the CLI, supplies it
+    init["plugins"].append({"name": "cc-plugin-verbs", "path": "builtin", "source": "cc-plugin-verbs@inline"})
 if mode == "builtin-nonstring-path":
     init["plugins"][0]["path"] = 1
 if mode == "noplugins":
@@ -1582,6 +1588,9 @@ if mode == "rate-extra":
     counts[0]["content"] = "DECOY"
 if mode == "thinking-extra":
     counts[1]["message"] = {"content": [{"type": "text", "text": "DECOY"}]}
+if mode == "written-at":  # 2.1.336 stamps init, rate_limit_event and result with written_at (measured 2026-12-04)
+    for e in (init, *counts, result):
+        e["written_at"] = "2026-12-04T08:27:09.946Z"
 thinking = {"type": "thinking", "thinking": "", "signature": "sig"}
 events = [init, *extra, *counts, {"type": "assistant", "message": {"content": [thinking, *uses]}},
           {"type": "user", "message": {"content": user}, "tool_use_result": {"type": "text"}}]
@@ -1655,6 +1664,22 @@ if grep -Evx -- 'PATH|HOME|USER|LOGNAME|SHELL|TERM|LANG|LC_.*|TMPDIR|CLAUDE_CONF
 fi
 grep -F -- 'claude -p --output-format stream-json' "$cr_run/reviewer-round1-command.txt"
 grep -Fx -- "cwd: $cr_snap" "$cr_run/reviewer-round1-command.txt"
+# the built-in plugins Claude Code 2.1.336 loads even with --safe-mode (#287)
+# the prose list and the block's set name the same plugins, so one is not changed without the other
+python3 - "$command_file" <<'PY'
+import re, sys
+text = open(sys.argv[1], encoding="utf-8").read()
+code = set(re.findall(r'"(cc-plugin-[a-z-]+)"', re.search(r"builtin = \{([^}]*)\}", text).group(1)))
+prose = set(re.findall(r"`(cc-plugin-[a-z-]+)`", re.search(r"組み込みのプラグイン \(([^)]*)\)", text).group(1).split("。")[0]))
+if not code or code != prose:
+    sys.exit(f"built-in plugins differ: block {sorted(code)}, prose {sorted(prose)}")
+PY
+cr_setup
+out=$(cr_exec builtin-2.1.336) || { echo "the claude review failed with the 2.1.336 built-in plugins: $out" >&2; exit 1; }
+[ "$(tail -n 1 <<<"$out")" = 'claude review: ok' ]
+cr_setup
+out=$(cr_exec written-at) || { echo "the claude review failed with written_at on the events: $out" >&2; exit 1; }
+[ "$(tail -n 1 <<<"$out")" = 'claude review: ok' ]
 # the model is recorded only when modelUsage names exactly the init model
 for mode in two-models other-model; do
   cr_setup
@@ -1666,7 +1691,7 @@ done
 for mode in exit1 abs-outside rel-escape home glob-abs grep-path upper bash tools cwd plugins noplugins perm \
   budget noresult notjson main-checkout glob-brace grep-brace input-list server-tool attachment image-result \
   orphan-result user-text other-system unknown-event assistant-doc host-plugin builtin-path-only \
-  permission-denied-event builtin-unknown-name builtin-wrong-path builtin-nonstring-path rate-extra thinking-extra; do
+  permission-denied-event builtin-unknown-name builtin-wrong-path builtin-nonstring-path verbs-inline rate-extra thinking-extra; do
   cr_setup
   if out=$(cr_exec "$mode"); then
     echo "the claude review passed with $mode: $out" >&2
