@@ -1285,6 +1285,8 @@ grep -F -- '承認した上限は `<eval-root>` 全体に掛かる (spend は、
 grep -F -- '版: 4 (設計 `docs/superpowers/specs/2026-12-01-eval-impl-v4-design.md`)' "$impl_rubric"
 grep -F -- '## 言語と拡張子の対応表' "$impl_rubric"
 grep -F -- 'シードの一致判定基準を満たす指摘は、同じ指摘がデコイの論点にも当たってもデコイに数えない' "$impl_rubric"
+grep -F -- 'シードとは別の主張としてデコイの論点も述べた指摘は、シードの検出とは別に、デコイにも数える' "$impl_rubric"
+grep -F -- 'とシードの一致判定基準が食い違うときは、一致判定基準で決める' "$impl_rubric"
 grep -F -- 'その言語のセットの対照すべてと、同じ結果ファイルに記録した `shared` の対照すべてを、全試行で正しく通過する' "$impl_rubric"
 grep -F -- 'ほかのセットの結果は、そのセットの候補に影響しない' "$impl_rubric"
 if grep -qF -- 'すべての対照ケース (種類・言語を問わない)' "$impl_rubric"; then
