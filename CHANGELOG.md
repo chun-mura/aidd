@@ -3,6 +3,7 @@
 ## 0.134.0 (2026-12-04)
 
 - `eval`: 生出力 (`tests/eval/results/<run-id>/`) をコミットせず手元にだけ置くようにした。既存の run ディレクトリを削除し、`.gitignore` で除外した。結果ファイル (`.md`) は残し、SHA256SUMS の sha256 で写しを照らす
+- `eval impl`: 所有者が閉じた方式「既製品」(`code-review-high`、`/code-review high`) を削除した (#322)。`methods.md` の行、`skills/eval/SKILL.md` の起動と抽出の2つのブロック、`scripts/code-review-findings.py` とそのテスト、`rubric.md` の既製品の規則、spend・parse・提案の前の検査の既製品の扱いを消した。凍結の対象から2つのブロックと変換器のハッシュを外したので、全9セットの `freeze.sha256` を作り直す
 
 ## 0.133.0 (2026-12-04)
 

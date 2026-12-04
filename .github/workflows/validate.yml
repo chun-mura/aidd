@@ -39,7 +39,6 @@ jobs:
         os: [ubuntu-latest, macos-latest]
         test:
           - autonomous-review-contract-test.sh
-          - code-review-findings-test.sh
           - codex-agents-contract-test.sh
           - command-contract-test.sh
           - consumer-path-leak-test.sh
