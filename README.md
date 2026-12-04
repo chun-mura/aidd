@@ -225,9 +225,3 @@ Claude Code に入れた aidd と、この Cursor 用プラグインは併用し
 5. **受動ドキュメント禁止**: セッション中に効かせたい知見は docs でなく skills (自動トリガ) か hooks (強制) にする
 6. **パイプライン変更時の評価**: `skills/design-review/SKILL.md`・`agents/refuter.md`・`agents/design-arbiter.md`・`agents/security-reviewer.md`・`agents/reviewer.md` のプロンプトを変更するリリースは、リリース前に `/aidd:eval` を実行し結果を `tests/eval/results/` に残す (退行の検知はこの記録の比較でのみ可能)
 7. **ローカルの絶対パスを書かない**: コミットするファイルにローカルの絶対パス (`/Users/<名前>/` など) を書かない。公開リポジトリで開発者のユーザー名が公開されるため。CI が `templates/check-local-paths.sh` (利用側に配る雛形と同じファイル) で検査する (手元でも `bash templates/check-local-paths.sh` で実行できる)。実行の記録のように、ローカルのパスやユーザー名が混ざる出力をコミットするときは、`python3 scripts/redact-local-paths.py <ファイル>` で伏せ、`--check` で残っていないことを確かめる (`/aidd:eval` は抽出と凍結の前にこれを使う)
-
-## 設計ドキュメント
-
-詳細な設計・運用ガイドは以下を参照:
-
-- `docs/superpowers/specs/2026-07-08-aidd-knowledge-base-design.md` — 全体設計、ディレクトリ構成、スコープの棲み分け
