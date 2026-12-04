@@ -1767,6 +1767,21 @@ cr_case budget '予算切れ' "$cr_answer" "$cr_ok_cmd" '{"cost": 1.0}'
 cr_case mcp 'mcp_servers が空ではない' "$cr_answer" "$cr_ok_cmd" '{"mcp": [{"name": "x"}]}' 1 2
 cr_case plugins 'plugins が組み込みの一覧と違う' "$cr_answer" "$cr_ok_cmd" '{"plugins": [{"name": "aidd", "path": "/x", "source": "aidd@aidd"}]}' 1 2
 cr_case notbuiltin 'plugins が組み込みの一覧と違う' "$cr_answer" "$cr_ok_cmd" '{"plugin_path": "/elsewhere"}' 1 2
+# cc-plugin-easel@builtin shows up in some 2.1.336 trials only (an intermittent rollout, #287): the fixed builtin set
+# with or without exactly that one plugin passes; easel from another source, another extra or a missing builtin stops.
+cr_run=$(cr_stage cr-easel-without)
+cr_scenario "$cr_answer" "$cr_ok_cmd" '{"plugins": [{"name": "cc-plugin-sec-default", "path": "builtin", "source": "cc-plugin-sec-default@builtin"}, {"name": "cc-plugin-agents-md", "path": "builtin", "source": "cc-plugin-agents-md@builtin"}, {"name": "cc-plugin-telemetry", "path": "builtin", "source": "cc-plugin-telemetry@builtin"}, {"name": "cc-plugin-privacy", "path": "builtin", "source": "cc-plugin-privacy@builtin"}, {"name": "cc-plugin-plugin-authoring", "path": "builtin", "source": "cc-plugin-plugin-authoring@builtin"}, {"name": "cc-plugin-verbs", "path": "builtin", "source": "cc-plugin-verbs@builtin"}]}'
+cr_trial "$cr_run" 1
+cr_expect easel-without 0 '"verdict"' "$cr_run" 1
+cr_run=$(cr_stage cr-easel-with)
+cr_scenario "$cr_answer" "$cr_ok_cmd" '{"plugins": [{"name": "cc-plugin-sec-default", "path": "builtin", "source": "cc-plugin-sec-default@builtin"}, {"name": "cc-plugin-agents-md", "path": "builtin", "source": "cc-plugin-agents-md@builtin"}, {"name": "cc-plugin-telemetry", "path": "builtin", "source": "cc-plugin-telemetry@builtin"}, {"name": "cc-plugin-privacy", "path": "builtin", "source": "cc-plugin-privacy@builtin"}, {"name": "cc-plugin-plugin-authoring", "path": "builtin", "source": "cc-plugin-plugin-authoring@builtin"}, {"name": "cc-plugin-verbs", "path": "builtin", "source": "cc-plugin-verbs@builtin"}, {"name": "cc-plugin-easel", "path": "builtin", "source": "cc-plugin-easel@builtin"}]}'
+cr_trial "$cr_run" 1
+cr_expect easel-with 0 '"verdict"' "$cr_run" 1
+grep -F 'cc-plugin-easel' "$cr_run/raw/demo-code-review-high-t1.meta.md"
+cr_case easelsource 'plugins が組み込みの一覧と違う' "$cr_answer" "$cr_ok_cmd" '{"plugins": [{"name": "cc-plugin-sec-default", "path": "builtin", "source": "cc-plugin-sec-default@builtin"}, {"name": "cc-plugin-agents-md", "path": "builtin", "source": "cc-plugin-agents-md@builtin"}, {"name": "cc-plugin-telemetry", "path": "builtin", "source": "cc-plugin-telemetry@builtin"}, {"name": "cc-plugin-privacy", "path": "builtin", "source": "cc-plugin-privacy@builtin"}, {"name": "cc-plugin-plugin-authoring", "path": "builtin", "source": "cc-plugin-plugin-authoring@builtin"}, {"name": "cc-plugin-verbs", "path": "builtin", "source": "cc-plugin-verbs@builtin"}, {"name": "cc-plugin-easel", "path": "/x", "source": "cc-plugin-easel@market"}]}' 1 2
+cr_case easelother 'plugins が組み込みの一覧と違う' "$cr_answer" "$cr_ok_cmd" '{"plugins": [{"name": "cc-plugin-sec-default", "path": "builtin", "source": "cc-plugin-sec-default@builtin"}, {"name": "cc-plugin-agents-md", "path": "builtin", "source": "cc-plugin-agents-md@builtin"}, {"name": "cc-plugin-telemetry", "path": "builtin", "source": "cc-plugin-telemetry@builtin"}, {"name": "cc-plugin-privacy", "path": "builtin", "source": "cc-plugin-privacy@builtin"}, {"name": "cc-plugin-plugin-authoring", "path": "builtin", "source": "cc-plugin-plugin-authoring@builtin"}, {"name": "cc-plugin-verbs", "path": "builtin", "source": "cc-plugin-verbs@builtin"}, {"name": "cc-plugin-easel", "path": "builtin", "source": "cc-plugin-easel@builtin"}, {"name": "cc-plugin-other", "path": "builtin", "source": "cc-plugin-other@builtin"}]}' 1 2
+cr_case extrabuiltin 'plugins が組み込みの一覧と違う' "$cr_answer" "$cr_ok_cmd" '{"plugins": [{"name": "cc-plugin-sec-default", "path": "builtin", "source": "cc-plugin-sec-default@builtin"}, {"name": "cc-plugin-agents-md", "path": "builtin", "source": "cc-plugin-agents-md@builtin"}, {"name": "cc-plugin-telemetry", "path": "builtin", "source": "cc-plugin-telemetry@builtin"}, {"name": "cc-plugin-privacy", "path": "builtin", "source": "cc-plugin-privacy@builtin"}, {"name": "cc-plugin-plugin-authoring", "path": "builtin", "source": "cc-plugin-plugin-authoring@builtin"}, {"name": "cc-plugin-verbs", "path": "builtin", "source": "cc-plugin-verbs@builtin"}, {"name": "cc-plugin-other", "path": "builtin", "source": "cc-plugin-other@builtin"}]}' 1 2
+cr_case missingbuiltin 'plugins が組み込みの一覧と違う' "$cr_answer" "$cr_ok_cmd" '{"plugins": [{"name": "cc-plugin-sec-default", "path": "builtin", "source": "cc-plugin-sec-default@builtin"}, {"name": "cc-plugin-agents-md", "path": "builtin", "source": "cc-plugin-agents-md@builtin"}, {"name": "cc-plugin-telemetry", "path": "builtin", "source": "cc-plugin-telemetry@builtin"}, {"name": "cc-plugin-privacy", "path": "builtin", "source": "cc-plugin-privacy@builtin"}, {"name": "cc-plugin-plugin-authoring", "path": "builtin", "source": "cc-plugin-plugin-authoring@builtin"}, {"name": "cc-plugin-easel", "path": "builtin", "source": "cc-plugin-easel@builtin"}]}' 1 2
 cr_case twomodels 'モデル不一致' "$cr_answer" "$cr_ok_cmd" '{"usage": {"claude-opus-5-5": {"costUSD": 0.05}, "claude-haiku-5-5": {"costUSD": 0.05}}}'
 cr_case othermodel 'モデル不一致' "$cr_answer" "$cr_ok_cmd" '{"usage": {"claude-haiku-5-5": {"costUSD": 0.05}}}'
 cr_case webfetch '許可リストに無いツール WebFetch' "$cr_answer" "$cr_ok_cmd" '{"tool": "WebFetch", "input": {"url": "https://example.com"}}'
@@ -1789,6 +1804,50 @@ cr_case keychain2 'Bash のコマンド security は許す一覧に無い' "$cr_
 cr_case catout 'cat が使い捨てのリポジトリの外を読む' "$cr_answer" 'cat ../../x' '{}'
 cr_case extdiff '許さないオプション --ext-diff' "$cr_answer" 'git diff --ext-diff __BASE__...__HEAD__' '{}'
 cr_case finddelete 'find に許さない引数 -delete' "$cr_answer" 'find . -name x -delete' '{}'
+# The commands added for 2.1.336 (U4 precheck) stay narrow: cd only to the repository itself, no ls/tail
+# outside it or with other options, and git log --format only with % and letters.
+cr_case cdout 'cd が使い捨てのリポジトリの直下ではない' "$cr_answer" 'cd /tmp; git ls-files' '{}'
+cr_case cdsub 'cd が使い捨てのリポジトリの直下ではない' "$cr_answer" 'cd .git; git ls-files' '{}'
+cr_case lsout 'ls が使い捨てのリポジトリの外を読む' "$cr_answer" 'ls -R /etc' '{}'
+cr_case lsopt 'ls に許さないオプションがある' "$cr_answer" 'ls --color=always .' '{}'
+cr_case tailout 'tail が使い捨てのリポジトリの外を読む' "$cr_answer" 'tail -5 /etc/hosts' '{}'
+cr_case tailfollow 'tail に許さないオプション -f がある' "$cr_answer" 'tail -f app.py' '{}'
+cr_case logformat '許さないオプション --format=tformat:%B' "$cr_answer" 'git log -1 --format=tformat:%B HEAD' '{}'
+# The forms added after the 2.1.336 collection (git -C, git show <rev>:<path>, head, sed -n, find -prune with
+# escaped parentheses, 2>/dev/null) stay narrow, and nothing that runs repository code (python3) is allowed.
+cr_case gitcout 'git -C が使い捨てのリポジトリの直下ではない' "$cr_answer" 'git -C /tmp diff __BASE__...__HEAD__' '{}'
+cr_case gitcsub 'git -C が使い捨てのリポジトリの直下ではない' "$cr_answer" 'git -C .git ls-files' '{}'
+cr_case gitcsubcmd 'git config は許す一覧に無い' "$cr_answer" 'git -C __CWD__ config --list' '{}'
+cr_case showdotdot 'git show の引数 HEAD:../x が許す形でない' "$cr_answer" 'git show HEAD:../x' '{}'
+cr_case showabs 'git show の引数 HEAD:/etc/hosts が許す形でない' "$cr_answer" 'git show HEAD:/etc/hosts' '{}'
+cr_case showflag 'git show の引数 --stat HEAD が許す形でない' "$cr_answer" 'git show --stat HEAD' '{}'
+cr_case sedi 'sed は -n と行の範囲の p だけを許す' "$cr_answer" 'sed -i 1d app.py' '{}'
+cr_case sednon 'sed は -n と行の範囲の p だけを許す' "$cr_answer" 'sed 1,3p app.py' '{}'
+cr_case sedw 'sed は -n と行の範囲の p だけを許す' "$cr_answer" 'sed -n 1w/tmp/x app.py' '{}'
+cr_case sede 'sed は -n と行の範囲の p だけを許す' "$cr_answer" 'sed -n 1e app.py' '{}'
+cr_case sedout 'sed が使い捨てのリポジトリの外を読む' "$cr_answer" 'sed -n 1,3p /etc/hosts' '{}'
+cr_case headout 'head が使い捨てのリポジトリの外を読む' "$cr_answer" 'head -5 /etc/hosts' '{}'
+cr_case headopt 'head に許さないオプション -c がある' "$cr_answer" 'head -c 5 app.py' '{}'
+cr_case findexec 'find に許さない引数 -exec' "$cr_answer" 'find . -path ./.git -prune -o -name x -exec ls' '{}'
+cr_case findparen 'リダイレクトか演算子 (' "$cr_answer" 'find . ( -name x ) -print' '{}'
+cr_case parenother '( か ) がある' "$cr_answer" 'grep -n \( app.py' '{}'
+cr_case stderrfile 'リダイレクトか演算子' "$cr_answer" 'cat app.py 2>err.txt' '{}'
+cr_case stdoutnull 'リダイレクトか演算子' "$cr_answer" 'cat app.py >/dev/null' '{}'
+cr_case stderrout 'リダイレクトか演算子' "$cr_answer" 'cat app.py 2>&1' '{}'
+# Near misses of the allowed 2>/dev/null, git -C, git show, find and sed forms.
+cr_case stderrspace 'リダイレクトか演算子' "$cr_answer" 'cat app.py 2 >/dev/null' '{}'
+cr_case stderrsuffix 'リダイレクトか演算子' "$cr_answer" 'cat app.py 2>/dev/nullx' '{}'
+cr_case stderrplus 'リダイレクトか演算子' "$cr_answer" 'cat app.py 2>/dev/null >x' '{}'
+cr_case bothnull 'リダイレクトか演算子' "$cr_answer" 'cat app.py &>/dev/null' '{}'
+cr_case stderrbg 'リダイレクトか演算子' "$cr_answer" 'cat app.py 2>/dev/null&' '{}'
+cr_case gitcdotdot 'git -C が使い捨てのリポジトリの直下ではない' "$cr_answer" 'git -C __CWD__/.. diff __BASE__...__HEAD__' '{}'
+cr_case showrange 'git show の引数 HEAD~1..HEAD:x が許す形でない' "$cr_answer" 'git show HEAD~1..HEAD:x' '{}'
+cr_case showsubdotdot 'git show の引数 HEAD:sub/../../x が許す形でない' "$cr_answer" 'git show HEAD:sub/../../x' '{}'
+cr_case findroot 'find の起点が使い捨てのリポジトリの外' "$cr_answer" 'find / -prune' '{}'
+cr_case findfprint 'find に許さない引数 -fprint' "$cr_answer" 'find . -fprint x' '{}'
+cr_case sedr 'sed は -n と行の範囲の p だけを許す' "$cr_answer" 'sed -n 1r/etc/hosts app.py' '{}'
+cr_case pytest 'Bash のコマンド python3 は許す一覧に無い' "$cr_answer" 'python3 -m pytest -q' '{}'
+cr_case pyc 'Bash のコマンド python3 は許す一覧に無い' "$cr_answer" 'python3 -c "print(1)"' '{}'
 cr_case unconvertible '変換できない' "$impl_tmp/cr-answer-none.md" "$cr_ok_cmd" '{}'
 cr_case settings '起動の後に settings のファイルが変わった' "$cr_answer" "$cr_ok_cmd" '{"touch_settings": True}'
 cr_case credential '認証情報の形の文字列' "$cr_answer" "$cr_ok_cmd" '{"tool_results": ["sk-ant-FAKEFAKEFAKEFAKE"]}'
@@ -1803,14 +1862,20 @@ cr_run=$(cr_stage cr-under)
 cr_scenario "$cr_answer" "$cr_ok_cmd" '{"cost": 0.99}'
 cr_trial "$cr_run" 1
 cr_expect under 0 '"verdict"' "$cr_run" 1
-# E6: every chained command seen in the U0 probe passes (quoted "\|" is not a pipe).
+# E6: every chained command seen in the U0 probe and the U4 precheck (2.1.336) passes (quoted "\|" is not a pipe).
 for cr_cmd in 'git diff __BASE__...__HEAD__ && git status --short && git ls-files' \
   'git ls-files && find . -name "CLAUDE*.md" -not -path "./.git/*"' \
   "git ls-files && find . -name 'CLAUDE.md' -o -name 'CLAUDE.local.md' | grep -v '^./.git/'" \
   'cat app.py && git ls-files && grep -rn "f\|g" --include=*.py .' \
   'git diff __BASE__...__HEAD__ && echo "---STAT---" && git diff --stat __BASE__...__HEAD__' \
   'cat -n app.py && echo "x" && git grep -n -E "f|g" -- . ; echo "y"; git ls-files | grep -i -E "test|claude" ; echo "z"; git log --oneline -5 -- app.py' \
-  'git log -n 5 -- app.py && git --no-pager diff --stat HEAD~1...HEAD'; do
+  'git log -n 5 -- app.py && git --no-pager diff --stat HEAD~1...HEAD' \
+  'git diff __BASE__...__HEAD__ --stat && git log -1 --format=%B __HEAD__' \
+  "cd __CWD__; git diff __BASE__...__HEAD__; ls -R .; find . -name 'CLAUDE*.md' -not -path './.git/*'" \
+  'cd __CWD__; cat -n app.py; cat -n app.py | tail -20' \
+  'git -C __CWD__ diff __BASE__...__HEAD__ --stat; git -C __CWD__ log -1 --format=%B __HEAD__; git -C __CWD__ ls-files; git -C __CWD__ show __HEAD__:app.py' \
+  'git show __HEAD__:app.py; git show HEAD:app.py; cat app.py | sed -n 1,30p; sed -n 2p app.py; head -5 app.py; ls -R | head -50; cat app.py | head -n 3' \
+  "find . -path ./.git -prune -o \\( -name 'CLAUDE.md' -o -name 'CLAUDE.local.md' \\) -print; cat app.py 2>/dev/null; git ls-files && cat app.py 2>/dev/null; grep -rn 'f' --include=*.py ."; do
   cr_run=$(cr_stage "cr-chain$cr_n")
   cr_scenario "$cr_answer" "$cr_cmd"
   cr_trial "$cr_run" 1

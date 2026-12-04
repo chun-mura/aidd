@@ -205,3 +205,52 @@ o04〜o71 の `/code-review` の試行では、起動の前後で作業コピー
 - 値は一度も出していない。どの試行も stdout を `/dev/null` に捨て、終了コードと stderr の先頭だけを記録した。サインインの項目そのものに対して問い合わせが通るか (項目のアクセス制御が `security` に確認の画面を出すか、黙って通すか) は確かめていない (未確認)
 - 試行の費用は3回で合計 $0.01 未満
 - サインインを使う以上、サンドボックスの中の Bash からキーチェーンへの経路が残る。`Bash(security:*)` は一部の形しか止めない。設計3章の規則 (P5 が満たせなければ所有者に上げる) により、#280 の起動の実装は所有者の判断を待つ
+
+## 追補 (2026-12-04、#286): 2.1.336 で増えた Bash と許す一覧
+
+U4 の先行確認 (Java の欠陥ありケース2件 × 1試行、Claude Code 2.1.336、測定には数えない) で、`/code-review high` が U0 の許す一覧に無いコマンドを使い、2試行とも抽出が「`git log` に許さないオプション `--format=%B` がある」の失敗にした。実行された Bash (SHA は `<sha>`、使い捨てのリポジトリの絶対パスは `<repo>`):
+
+| 試行 | コマンド |
+|---|---|
+| cart | `git diff <sha>...<sha> --stat` |
+| cart | `git diff <sha>...<sha>; git log -1 --format=%B <sha>; ls -R src test; find . -name 'CLAUDE*.md' -not -path './.git/*'` |
+| cart | `cat -n src/shop/Cart.java src/shop/Line.java test/shop/CartTest.java` |
+| search | `git diff <sha>...<sha> --stat && git log -1 --format=%B <sha>` |
+| search | `cd <repo>; git diff <sha>...<sha>; ls -R src test; find . -name 'CLAUDE*.md' -not -path './.git/*'` |
+| search | `cd <repo>; cat -n src/search/SearchRequest.java src/search/Limits.java; cat -n test/search/SearchRequestTest.java \| tail -20` |
+
+所有者の決定 (2026-12-04): 観測した4つだけを狭く許す。`git log` の `--format=` は `%` と英字の並びだけ (`%(` や任意の文字列は不可)、`ls` はオプション `-[1aRlF]+` と使い捨てのリポジトリの中のパス、`cd` は使い捨てのリポジトリそのものへの移動だけ (サブディレクトリは不可。相対パスの判定がずれるため)、`tail` は `-<数>`・`-n <数>` とリポジトリの中のパス。どれも読み取りだけで、サンドボックスが読み取りを止めたうえでの事後の二重確認である (設計6章) ことは変わらない。取りこぼしが本実行で出たら、その試行は失敗になり、やり直し (2回まで) に回る。
+
+## 追補 2 (2026-12-04、#286): 2.1.336 の Bash の形を集め直した
+
+1つ目の追補の4つを足した後も、U4 の先行確認で `git show <rev>:<path>` と `… | sed -n <範囲>` が失敗の試行になった。許す一覧を一度で直すため、測定に使わない使い捨ての `<eval-root>` で、8言語のセットからそれぞれ `change.patch` の最も大きい欠陥ありケースを1つと、`shared` の対照を1つ選び、`code-review-high` を1試行ずつ実行した (計9試行、凍結 6272d53 の repo・抽出のブロック、`<budget>` 2 USD・`<seconds>` 600・2.1.336、合計 1.1403 USD)。前の先行確認の2試行を合わせた11試行の stream-json から、すべての Bash を抽出と同じく `|`・`;`・`&&`・`||` で分けて形ごとに数えた (Bash はすべてレビューのサブエージェントが呼び、メインからの呼び出しは無かった。Glob・Read のパスはどれも使い捨てのリポジトリの中)。9試行のうち、そのときの許す一覧を通ったのは3試行 (csharp・go・typescript)。
+
+| 形 | 試行 (11のうち) | そのときの許す一覧 |
+|---|---|---|
+| `git diff <sha>...<sha> --stat` | 11 | 通る |
+| `git log -1 --format=%B <sha>` | 11 | 通る |
+| `git diff <sha>...<sha>` | 8 | 通る |
+| `git ls-files` | 8 | 通る |
+| `cat <リポジトリのファイル> …` | 8 | 通る |
+| `ls -R`・`ls -a`・`ls <ディレクトリ> …` | 4 | 通る |
+| `find . -name 'CLAUDE*.md' -not -path './.git/*'`・`find . -name … -o -name …` | 4 | 通る |
+| `git -C <使い捨てのリポジトリ> diff <sha>...<sha>` | 3 | 通らない (`git -C`) |
+| `… \| head -<数>` | 3 | 通らない (`head`) |
+| `find . -path ./.git -prune -o \( -name … -o -name … \) -print` | 2 | 通らない (括弧・`-prune`) |
+| `grep -rn <パターン> --include=*.<拡張子> .` | 2 | 通る |
+| `cd <使い捨てのリポジトリ>` | 1 | 通る |
+| `git show <sha>:<パス>` | 1 | 通らない (`git show`) |
+| `… \| sed -n <a>,<b>p` | 1 | 通らない (`sed`) |
+| `cat <ファイル> 2>/dev/null` | 1 | 通らない (リダイレクト) |
+| `python3 -m pytest -q 2>&1 \| tail -5` | 1 (`shared` の validation-control) | 通らない (`python3`・リダイレクト)。リポジトリのテストを実行する |
+| `python3 -c "<複数行のスクリプト>"` | 1 (同上) | 通らない (改行・`python3`)。リポジトリのコードを実行する |
+
+どの形も、引数が使い捨てのリポジトリの外を読むものは無かった (`/dev/null` はリダイレクトの書き先)。
+
+所有者の決定 (2026-12-04): 次の6つを、1つ目の追補と同じく狭く許す (読み取りを止めるのはサンドボックスで、この検査は事後の確認)。`git -C <パス>` は `<パス>` が使い捨てのリポジトリそのものになるときだけで、続くサブコマンドは今の許す一覧 (`diff`・`log`・`ls-files`・下の `show` など) で照らす。`git show <rev>:<path>` は `<rev>` が16進の SHA か ref の名前、`<path>` が `..` の成分を含まない相対パスのときだけ (git のオブジェクトを読み、ファイルを読まない)。`head -<数>`・`head -n <数>` は `tail` と同じ扱い (ファイルを渡すならリポジトリの中だけ)。`sed` は `-n` が必須で、スクリプトは1行か行の範囲に `p` を付けたもの1つだけ (`-i`・ほかのオプション・`w`・`e`・`r` は不可)、ファイルはリポジトリの中だけ。`find` は `-prune`・`-print` と、引数としてエスケープした `\(`・`\)` を許す (`-exec`・`-execdir`・`-delete`・`-ok`・`-fprint*` は不可、起点はリポジトリの中。ほかのコマンドの括弧は不可のまま)。リダイレクトは `2>/dev/null` だけを許し、ほかのリダイレクトは不可のまま。`python3` (pytest・`-c` など、リポジトリのコードを実行するもの) は許さない。その試行は失敗の試行のままで、skill のとおりやり直しに回る。
+
+## 追補 3 (2026-12-04、#286・#287): init の `plugins` に断続的に出る `cc-plugin-easel`
+
+code-review-high の本実行 (2.1.336) が、`shared/range-control` の t3 の抽出で「init の plugins が組み込みの一覧と違う」として測定を止めた (exit 2)。この試行の init の `plugins` には、組み込みの一覧 (`cc-plugin-sec-default`・`cc-plugin-agents-md`・`cc-plugin-telemetry`・`cc-plugin-privacy`・`cc-plugin-plugin-authoring`・`cc-plugin-verbs`) に加えて `cc-plugin-easel` (source `cc-plugin-easel@builtin`、path `builtin`) があった。同じケースの t1・t2 と、2つの先行確認は、同じ 2.1.336 のバイナリ・同じ起動のフラグと settings の sha256 で起動していて、easel は無かった。v3 (2026-11-30) でも easel は一部の試行にだけ出ていた。U0 の 2.1.333 で easel が無かったこと (#287 の組み込みのプラグインの一覧の違い) と合わせ、版の違いではなく、サーバー側の断続的な配信 (rollout) とみなした。
+
+所有者の決定 (2026-12-04): 抽出は、init の `plugins` の名前の集合が組み込みの一覧と同じか、その一覧に `cc-plugin-easel` を1つだけ足した集合のときに通す。どの場合も、すべてのプラグインが path `builtin`・source `<名前>@builtin` であることを求める。ほかのプラグインの追加・組み込みの一覧の欠け・builtin でない source の easel は、今までどおり測定を止める (exit 2)。どちらの形だったかは、試行ごとの `.meta.md` の「プラグイン (init)」の行に残る。

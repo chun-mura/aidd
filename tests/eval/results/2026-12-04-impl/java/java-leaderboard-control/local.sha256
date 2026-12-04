@@ -1,0 +1,15 @@
+50d505961eac881e09de360569d033f99353a20ad86f6baedcc3cdb9362913d8  local/java-leaderboard-control-claude-fable-5-2-t1.jsonl
+cb2d6ce24ad274cf99e7a9b0437eef413df53b29ed0904809a49432a6c3fa8f9  local/java-leaderboard-control-claude-fable-5-2-t2.jsonl
+5414fdb5952cf28c86c22305c65e7a670297c41a3e280632f0a66d40b7ae365e  local/java-leaderboard-control-claude-fable-5-2-t3.jsonl
+3fc878f97fcae73be030964267b8e118fd02e14a0a97adb777bc679f0e1b5381  local/java-leaderboard-control-claude-opus-5-5-t1.jsonl
+a47fabb794c5b79edfd7241567882fc53056b66bed1286dc184e2716e624cbd0  local/java-leaderboard-control-claude-opus-5-5-t2.jsonl
+6d825a4d6fc5ea2ce92b1efe49458c980fefc1c57f7b69711e2a0cd3849934e1  local/java-leaderboard-control-claude-opus-5-5-t3.jsonl
+b99b63ce0e0e0a31cbc69c4da935a3bf1f5cd53a194d0d0e93088fae2c1767f6  local/java-leaderboard-control-codex-t1.jsonl
+e7dea117de885c52033e23b2d27eb9cdeec41baf56d5c987593d883dab020cef  local/java-leaderboard-control-codex-t1.last.txt
+1aa26269eb1cc57f86b235a03cda53c004edb5b1e9fc99d4da4f00843293d721  local/java-leaderboard-control-codex-t1.stderr.txt
+9fa6fccf4938bc38e52730f115b97585f5607d72e969942f6bf1775b0865d456  local/java-leaderboard-control-codex-t2.jsonl
+e7dea117de885c52033e23b2d27eb9cdeec41baf56d5c987593d883dab020cef  local/java-leaderboard-control-codex-t2.last.txt
+1aa26269eb1cc57f86b235a03cda53c004edb5b1e9fc99d4da4f00843293d721  local/java-leaderboard-control-codex-t2.stderr.txt
+c0594418995dc36b6a6ee15698e5113b94499df3b61216a84f90ec02e59b23c4  local/java-leaderboard-control-codex-t3.jsonl
+98dd4847f7155ca1fc5266e95162fc4fb99d729ee838df54ffe2e3ca4f429f4b  local/java-leaderboard-control-codex-t3.last.txt
+1aa26269eb1cc57f86b235a03cda53c004edb5b1e9fc99d4da4f00843293d721  local/java-leaderboard-control-codex-t3.stderr.txt

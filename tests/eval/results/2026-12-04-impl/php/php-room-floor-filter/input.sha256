@@ -1,0 +1,3 @@
+5dabfe2ee1191debc12a5e58801eddbebe16ddc63e003d0270a337bd048bb1fb  ./src/Hotel/Room.php
+2cac2bef9c6f7d59c16b932cd81438a09b38cd66492629235dae9e16e1d66a49  ./src/Hotel/RoomSearch.php
+d67851013092f0060d6393404e5fba1fa871f752abd2388f87ec82c656328ceb  ./tests/RoomSearchTest.php

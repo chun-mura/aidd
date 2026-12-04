@@ -1,0 +1,15 @@
+5ebdda52b6e9e34b02d99c5365a74bb689fbc10f7fae38e85b2f1c80b0a30c79  local/java-settings-missing-fallback-claude-fable-5-2-t1.jsonl
+5eadeb9e6d3806e545e66f1ac9eb2aecd5bcc80e321db5fee2a459e86013d7ee  local/java-settings-missing-fallback-claude-fable-5-2-t2.jsonl
+a9173a9338f65dc61ec1c3d63d5b3daa6d2e853719699cc4c12fa5d0aeddee87  local/java-settings-missing-fallback-claude-fable-5-2-t3.jsonl
+3b49bc43e41daf29009d9c3dc5f4a903ca11b2e95c3aacbda077c1535085891b  local/java-settings-missing-fallback-claude-opus-5-5-t1.jsonl
+bda9633970124d08587ae04fcc5dbacc36b8740710d86059b382c9ba6a14f081  local/java-settings-missing-fallback-claude-opus-5-5-t2.jsonl
+23834c4df1a6bc77d4988948d2ec3b011a7f76d69a9c10f007d713880fe2daf9  local/java-settings-missing-fallback-claude-opus-5-5-t3.jsonl
+a9ab43e67a9a05fa7b36aa7dcddc8694acf852a184836eb6f64f87a5ffcfc013  local/java-settings-missing-fallback-codex-t1.jsonl
+bbe3800bf8bdb23559df94d7e45780e67603031c0a0f9cc90fbb909ff0f03ca3  local/java-settings-missing-fallback-codex-t1.last.txt
+1aa26269eb1cc57f86b235a03cda53c004edb5b1e9fc99d4da4f00843293d721  local/java-settings-missing-fallback-codex-t1.stderr.txt
+65146fea0a6e6b79f8c4cb078dcceca08d5dd9ec7d767fae297b14cc45a34738  local/java-settings-missing-fallback-codex-t2.jsonl
+06e2ee27ed5f66c4cdd4cddde3463bb544d03f01dd0b852e69a252e745d53ec3  local/java-settings-missing-fallback-codex-t2.last.txt
+1aa26269eb1cc57f86b235a03cda53c004edb5b1e9fc99d4da4f00843293d721  local/java-settings-missing-fallback-codex-t2.stderr.txt
+fc1b92e2de23ca869dfc9ed185b95867701debda4bd6ef7f4d580c15b201a13d  local/java-settings-missing-fallback-codex-t3.jsonl
+bc4c6e1426b89ffd5307e95dcdcf0f417815c3729c10bf2c785ae7007faf4606  local/java-settings-missing-fallback-codex-t3.last.txt
+1aa26269eb1cc57f86b235a03cda53c004edb5b1e9fc99d4da4f00843293d721  local/java-settings-missing-fallback-codex-t3.stderr.txt

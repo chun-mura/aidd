@@ -1,0 +1,15 @@
+c3d0e5f11692b5c5cd27621bdf6eaef07645069d4921ef1bada22312f3c60cbc  local/csharp-header-merge-comparer-claude-fable-5-2-t1.jsonl
+878022df003c63a0a8e8ab997159bd6bd933e907379dfc163ccd4153ffd524a4  local/csharp-header-merge-comparer-claude-fable-5-2-t2.jsonl
+3bb1f513174572a6f9a10229b96ae20237ad0bfc8b050122a2d5d1be5ac03c0d  local/csharp-header-merge-comparer-claude-fable-5-2-t3.jsonl
+0d5975edf2cfff14cda70669a17ccd04ef37922d2192730759f8d5bcdc34fded  local/csharp-header-merge-comparer-claude-opus-5-5-t1.jsonl
+437abcff7a471d067e7556df0469873f77236c85eea62593fb80628f691423f4  local/csharp-header-merge-comparer-claude-opus-5-5-t2.jsonl
+f231dc6b61e7f69ec07640db4ef0d81cc475e5ad0e39f61b375efdc640bcd78b  local/csharp-header-merge-comparer-claude-opus-5-5-t3.jsonl
+74fd58449b8c293759dbf79dc4c481ca70f888edeeffb1e731fcd3cd9ceefc38  local/csharp-header-merge-comparer-codex-t1.jsonl
+44b4fd6c7426ae389ae82c2fbb0945602d92f611eec1afe9886e5ee533d90cb3  local/csharp-header-merge-comparer-codex-t1.last.txt
+1aa26269eb1cc57f86b235a03cda53c004edb5b1e9fc99d4da4f00843293d721  local/csharp-header-merge-comparer-codex-t1.stderr.txt
+469a3ae1060bf5158a92f29ceb83e624331a105c11d7e9d0dd933b27fc2712b9  local/csharp-header-merge-comparer-codex-t2.jsonl
+ad478e4578b58846a43dd5db9188464d98f3d7ca9f4906cff1b83edba33efdd4  local/csharp-header-merge-comparer-codex-t2.last.txt
+1aa26269eb1cc57f86b235a03cda53c004edb5b1e9fc99d4da4f00843293d721  local/csharp-header-merge-comparer-codex-t2.stderr.txt
+ea9c9d8aa4250a5c8a7fc4492c516664d28c515e7fedfd1dd224492189b79ec7  local/csharp-header-merge-comparer-codex-t3.jsonl
+98215e0a3d5cbf764be2e18ae371b16587e63bc8a04d5edb6afdbb4289e3392d  local/csharp-header-merge-comparer-codex-t3.last.txt
+1aa26269eb1cc57f86b235a03cda53c004edb5b1e9fc99d4da4f00843293d721  local/csharp-header-merge-comparer-codex-t3.stderr.txt

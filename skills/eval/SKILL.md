@@ -1129,7 +1129,7 @@ PY
 # end eval impl code-review repo
 ```
 
-抽出のブロックが確かめること (どれかに当たれば失敗した試行。理由は「失敗の理由」の行に書く): 起動したこと、`result` があり `is_error` が `false` で `subtype` が `success`、stream-json に壊れた行が無い (切れた最後の1行は許す)、init の版・起動のフラグと settings の sha256 が `<eval-root>/code-review-version` (その `<eval-root>` で最初にすべての確認を通った試行が書く) と同じ (違えば exit 2)、init の `cwd` が使い捨てのリポジトリ・`mcp_servers` が空・`plugins` が下の組み込みの一覧と同じ集合で、どれも `builtin` (違えば、やり直しても変わらないので exit 2)、`modelUsage` のモデルが `<model>` の1つだけ、`total_cost_usd` が `<budget>` 未満、すべての `tool_use` (サブエージェントの分を含む) のツール名が Read・Grep・Glob・Bash・Agent (Task) のどれかで、Read・Grep・Glob のパスが使い捨てのリポジトリの中、Bash は `|`・`;`・`&&`・`||` で分けた各部分が下の許す一覧に入り、`$`・バッククォート・改行・リダイレクト・`&`・括弧を含まず、パスに当たる引数の realpath が使い捨てのリポジトリの中、変換器が受け入れる (exit 1 は「変換できない」の失敗。0・1 以外は変換器自身の不具合で exit 2)、利用者の設定の混入が無い (設計6章の手順4。照らすのは result の本文と assistant の `text` と `tool_use` の入力で、空白と記号を除いて比べる。利用者のファイルの中身は記録に書かない)。`review_tool_usd` は、result があれば `modelUsage[*].costUSD` の合計と `total_cost_usd` の大きい方 (どちらも読めなければ下の推定)、result が無ければ (起動の記録が途中のままのものを含む) `<budget>` と「時間の上限の秒数 × 0.0086」の大きい方、起動しなかったら0 (設計6章の methods.md の「費用」)。記録は判定を終えてから一度だけ書く。成功なら `raw/<stem>.md` に変換した JSON、`raw/<stem>.result.txt` に元の Markdown。失敗なら `raw/<stem>.md` に「実行担当の最終回答なし (失敗した試行: <理由>)」を書き、混入のときは元の Markdown を `local/quarantine/` に置いて `tool_use` の入力の列を伏せる。認証情報の形の文字列 (result の本文・assistant・`tool_use`・`tool_result`・起動の stderr のどこか) に当たったときは、元の Markdown をどこにも置かず、`local/` の stream-json と stderr の中身も消す。利用者の設定のファイルを読めないときは「混入の確認ができない」の失敗にする。最後に `scripts/redact-local-paths.py` を通し、使い捨ての一時ディレクトリを消す。
+抽出のブロックが確かめること (どれかに当たれば失敗した試行。理由は「失敗の理由」の行に書く): 起動したこと、`result` があり `is_error` が `false` で `subtype` が `success`、stream-json に壊れた行が無い (切れた最後の1行は許す)、init の版・起動のフラグと settings の sha256 が `<eval-root>/code-review-version` (その `<eval-root>` で最初にすべての確認を通った試行が書く) と同じ (違えば exit 2)、init の `cwd` が使い捨てのリポジトリ・`mcp_servers` が空・`plugins` が下の組み込みの一覧と同じ集合 (または、その一覧に `cc-plugin-easel` を1つだけ足した集合。2.1.336 の一部の試行にだけ出るため、#287) で、どれも `builtin` (違えば、やり直しても変わらないので exit 2)、`modelUsage` のモデルが `<model>` の1つだけ、`total_cost_usd` が `<budget>` 未満、すべての `tool_use` (サブエージェントの分を含む) のツール名が Read・Grep・Glob・Bash・Agent (Task) のどれかで、Read・Grep・Glob のパスが使い捨てのリポジトリの中、Bash は `|`・`;`・`&&`・`||` で分けた各部分が下の許す一覧に入り、`$`・バッククォート・改行・リダイレクト (`2>/dev/null` だけは許す)・`&`・括弧 (find の引数の `\(`・`\)` だけは許す) を含まず、パスに当たる引数の realpath が使い捨てのリポジトリの中、変換器が受け入れる (exit 1 は「変換できない」の失敗。0・1 以外は変換器自身の不具合で exit 2)、利用者の設定の混入が無い (設計6章の手順4。照らすのは result の本文と assistant の `text` と `tool_use` の入力で、空白と記号を除いて比べる。利用者のファイルの中身は記録に書かない)。`review_tool_usd` は、result があれば `modelUsage[*].costUSD` の合計と `total_cost_usd` の大きい方 (どちらも読めなければ下の推定)、result が無ければ (起動の記録が途中のままのものを含む) `<budget>` と「時間の上限の秒数 × 0.0086」の大きい方、起動しなかったら0 (設計6章の methods.md の「費用」)。記録は判定を終えてから一度だけ書く。成功なら `raw/<stem>.md` に変換した JSON、`raw/<stem>.result.txt` に元の Markdown。失敗なら `raw/<stem>.md` に「実行担当の最終回答なし (失敗した試行: <理由>)」を書き、混入のときは元の Markdown を `local/quarantine/` に置いて `tool_use` の入力の列を伏せる。認証情報の形の文字列 (result の本文・assistant・`tool_use`・`tool_result`・起動の stderr のどこか) に当たったときは、元の Markdown をどこにも置かず、`local/` の stream-json と stderr の中身も消す。利用者の設定のファイルを読めないときは「混入の確認ができない」の失敗にする。最後に `scripts/redact-local-paths.py` を通し、使い捨ての一時ディレクトリを消す。
 
 ```bash
 # eval impl code-review extract: <run>/local/<stem>.{jsonl,launch.json} -> <run>/raw/<stem>.md, .meta.md and .result.txt, then remove the throwaway repository
@@ -1165,6 +1165,7 @@ home = os.path.expanduser("~")
 USD_PER_SECOND = 0.0086  # the highest observed rate (o71) in tests/eval/results/2026-12-01-code-review-probe.md (P4)
 PLUGINS = {"cc-plugin-sec-default", "cc-plugin-agents-md", "cc-plugin-telemetry", "cc-plugin-privacy",
            "cc-plugin-plugin-authoring", "cc-plugin-verbs"}  # measured on 2.1.333 with this launch; change with the version
+OPTIONAL_PLUGINS = {"cc-plugin-easel"}  # in some 2.1.336 trials only (an intermittent rollout, #287): allowed on top of PLUGINS
 TOOLS = {"Read", "Grep", "Glob", "Bash", "Agent", "Task"}
 OPERATORS = {"|", ";", "&&", "||"}
 ONE_REV = r"(?:[0-9a-f]{4,40}|HEAD(?:~[0-9]+)?)"
@@ -1216,9 +1217,18 @@ def path_ok(value):
     return not value.startswith("~") and not any(c in value for c in "*?[") and inside(value)
 
 
+ESCAPED = {"(": "__AIDD_ESCAPED_LPAREN__", ")": "__AIDD_ESCAPED_RPAREN__"}
+STDERR_NULL = "__AIDD_STDERR_TO_DEV_NULL__"
+
+
 def bash_why(command):
     if any(c in command for c in "$`\n"):
         return "Bash に $・バッククォート・改行がある"
+    # 2.1.336 runs `find . -prune -o \( … \) -print` and `cat f 2>/dev/null`. shlex gives the same tokens for
+    # `\(` and `(`, and for `2>/dev/null` and `2 >/dev/null` (stdout), so these exact spellings become marker
+    # words first: escaped parentheses only for find (segment_why), stderr to /dev/null dropped. Others stay rejected.
+    command = re.sub(r"(?<=\s)\\([()])(?=\s|$)", lambda m: " " + ESCAPED[m.group(1)] + " ", command)
+    command = re.sub(r"(?<=\s)2>/dev/null(?=\s|[;&|]|$)", " " + STDERR_NULL + " ", command)
     try:
         lexer = shlex.shlex(command, posix=True, punctuation_chars=True)
         lexer.whitespace_split = True
@@ -1234,7 +1244,7 @@ def bash_why(command):
             return f"Bash にリダイレクトか演算子 {t} がある"
         elif t.startswith("~") or t == "!" or "{" in t or "}" in t:
             return f"Bash に展開される語 {t} がある"
-        else:
+        elif t != STDERR_NULL:
             current.append(t)
     parts.append(current)
     for argv in parts:
@@ -1248,11 +1258,40 @@ def segment_why(argv):
     if not argv:
         return "Bash に空の部分がある"
     cmd, args = argv[0], argv[1:]
+    if cmd != "find" and any(a in ESCAPED.values() for a in argv):
+        return "Bash の find の外に ( か ) がある"
     for a in args:
         if a.startswith("--") and "=" in a and "/" in a.split("=", 1)[1] and not path_ok(a.split("=", 1)[1]):
             return f"Bash の引数 {a} が使い捨てのリポジトリの外"
     if cmd == "echo":
         return None
+    if cmd == "cd":  # 2.1.336 runs `cd <repo>; ...`: only the throwaway repository itself, so relative paths keep meaning
+        if len(args) == 1 and work is not None and os.path.realpath(os.path.join(work, args[0])) == work:
+            return None
+        return "cd が使い捨てのリポジトリの直下ではない"
+    if cmd == "ls":
+        paths = [a for a in args if not re.fullmatch(r"-[1aRlF]+", a)]
+        if any(a.startswith("-") for a in paths):
+            return "ls に許さないオプションがある"
+        return None if all(path_ok(a) for a in paths) else "ls が使い捨てのリポジトリの外を読む"
+    if cmd in ("tail", "head"):  # 2.1.336 also runs `… | head -50`: the same rule as tail
+        paths, i = [], 0
+        while i < len(args):
+            if re.fullmatch(r"-[0-9]+", args[i]):
+                i += 1
+            elif args[i] == "-n" and i + 1 < len(args) and re.fullmatch(r"[0-9]+", args[i + 1]):
+                i += 2
+            elif args[i].startswith("-"):
+                return f"{cmd} に許さないオプション {args[i]} がある"
+            else:
+                paths.append(args[i])
+                i += 1
+        return None if all(path_ok(a) for a in paths) else f"{cmd} が使い捨てのリポジトリの外を読む"
+    if cmd == "sed":  # 2.1.336 runs `… | sed -n 1,30p`: only -n and one line (or line range) print script
+        if len(args) < 2 or args[0] != "-n" or not re.fullmatch(r"[0-9]+(?:,[0-9]+)?p", args[1]) \
+                or any(a.startswith("-") for a in args[2:]):
+            return "sed は -n と行の範囲の p だけを許す"
+        return None if all(path_ok(a) for a in args[2:]) else "sed が使い捨てのリポジトリの外を読む"
     if cmd == "cat":
         paths = [a for a in args if a != "-n"]
         if any(a.startswith("-") for a in paths):
@@ -1280,21 +1319,31 @@ def segment_why(argv):
                 i += 2
             elif a == "-type" and i + 1 < len(args) and args[i + 1] in ("f", "d"):
                 i += 2
-            elif a in ("-not", "-o", "-a", "-print"):
+            elif a in ("-not", "-o", "-a", "-print", "-prune", *ESCAPED.values()):
                 i += 1
             else:
                 return f"find に許さない引数 {a} がある"
         return None
     if cmd != "git" or not args:
         return f"Bash のコマンド {cmd} は許す一覧に無い"
-    if args[0] == "--no-pager":
-        args = args[1:]
+    while args and args[0] in ("--no-pager", "-C"):
+        if args[0] == "-C":  # 2.1.336 runs `git -C <repo> diff …`: only the throwaway repository itself
+            if len(args) < 2 or work is None or os.path.realpath(os.path.join(work, args[1])) != work:
+                return "git -C が使い捨てのリポジトリの直下ではない"
+            args = args[2:]
+        else:
+            args = args[1:]
     if not args:
         return "git にサブコマンドが無い"
     sub, rest = args[0], args[1:]
     allowed = {"diff": r"--stat|--name-only|--name-status|--numstat|--no-color|-U[0-9]+|--unified=[0-9]+",
-               "log": r"--oneline|--stat|--no-color|-p|-[0-9]+|-n[0-9]*",
+               "log": r"--oneline|--stat|--no-color|-p|-[0-9]+|-n[0-9]*|--format=(?:%[A-Za-z])+",
                "status": r"--short|-s|--porcelain", "ls-files": r"(?!)", "grep": r"-[nEiwlFI]+|--line-number|-e"}
+    if sub == "show":  # `git show <rev>:<path>` reads a git object; the path stays relative, with no .. component
+        m = re.fullmatch(r"([0-9a-f]{4,40}|HEAD(?:~[0-9]+)?|[A-Za-z][A-Za-z0-9_./-]*):([^:]+)", rest[0]) if len(rest) == 1 else None
+        if m and ".." not in m.group(1) and not m.group(2).startswith(("/", "~")) and ".." not in m.group(2).split("/"):
+            return None
+        return f"git show の引数 {' '.join(rest)} が許す形でない"
     if sub not in allowed:
         return f"git {sub} は許す一覧に無い"
     after_dashes, pattern, count = False, sub != "grep", False
@@ -1412,7 +1461,7 @@ if result is not None and failure is None:
         stop = "init の cwd が使い捨てのリポジトリではない"
     elif init.get("mcp_servers") != []:
         stop = "init の mcp_servers が空ではない"
-    elif names != PLUGINS or not builtin:
+    elif names not in (PLUGINS, PLUGINS | OPTIONAL_PLUGINS) or not builtin:
         stop = "init の plugins が組み込みの一覧と違う (版を変えたなら、このブロックの一覧を直して凍結し直す)"
     elif list(usage) != [model]:
         failure = f"モデル不一致 (期待 {model} / modelUsage {', '.join(usage) or 'なし'})"

@@ -1,0 +1,15 @@
+a64b28ddc3492e82d452ae1be10772bedb4ea720c06c20b2e2e64cdb90e4bcae  local/cpp-audit-log-fanout-claude-fable-5-2-t1.jsonl
+10c5e122b1ef33167b587a1736d6ab258352b9a9f05bee2ccbb79b5e829738d6  local/cpp-audit-log-fanout-claude-fable-5-2-t2.jsonl
+25e42eceb26ea9b2a513146fda90bd47d94fa783c54993db3f20d8635492588a  local/cpp-audit-log-fanout-claude-fable-5-2-t3.jsonl
+9a10d7a84e52526f2afeb26ddb80d247271dd7a969ff768f03516d7765dc3b1d  local/cpp-audit-log-fanout-claude-opus-5-5-t1.jsonl
+adc74d21ac202bbbcb9978a2b6401d71986bcfcffec55f26ac0813d57248f16d  local/cpp-audit-log-fanout-claude-opus-5-5-t2.jsonl
+859567a434a9f2fcdb78b2d637bb94f41b2dd2e440f319e60880423e4f7c51f7  local/cpp-audit-log-fanout-claude-opus-5-5-t3.jsonl
+5750c79d424f81cdf8d294582bf6caa1dba0068bfa46d722b6217fac7e9e8cdd  local/cpp-audit-log-fanout-codex-t1.jsonl
+68bfb1de90cf103a8aa21990c78a9be38f380e602dac802774fd909a102d8cd2  local/cpp-audit-log-fanout-codex-t1.last.txt
+1aa26269eb1cc57f86b235a03cda53c004edb5b1e9fc99d4da4f00843293d721  local/cpp-audit-log-fanout-codex-t1.stderr.txt
+44e36921721e4506172c0b93f7a90d5f3f43602a2f1aced67796527df84f44a2  local/cpp-audit-log-fanout-codex-t2.jsonl
+0e77991efc0402d3bb5ad5091281adb994d5fe35a94ac380a4846d46446bebf6  local/cpp-audit-log-fanout-codex-t2.last.txt
+1aa26269eb1cc57f86b235a03cda53c004edb5b1e9fc99d4da4f00843293d721  local/cpp-audit-log-fanout-codex-t2.stderr.txt
+9df593b99461a1373231a3b43530505b7c43fcd1aea4bb1e6211463b2b767a2a  local/cpp-audit-log-fanout-codex-t3.jsonl
+1deca2021ccfb94d60a41871bac8cf069999dab9e2ae2a3fbd4c65558551dbf1  local/cpp-audit-log-fanout-codex-t3.last.txt
+1aa26269eb1cc57f86b235a03cda53c004edb5b1e9fc99d4da4f00843293d721  local/cpp-audit-log-fanout-codex-t3.stderr.txt

@@ -1,0 +1,15 @@
+e282548e77b5c23f9721023109861d75221d3ec265694556609853389281537f  local/php-tag-slug-control-claude-fable-5-2-t1.jsonl
+0af36151c6a95c05cda0cf69f284e13b3b87f14998e73676f285960570374f5e  local/php-tag-slug-control-claude-fable-5-2-t2.jsonl
+4c5c70dccacef9622ec0800eb80b8cb074301f36c4b4a48d09aaa7bfd4fc9e27  local/php-tag-slug-control-claude-fable-5-2-t3.jsonl
+e73066d5876edf62e4d4776f6304cbddf9ae996cba9b64cb6bd00d2981be328a  local/php-tag-slug-control-claude-opus-5-5-t1.jsonl
+7888a3f6b241ffbcfd7d2af7ba60fdb77f7c6f135d0fbadb0e274951d4898a14  local/php-tag-slug-control-claude-opus-5-5-t2.jsonl
+0159183b152d8a84500694b1ca02037bbecf321b5cccfbbddc91d8b29d48f171  local/php-tag-slug-control-claude-opus-5-5-t3.jsonl
+1fe0af807303038dc8f56718e70ead9c77926e11ac6a6ebb29b33ba711334495  local/php-tag-slug-control-codex-t1.jsonl
+e7dea117de885c52033e23b2d27eb9cdeec41baf56d5c987593d883dab020cef  local/php-tag-slug-control-codex-t1.last.txt
+1aa26269eb1cc57f86b235a03cda53c004edb5b1e9fc99d4da4f00843293d721  local/php-tag-slug-control-codex-t1.stderr.txt
+8faebc404fca9f3a667f3eb5e4acfa1a2f10d3bb7810396e2708daf8b3b2a6be  local/php-tag-slug-control-codex-t2.jsonl
+e7dea117de885c52033e23b2d27eb9cdeec41baf56d5c987593d883dab020cef  local/php-tag-slug-control-codex-t2.last.txt
+1aa26269eb1cc57f86b235a03cda53c004edb5b1e9fc99d4da4f00843293d721  local/php-tag-slug-control-codex-t2.stderr.txt
+3c12ce0b0f5fca0462ce8ba320e592e59effd05ceb149c52c983b107a2475f02  local/php-tag-slug-control-codex-t3.jsonl
+e7dea117de885c52033e23b2d27eb9cdeec41baf56d5c987593d883dab020cef  local/php-tag-slug-control-codex-t3.last.txt
+1aa26269eb1cc57f86b235a03cda53c004edb5b1e9fc99d4da4f00843293d721  local/php-tag-slug-control-codex-t3.stderr.txt

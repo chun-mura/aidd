@@ -1,0 +1,15 @@
+ccdad02c555d256c0e048f46a4884f7cce2ac36d32eb0e9b4e54100afe6c7e19  local/cpp-exporter-extension-rename-claude-fable-5-2-t1.jsonl
+d6433e650a81c735515feef678ce32b838a03912ccb7fb7413d1130afeac5a37  local/cpp-exporter-extension-rename-claude-fable-5-2-t2.jsonl
+ceb74f8f53f9d8436919ac09039660fb18c30555bbcc187a68db9fd50e83d2c0  local/cpp-exporter-extension-rename-claude-fable-5-2-t3.jsonl
+0c78d0e0a21e843e9d49efdd0f660976e4694af4c3f1ca6439ff8c8dceb69b5e  local/cpp-exporter-extension-rename-claude-opus-5-5-t1.jsonl
+8ba47429d0cc97a0efc89104650027baddc609e0844c4533466fee117ce7680e  local/cpp-exporter-extension-rename-claude-opus-5-5-t2.jsonl
+aa02ecf9acf60894a025ccd88a57f81535a880fcdc73c2b370de536b8d1bfa84  local/cpp-exporter-extension-rename-claude-opus-5-5-t3.jsonl
+046f70d1992b2d42b418866e3ae65d3cd17490fd93180552bc27322a5d9a171b  local/cpp-exporter-extension-rename-codex-t1.jsonl
+fbb0fa8cb1e9a1a6ebaf645bb522e3ff979292c590c2a930fbdc507f42c9597c  local/cpp-exporter-extension-rename-codex-t1.last.txt
+1aa26269eb1cc57f86b235a03cda53c004edb5b1e9fc99d4da4f00843293d721  local/cpp-exporter-extension-rename-codex-t1.stderr.txt
+1d46d22a4f30ce07137f7cb9e33d575c137b503f109ba976232dfba236646734  local/cpp-exporter-extension-rename-codex-t2.jsonl
+bcedabcbee8af6b8e534bf032ac06f6b9647a80b75d870353c13b1c6f5fab0c9  local/cpp-exporter-extension-rename-codex-t2.last.txt
+1aa26269eb1cc57f86b235a03cda53c004edb5b1e9fc99d4da4f00843293d721  local/cpp-exporter-extension-rename-codex-t2.stderr.txt
+c90ec7c74697bee42704cb371fa7e6a9031471e7d918c767c7e5c92e961576fc  local/cpp-exporter-extension-rename-codex-t3.jsonl
+8819b561d77d8e4ca1a7a1dc281a9d857cc62f80f05b7723b402ae7f698ac88e  local/cpp-exporter-extension-rename-codex-t3.last.txt
+1aa26269eb1cc57f86b235a03cda53c004edb5b1e9fc99d4da4f00843293d721  local/cpp-exporter-extension-rename-codex-t3.stderr.txt

@@ -1,0 +1,15 @@
+83fb55d2cd9192479dccdc6fc00af522e23dab4f012b291f9ed8b6ede4d3ce4c  local/cpp-stock-move-capacity-claude-fable-5-2-t1.jsonl
+cb4713d60efd39e8f4ec16690c9d0071aad322e25768973c17a8be2e03b37362  local/cpp-stock-move-capacity-claude-fable-5-2-t2.jsonl
+1e80f0808113596e0761c955e18fda91b61ce4970461ac61ff54007b3fa1c534  local/cpp-stock-move-capacity-claude-fable-5-2-t3.jsonl
+49fd0719081adf48516b8dda5c84eee8ae379d0eac2dd8d7c18b839ec5279a40  local/cpp-stock-move-capacity-claude-opus-5-5-t1.jsonl
+e28bf231d23b24ef24a7606759a8ee0ca4b8d41df7c6ddc490ba93f995b5f1dc  local/cpp-stock-move-capacity-claude-opus-5-5-t2.jsonl
+a3f6cafdf194f91a39bccbdef87a226619aab9541b760bf3c376cb116f9df493  local/cpp-stock-move-capacity-claude-opus-5-5-t3.jsonl
+1d775b3efc8d3a8165892d5601d8c0b10eb23acade2520534cd0e3b8867ec1f7  local/cpp-stock-move-capacity-codex-t1.jsonl
+dfe3631ebe1193177283d159d5f8ffc046fd2a795c38798c1f122736aeea31b7  local/cpp-stock-move-capacity-codex-t1.last.txt
+1aa26269eb1cc57f86b235a03cda53c004edb5b1e9fc99d4da4f00843293d721  local/cpp-stock-move-capacity-codex-t1.stderr.txt
+66a52d1fd74f154af46b469d4e73ab5fef5e1e20616a8a915a1dfde2bfa5193c  local/cpp-stock-move-capacity-codex-t2.jsonl
+c24c378c0880fe4bd2e6c88e3d4b379ffe42b58e76ab506ddfbf74c31e5181d5  local/cpp-stock-move-capacity-codex-t2.last.txt
+1aa26269eb1cc57f86b235a03cda53c004edb5b1e9fc99d4da4f00843293d721  local/cpp-stock-move-capacity-codex-t2.stderr.txt
+10180dd7e415361858d2ef83d78647f9f94f8531ef9ba96bbfd1a05f924625fa  local/cpp-stock-move-capacity-codex-t3.jsonl
+21324c961417cfd7d9560a7ccf22534a7917f992e9860fe21b25aba635e37018  local/cpp-stock-move-capacity-codex-t3.last.txt
+1aa26269eb1cc57f86b235a03cda53c004edb5b1e9fc99d4da4f00843293d721  local/cpp-stock-move-capacity-codex-t3.stderr.txt

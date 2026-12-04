@@ -1,0 +1,3 @@
+6c04e08ff98f62b893f15aed61db333ab6a189af186ac5c1af44df720439b2c3  ./src/warehouse.cpp
+4687a2322a13c4a4ee523b310d0732b9e3bad9a9182c86c974ed28167ad3fe16  ./src/warehouse.hpp
+9e8fa8e9b1872edfcc8a2d122547ba22816abdf4f6b66719563ebe39bad541ae  ./tests/warehouse_test.cpp

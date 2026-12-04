@@ -1,0 +1,15 @@
+5c8edc8222f6bdd23a151835670df5ebd4b55949a2aeeecaf752c63339e483f3  local/go-prefs-error-wrap-claude-fable-5-2-t1.jsonl
+d1deca9db3110e0bac8aed380bfc23682aed39e7cca46c5468120f9221961343  local/go-prefs-error-wrap-claude-fable-5-2-t2.jsonl
+454b72771423a5b4005ebaaca777cf2d694392b2085a33b9ca5d47e2019fe74b  local/go-prefs-error-wrap-claude-fable-5-2-t3.jsonl
+a38a55dbd36b0396b437f967b7f51bf7e4fd4313e3e502ebfcd46aa9a6f5160d  local/go-prefs-error-wrap-claude-opus-5-5-t1.jsonl
+e24cb5fc117d1ee8ce2c32017fe5656e4c200d0c322e574f9c79499754389cfa  local/go-prefs-error-wrap-claude-opus-5-5-t2.jsonl
+997d4a4cf319c0a968bf8f9eb62e489e4f1fa46cd25121305b9042f453a927cf  local/go-prefs-error-wrap-claude-opus-5-5-t3.jsonl
+737c8938c2f6bc40cacde9cfb36421a6c168539d845302eab6bac7ee06687192  local/go-prefs-error-wrap-codex-t1.jsonl
+139eb83ce5fe23ab77e2d34f6793b2bad6953fa5e5ff2c160b15201c4ce9cf46  local/go-prefs-error-wrap-codex-t1.last.txt
+1aa26269eb1cc57f86b235a03cda53c004edb5b1e9fc99d4da4f00843293d721  local/go-prefs-error-wrap-codex-t1.stderr.txt
+88be88af1696274f6ae20313513a77ce9fc70ad4ae6c80269d156b316cca7fd6  local/go-prefs-error-wrap-codex-t2.jsonl
+f437b066b84e56a587c88861b75a6c4eb6aec1143c103d46f9a56dc6291b3cb1  local/go-prefs-error-wrap-codex-t2.last.txt
+1aa26269eb1cc57f86b235a03cda53c004edb5b1e9fc99d4da4f00843293d721  local/go-prefs-error-wrap-codex-t2.stderr.txt
+445338cb6ccfff300f18ab091690b1793f0b838ca05bafa4deb281333c870036  local/go-prefs-error-wrap-codex-t3.jsonl
+d773a84014fee4c1afb54f68553a4c03df729fe7c7bf0d158afabf7a106e83ba  local/go-prefs-error-wrap-codex-t3.last.txt
+1aa26269eb1cc57f86b235a03cda53c004edb5b1e9fc99d4da4f00843293d721  local/go-prefs-error-wrap-codex-t3.stderr.txt
