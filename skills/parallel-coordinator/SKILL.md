@@ -13,7 +13,7 @@ description: Use when acting as the coordinator that has multiple workers implem
 
 - 既定は Claude Code 組み込みのサブエージェント: Agent ツールの `isolation: "worktree"` で worker ごとに worktree を分け、バックグラウンドで走らせ、結果は完了通知で受ける。worker の質問は報告として返させ、答えは `SendMessage` で送る (完了した worker はそのまま再開する)。
 - この worktree は既定で親セッションの `HEAD` ではなく既定ブランチから切られる (`worktree.baseRef` が `"head"` のときを除く)。コーディネーター側にしか無いもの (未コミットの spec、既定以外のブランチに積んだ変更) は worker から見えないので、起動時の指示で渡すか、先に既定ブランチへ入れる。
-- worker の `model` を省略すると、定義の frontmatter → `CLAUDE_CODE_SUBAGENT_MODEL` → メインの順で決まり、定義や環境変数で弱いモデルに落ちることがある。fork には `model` 指定が効かない (メインと同じモデル)。選び方は `aidd:model-selection`。
+- worker の `model` を省略すると、定義の frontmatter → `CLAUDE_CODE_SUBAGENT_MODEL` → メインの順で決まり、定義や環境変数で弱いモデルに落ちることがある。fork には `model` 指定が効かない (メインと同じモデル)。
 - 検証の環境 (dev サーバーのポート・DB・ブラウザのプロファイル) の分離は利用側のプロジェクトが持つ。コーディネーターは worker ごとの割り当てを起動時の指示で渡す。
 - worktree 内で動く hook やスクリプトは `CLAUDE_PROJECT_DIR` ではなく入力 JSON の `cwd` を使う (`CLAUDE_PROJECT_DIR` はメインのチェックアウトを指したまま)。
 - 外部の実行環境を選んだときは、その環境の操作手順を aidd や指示に写さない。環境自身が配る、その版に合った手順を実行時に読ませる (写すと環境の版が上がったとき黙って古くなる)。
@@ -33,7 +33,7 @@ description: Use when acting as the coordinator that has multiple workers implem
 - 別々の worker が新しく作るテストファイル (同名、または同じテスト一覧・索引への追加)
 - 同じ設定キーを別の理由で入れること (値が片方の目的にしか合わない)
 
-選定の段階で衝突する組み合わせを外すのは `/aidd:issue-select` (別 PR で追加予定)。ここでは起動時に割り当てを確かめる。
+選定の段階で衝突する組み合わせを外すのは `/aidd:issue-select`。ここでは起動時に割り当てを確かめる。
 
 ## 3. マージ順と rebase
 

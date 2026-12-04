@@ -140,7 +140,7 @@ the skill's `name:` frontmatter.
   orchestrate **agents** (`agents/*.md`) via parallel `Task`/dispatch, one message per wave,
   passing only the target + assigned perspective (never the full agent/command definition
   text, to keep dispatch payloads small).
-- **User-invoked skills** (`skills/design-review/`, `skills/eval/`, `skills/autonomous-review/`, `skills/issue-split/`, `skills/issue-select/`, `skills/retro/`, `skills/asset-audit/`, `skills/incident-retro/`, `skills/adr/`, `skills/design-doc/`, `skills/design-sync/`, `skills/doctor/`, `skills/infra-audit/`, `skills/issue-implement/`, `skills/test-perspectives/`, `skills/knowledge-proposal/`) are the same kind of entry point,
+- **User-invoked skills** (`skills/design-review/`, `skills/eval/`, `skills/autonomous-review/`, `skills/issue-split/`, `skills/issue-select/`, `skills/retro/`, `skills/asset-audit/`, `skills/incident-retro/`, `skills/adr/`, `skills/design-doc/`, `skills/doctor/`, `skills/issue-implement/`, `skills/test-perspectives/`, `skills/knowledge-proposal/`) are the same kind of entry point,
   already moved so Codex (`$aidd:<name>`) and Cursor (`/<name>`) can run them. They carry
   `disable-model-invocation: true` and Codex `allow_implicit_invocation: false`, except
   `autonomous-review` (model-invocable behind `skill-gate.sh`) and `test-perspectives` /
@@ -149,8 +149,8 @@ the skill's `name:` frontmatter.
   frontmatter matching the situation. They hold *reusable* judgment logic that would otherwise be
   duplicated across commands.
 - **Hooks** (`hooks/hooks.json` + `hooks/scripts/*.sh`) are the only assets with actual enforcement power —
-  everything else is advisory text a model can ignore. `hooks.json` wires 8 entries (the PreToolUse `Bash` and `^Skill$` entries hold two scripts each) across 5 events to 6 scripts
-  (the 8th is Codex `apply_patch` → `harness-adapter.sh` → `write-guard.sh`; Cursor uses `hooks/hooks-cursor.json`):
+  everything else is advisory text a model can ignore. `hooks.json` wires 7 entries (the PreToolUse `Bash` and `^Skill$` entries hold two scripts each) across 4 events to 6 scripts
+  (the 7th is Codex `apply_patch` → `harness-adapter.sh` → `write-guard.sh`; Cursor uses `hooks/hooks-cursor.json`):
   - `session-start.sh` (SessionStart): injects a one-time short nudge, an `/aidd:asset-audit` nudge only when the
     consumer's audit is overdue, and detects missing `superpowers` plugin
   - `usage-log.sh` (UserPromptSubmit + PreToolUse `^Skill$`): counts `/aidd:*` usage into `~/.claude/aidd/usage.json`
@@ -163,7 +163,7 @@ the skill's `name:` frontmatter.
     character/`\u` exits before python. Prints the decision
     before its best-effort count in `skill-gate.json`, always exits 0 (a hook that fails to start lets the Skill
     through), and fails closed (ask; deny for Read and Bash) when it cannot parse input that names the skill
-  - `tool-reminder.sh` (PreToolUse + PostToolUse + PostToolUseFailure, matcher `Bash`): the single Bash dispatcher.
+  - `tool-reminder.sh` (PreToolUse + PostToolUse, matcher `Bash`): the single Bash dispatcher.
     It splits the command (quotes, `&&`/`;`, comments, control keywords, `cd`, `git -C`, wrappers incl. `xargs`,
     `sh -c`/`bash -c`/`eval` strings, git aliases), collects every
     matching check, and emits one JSON: the original nudges (test-perspectives, Japanese PR/issue text, post-push
@@ -179,8 +179,7 @@ the skill's `name:` frontmatter.
     local temp paths / any `/Users/<name>` in the files aidd writes (`.aidd/`, `docs/design|adr|test-perspectives|requirements/`);
     reasons give file:line only; fails closed, with a reason naming the cause, on a directory or path it cannot expand
     (`$`, backquote, `~user`, braces), a separately named repository/index (`--git-dir`, `GIT_DIR` and the like set for
-    the command), arguments it cannot see (`xargs`, `git am` from stdin), interactive staging, a git failure or 20 s), and the
-    post-commit subject/Why check (only in repos that adopt the convention). A denial of a command that joins more
+    the command), arguments it cannot see (`xargs`, `git am` from stdin), interactive staging, a git failure or 20 s). A denial of a command that joins more
     than one operation ends with a note that none of them ran (reflux #219). Commands without a `git`/`gh` word exit
     before python starts. Don't split it back out without checking `docs/superpowers/specs/2026-07-18-token-optimization-design.md`
   - `write-guard.sh` (PreToolUse, matcher `Write|Edit|NotebookEdit`): acts only on files that don't exist yet —

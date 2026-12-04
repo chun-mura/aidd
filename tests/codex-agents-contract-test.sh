@@ -6,7 +6,7 @@ src="$repo_root/.codex/agents"
 
 python3 "$repo_root/scripts/generate-codex-agents.py" --check
 
-for name in aidd-reviewer aidd-refuter aidd-design-arbiter aidd-scout aidd-security-reviewer aidd-source-verifier; do
+for name in aidd-reviewer aidd-refuter aidd-design-arbiter aidd-security-reviewer aidd-source-verifier; do
   file="$src/$name.toml"
   test -f "$file"
   grep -F -- "name = \"$name\"" "$file"
@@ -36,7 +36,7 @@ if bash "$repo_root/scripts/install-codex-agents.sh" --check --dest "$tmp"; then
   exit 1
 fi
 
-rm -f "$tmp/aidd-scout.toml"
+rm -f "$tmp/aidd-refuter.toml"
 if bash "$repo_root/scripts/install-codex-agents.sh" --check --dest "$tmp"; then
   echo "expected missing check to fail" >&2
   exit 1

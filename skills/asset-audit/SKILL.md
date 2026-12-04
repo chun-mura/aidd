@@ -10,7 +10,7 @@ disable-model-invocation: true
 
 **いつ使うか**: 規約とフックは事故のたびに足されて単調に増える。読まれるが守られない記述は、生きている規約の重みまで下げるため、定期的に削る入口として使う。SessionStart の nudge が期限切れを知らせたときも使う。
 
-**`/aidd:retro` との違い**: `retro` は **aidd 自身の資産** (aidd のコマンド・hooks・skills) を利用記録で棚卸しする。このコマンドは同じ型を **利用側プロジェクトの資産** (そのリポジトリの `CLAUDE.md` と `.claude/` 配下と、そのリポジトリの auto memory) に当てる。静的解析・CI の導入状況は `/aidd:infra-audit` の担当。事故から規約を足す側は `/aidd:incident-retro` の担当。
+**`/aidd:retro` との違い**: `retro` は **aidd 自身の資産** (aidd のコマンド・hooks・skills) を利用記録で棚卸しする。このコマンドは同じ型を **利用側プロジェクトの資産** (そのリポジトリの `CLAUDE.md` と `.claude/` 配下と、そのリポジトリの auto memory) に当てる。事故から規約を足す側は `/aidd:incident-retro` の担当。
 
 このコマンドはモデルが自分で起動しない (`disable-model-invocation`)。正典から記述を削る判断を、モデルが自分の判断の続きとして始めないため。
 
