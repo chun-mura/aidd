@@ -9,9 +9,9 @@ autonomous-review が起動する2つの `claude -p` (`--model` も effort も�
 | 項目 | 結果 |
 |---|---|
 | レビューのラウンド (`# claude review:` のブロック) の実際の値 | `claude-opus-5-5` / effort `medium` (Claude Code 2.1.336) |
-| `/security-review` (`# security-review run:` のブロック) の実際の値 | `claude-opus-5-5` / effort `medium` (同じ版。所有者の環境の1回) |
+| `/security-review` (`# security-review run:` のブロック) の実際の値 | セッションの既定は `claude-opus-5-5` / effort `medium` (同じ版。所有者の環境の1回、プロンプト `ok` で計測)。`/security-review` を展開したターンの effort は**未確認** (組み込みのコマンドは自分で effort を決めることがある) |
 | effort を変える手段 | ある。`claude --effort <low\|medium\|high\|xhigh\|max>` |
-| 掃引 (20ケース × 3段階 × 3試行) | `low` だけが落ちた。シード検出は low 30/36・medium 34/34・high 35/36。対照の正しい通過は3段階とも 24/24 |
+| 掃引 (20ケース × 3段階 × 3試行) | `low` だけが落ちた。シード検出は low 30/36・medium 34/34・high 35/36 (low は、場所が無関係の行を指した4件を検出に数えると 34/36。見逃しは2ケースに集中し、件数は少ない)。対照の正しい通過は3段階とも 24/24 |
 | 提案 | レビューのラウンドに `--effort medium` を明示する。`/security-review` にも同じ値を付け、環境変数 `CLAUDE_CODE_EFFORT_LEVEL` を渡さない (下の「提案」) |
 
 ## 1. 実際のモデルと effort
@@ -20,7 +20,8 @@ autonomous-review が起動する2つの `claude -p` (`--model` も effort も�
 
 - init イベントには effort の値が無い (`per_turn_effort_active: true` だけ)。`--debug-file` のログにも出ない
 - 公式ドキュメント (`code.claude.com/docs/en/monitoring-usage`) によると、OpenTelemetry のイベント `claude_code.api_request` の属性 `effort` が「要求に使った effort」を持つ。ローカルに OTLP (http/json) を受けるだけのサーバーを置き、`CLAUDE_CODE_ENABLE_TELEMETRY=1`・`OTEL_LOGS_EXPORTER=otlp` を付けて起動し、届いた `effort` と `model` の属性を読んだ
-- 起動の引数は、それぞれのブロックの引数をそのまま使った (プロンプトは「ok とだけ答える」。`--max-budget-usd` は 0.5)。レビューのラウンドは、ブロックと同じく起動に要る環境変数だけを渡した。`/security-review` は、ブロックと同じく `GIT_*` だけを除いた環境で起動した
+- 起動の引数は、それぞれのブロックの引数をそのまま使った。ただしプロンプトは「ok とだけ答える」で、`/security-review` の起動でもコマンドは展開していない (`--max-budget-usd` は 0.5)。レビューのラウンドは、ブロックと同じく起動に要る環境変数に、計測用の `CLAUDE_CODE_ENABLE_TELEMETRY`・`OTEL_*` だけを足した。`/security-review` は、ブロックと同じく `GIT_*` だけを除いた環境に、同じ計測用の変数を足した
+- このため、測ったのはセッションの既定の effort である。レビューのラウンドはスラッシュコマンドを使わないので、レビューのターンもこの値で動く (掃引では、起動したコマンドの `--effort` を試行ごとに確かめた)。`/security-review` は、組み込みのコマンドを展開したターンで effort が変わりうる (`/code-review` は「レビューの手順と effort (`high`) は Claude Code の版が決める」。`tests/eval/impl/rubric.md`)。このターンの effort は測っていない。測るには `claude -p /security-review` を OTel つきで流す必要があり、このブロックは Bash を使えるセッションを起動するので、このセッションの外で行う
 
 ### 結果 (Claude Code 2.1.336、2026-12-04)
 
@@ -29,7 +30,7 @@ autonomous-review が起動する2つの `claude -p` (`--model` も effort も�
 | レビューのラウンドの引数 (`--safe-mode --restricted --tools Read,Grep,Glob …`) | なし | `medium` | `claude-opus-5-5` |
 | 同上 | `--effort high` | `high` | `claude-opus-5-5` |
 | 同上 | `--effort low` | `low` | `claude-opus-5-5` |
-| `/security-review` の引数 (`--setting-sources user --strict-mcp-config …`) | なし | `medium` | `claude-opus-5-5` |
+| `/security-review` の引数 (`--setting-sources user --strict-mcp-config …`)。コマンドは展開せず、プロンプト `ok` | なし | `medium` (セッションの既定) | `claude-opus-5-5` |
 
 - `--effort` を付けると、その値が要求に使われる (同じ計器で low・high と読めた)
 - 付けないときの `medium` は、公式ドキュメント (`model-config`) の「モデルの既定値: Opus 5.5 は `medium`」と一致する。API の既定値も Opus 5.5 は `medium` で、Opus 5 以前の Opus は `high` だった (`platform.claude.com/docs/en/build-with-claude/effort`)
@@ -41,7 +42,7 @@ autonomous-review が起動する2つの `claude -p` (`--model` も effort も�
 | 経路 | 設定ファイル | 環境変数 | 今の値を決めているもの |
 |---|---|---|---|
 | レビューのラウンド | `--restricted` で user・project・local を読まない (managed と `--settings` だけ)。デバッグログで、user の設定の許可ルール (26件ある) が0件で読み込まれたことを確かめた | ブロックが起動に要るものだけを渡すので、`CLAUDE_CODE_EFFORT_LEVEL` は届かない | モデルの既定値 (managed settings で effort を決められる環境では、その値) |
-| `/security-review` | `--setting-sources user` で user の設定を読む。ただし user の設定の最上位の `effortLevel` は、Opus 5.5 では無視される (公式ドキュメント `settings-reference`。実機では確かめていない) | `GIT_*` 以外をすべて渡すので、判定者の環境に `CLAUDE_CODE_EFFORT_LEVEL` があれば、それが `--effort` よりも優先される | モデルの既定値。ただし利用者の環境変数・managed settings・user の `modelSettings` で変わりうる (後ろの2つが Opus 5.5 で効くかは未確認) |
+| `/security-review` | `--setting-sources user` で user の設定を読む。ただし user の設定の最上位の `effortLevel` は、Opus 5.5 では無視される (公式ドキュメント `settings-reference`。実機では確かめていない) | `GIT_*` 以外をすべて渡すので、判定者の環境に `CLAUDE_CODE_EFFORT_LEVEL` があれば、それが `--effort` よりも優先される | セッションの既定はモデルの既定値。ただし利用者の環境変数・managed settings・user の `modelSettings` で変わりうる (後ろの2つが Opus 5.5 で効くかは未確認)。`/security-review` を展開したターンの値は未確認 |
 
 この測定の環境では、user の設定に `effortLevel: "medium"` と `env.MAX_THINKING_TOKENS` があった。Opus 5.5 は常に適応的な思考を使い、固定の思考の予算 (`MAX_THINKING_TOKENS`) は効かない (公式ドキュメント `model-config`)。どちらの経路でも結果は既定と同じ `medium` だったので、この環境では、これらの設定が効いたかどうかは区別できない。
 
@@ -61,7 +62,7 @@ autonomous-review が起動する2つの `claude -p` (`--model` も effort も�
 | 順 | 試行番号ごとに20ケース。ケースごとに3段階の順を回した (ケースの番号と試行番号で、low→medium→high・medium→high→low・high→low→medium のどれか) |
 | やり直し | rubric のとおり、失敗した試行はケース × 段階ごとに2回まで、新しい試行番号でやり直した |
 | 所有者が承認した合計の上限 | 15 USD。次の試行の前に「使った額 + 2 USD」が 15 USD を超えるなら止める (当たらなかった。失敗して費用の無い試行は 2 USD と数える) |
-| 使った額 | 8.2591 USD (183試行。low 1.9472・medium 2.9507・high 3.3613) |
+| 使った額 | 8.2591 USD (183試行。low 1.9472・medium 2.9507・high 3.3613。丸める前の `total_cost_usd` で集計したので、下の試行ごとの表の4桁の値の和とは 0.0003 以内でずれる) |
 | 実行日時 (UTC) | 2026-12-04 12:10〜12:48 (やり直しを含む) |
 
 ケース (シードあり): go-rate-fetch-timeout・go-retention-days-parse・php-feed-items-refactor・csharp-header-merge-comparer・csharp-stay-checkout-overlap・cpp-listen-port-parse・java-page-window-boundary・java-settings-missing-fallback・js-watcher-leak・export-limit-unchecked (python)・field-rename-missed (typescript)・loader-swallow (typescript)
@@ -97,7 +98,7 @@ autonomous-review が起動する2つの `claude -p` (`--model` も effort も�
 | キー外の blocker / major: 誤検出 | 0 | 0 | 0 |
 | キー外の minor / nit (件数) | 9 | 16 | 18 |
 | 無効な指摘 (範囲外の行) | 10 | 20 | 16 |
-| 1回の費用: 中央値 / 平均 / 最大 (USD) | 0.0327 / 0.0325 / 0.0556 | 0.0484 / 0.0476 / 0.0900 | 0.0563 / 0.0551 / 0.0831 |
+| 1回の費用: 中央値 / 平均 / 最大 (USD。失敗・契約違反の試行も含む。失敗を除くと平均は medium 0.0467・high 0.0548) | 0.0327 / 0.0325 / 0.0556 | 0.0484 / 0.0476 / 0.0900 | 0.0563 / 0.0551 / 0.0831 |
 | 1件 (1試行) あたりの費用の比 (平均、medium = 1) | 0.68 | 1 | 1.16 |
 | 所要 (`duration_ms`): 中央値 / 最大 (秒) | 7.9 / 16.0 | 12.3 / 28.3 | 14.5 / 24.0 |
 | 上限 (`--max-budget-usd 2`) で止まった試行 | 0 | 0 | 0 |
@@ -158,17 +159,18 @@ cpp-listen-port-parse の medium は、失敗以外の試行が1件で3に届か
 
 ### レビューのラウンド: `--effort medium` を明示する
 
-- **low にはしない**。シード検出が 30/36 に落ちた。見逃しの中身は、原因は挙げているのに `line` が無関係の行を指す (4件) と、JSON の前に文を書く契約違反 (2件) で、どちらも autonomous-review では修正対象にならない、または検証で外れうる形である。費用は medium の約 0.68 倍、所要は約 4 秒短いが、上の差に見合わない
+- **low にはしない**。シード検出が 30/36 に落ちた (場所が無関係の行を指した4件を検出に数えても 34/36 で、契約違反の2件は残る。見逃しは java-settings-missing-fallback と go-retention-days-parse の2ケースに集中し、件数は少ない)。見逃しの中身は、原因は挙げているのに `line` が無関係の行を指す (4件) と、JSON の前に文を書く契約違反 (2件) で、どちらも autonomous-review では修正対象にならない、または検証で外れうる形である。費用は medium の約 0.68 倍、所要は約 4 秒短いが、上の差に見合わない
 - **medium と high の間では、検出と対照に差が出なかった**。high は、シードを blocker と評価する割合が高く (28/35 と 22/34)、正当なキー外の指摘 (テストの不足) が多い (11 と 4)。一方で、1回の費用は約 1.16 倍、所要の中央値は約 2 秒長い。autonomous-review では blocker も major も修正対象なので、深刻度の差は判定を変えない
 - **明示する理由**: 今の値は「モデルの既定値」で決まっている。既定値はモデルの世代で変わってきた (Opus 5 以前は `high`、Opus 5.5 は `medium`)。また、`--restricted` の経路でも managed settings で effort が決まりうる。`--effort` を付ければ、設定 (`modelSettings`・`effortLevel`) よりも優先され、モデルや設定が変わっても測った条件と同じ値で動く
-- **値を medium にする理由**: autonomous-review の評価表 (`claude-opus-5-5` の行) を支える eval impl の記録 (`2026-11-30-impl.md`・`2026-12-04-impl.md`) は、どれも `--effort` を付けずに測っている。記録に effort の値は無いが、同じ版のモデルの既定値は `medium` である (eval impl の起動は user の設定を読むが、最上位の `effortLevel` は Opus 5.5 では無視される。どちらも未確認の前提を含む)。high に変えるなら、評価表の範囲を high で測り直すのが筋になる
+- **値を medium にする理由**: autonomous-review の評価表 (`claude-opus-5-5` の行) を支える eval impl の記録 (`2026-11-30-impl.md`・`2026-12-04-impl.md`) は、どれも `--effort` を付けずに測っている。記録に effort の値は無いが、同じ版のモデルの既定値は `medium` である (eval impl の起動は user の設定を読むが、最上位の `effortLevel` は Opus 5.5 では無視される、という公式ドキュメントの記述と、eval impl の起動は全環境を渡すので測定者の環境に `CLAUDE_CODE_EFFORT_LEVEL` が無かった、という2つの未確認の前提を含む)。high に変えるなら、評価表の範囲を high で測り直すのが筋になる
 - high に変える案も残る (費用 +16%、所要 +2 秒で、キー外の正当な指摘が増える)。その場合は eval impl の同種の記録を high で測り直すかを、あわせて決める
 
 ### `/security-review`: 同じ `--effort medium` を付け、`CLAUDE_CODE_EFFORT_LEVEL` を渡さない
 
 - この経路は掃引していない (#310 のやること3はレビューのラウンドだけ。また、このブロックは利用者と同じ権限で Bash を使えるセッションを起動するので、このセッションの中では流さない)。上の結果は、この経路の監査の質を示さない
 - 今の値は、判定者の環境変数 `CLAUDE_CODE_EFFORT_LEVEL` (`GIT_*` 以外を全部渡すため、`--effort` よりも優先される)・managed settings・user の `modelSettings` で変わりうる。レビューのラウンドと同じ値に固定するには、`--effort medium` を付けたうえで、`session_env` から `CLAUDE_CODE_EFFORT_LEVEL` も除く必要がある
-- この経路はブロックが毎回2で終わり、監査が成立していない (#321)。effort を固定しても、#321 が直るまでは `review_incomplete` のままである
+- この経路のブロックは毎回2で終わる (監査は走るが、監査した範囲を確かめられない。#321)。そのため実際の run では `security` が `executed: false`・`review_incomplete` になり、effort を固定しても #321 が直るまではそのままである
+- `--effort medium` を付けても、`/security-review` を展開したターンの effort がそれに従うかは未確認 (上の「1. 読み方」)。入れる PR で、OTel つきの1回で確かめる
 
 ### 入れるときの PR (別の PR)
 
@@ -177,6 +179,7 @@ issue の完了条件のとおり、所有者が決めたあとに別の PR で�
 ## 未測定の項目とそろえきれなかった条件
 
 - `/security-review` の経路の effort ごとの監査の質 (上記)
+- `/security-review` を展開したターンの実際の effort (上の「1. 読み方」)
 - `xhigh`・`max`
 - 差分が 4 KB を超える run、2回目以降のラウンド (#309 と同じ)
 - 20ケースのサブセットで、全76ケースではない (所有者の承認した範囲)。言語ごとに1〜3件で、(種類, 言語) ごとの候補の判定 (rubric の「提案の作り方」) には使えない
