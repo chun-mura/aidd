@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.134.0 (2026-12-04)
+
+- `eval`: 生出力 (`tests/eval/results/<run-id>/`) をコミットせず手元にだけ置くようにした。既存の run ディレクトリを削除し、`.gitignore` で除外した。結果ファイル (`.md`) は残し、SHA256SUMS の sha256 で写しを照らす
+
 ## 0.133.0 (2026-12-04)
 
 - 保証の PoC (明示選択の保証構成) を縮小した。`doctor` の `--assurance` (項目12) と `docs/assurance/` の contract.md 以外・`examples/assurance/`・`tests/assurance/`・形式検証の例・保証ロードマップの spec を削除し、`.aidd/` のコミット方針を項目12に繰り上げた。主張ID の表 `docs/assurance/contract.md` と雛形 `templates/assurance-claims.md.template` は残す

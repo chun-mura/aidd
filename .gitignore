@@ -6,3 +6,5 @@
 # aidd run records (raw tool output with absolute paths); .aidd/ settings and decisions stay tracked
 /.aidd/autonomous-review/
 /.aidd/issue-implement/
+# eval raw outputs stay local; the result .md records the SHA256SUMS sha256
+/tests/eval/results/*/

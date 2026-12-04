@@ -235,7 +235,7 @@ the raw output and the stream-json, records the printed hash of SHA256SUMS, and 
 verifying it. This separates input and context, not read permissions: absolute-path reads outside the working
 directory and arbitrary Bash commands are not blocked, and the files can be changed before the freeze. The metrics
 are defined in the table in `skills/eval/SKILL.md` (step 3); results are written to
-`tests/eval/results/YYYY-MM-DD.md`, with the raw output under `tests/eval/results/<run-id>/`, and compared against the most recent prior result. `/aidd:eval impl` compares the autonomous-review main review by a fresh `claude -p` (Read/Grep/Glob only) and
+`tests/eval/results/YYYY-MM-DD.md`, with the raw output kept locally (git-ignored, not committed) under `tests/eval/results/<run-id>/`, and compared against the most recent prior result. `/aidd:eval impl` compares the autonomous-review main review by a fresh `claude -p` (Read/Grep/Glob only) and
 `codex exec --sandbox read-only` on the frozen cases in `tests/eval/impl/sets/<set>/` (one set per language plus
 `shared` common controls; seeded defects and defect-free controls, keys, `rubric.md`). One run measures one set and
 `shared` with the record names chosen by `--method`. The user approves and commits each set's

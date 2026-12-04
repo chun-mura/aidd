@@ -626,7 +626,7 @@ grep -F -- '取れない値は「不明」と書き、実測していないモ�
 grep -F -- 'パイプラインと採点のコストを分け、評価全体の合計も示す' "$eval_command"
 grep -F -- '既知の分の合計と、不明の項目名' "$eval_command"
 grep -F -- '検出率・深刻度一致・デコイ誤検出は、偽指摘を含めずに算出する' "$eval_command"
-grep -F -- 'stream-json の全文はコミットしない' "$eval_command"
+grep -F -- 'コミットするのは結果ファイルだけで、`raw/` の写しも stream-json の全文もコミットしない' "$eval_command"
 grep -F -- '~/.claude/projects/' "$eval_command"
 grep -F -- '汚染の疑い' "$eval_command"
 grep -F -- 'claude -p --output-format stream-json --verbose --plugin-dir ./plugin' "$eval_command"
