@@ -1665,6 +1665,15 @@ fi
 grep -F -- 'claude -p --output-format stream-json' "$cr_run/reviewer-round1-command.txt"
 grep -Fx -- "cwd: $cr_snap" "$cr_run/reviewer-round1-command.txt"
 # the built-in plugins Claude Code 2.1.336 loads even with --safe-mode (#287)
+# the prose list and the block's set name the same plugins, so one is not changed without the other
+python3 - "$command_file" <<'PY'
+import re, sys
+text = open(sys.argv[1], encoding="utf-8").read()
+code = set(re.findall(r'"(cc-plugin-[a-z-]+)"', re.search(r"builtin = \{([^}]*)\}", text).group(1)))
+prose = set(re.findall(r"`(cc-plugin-[a-z-]+)`", re.search(r"組み込みのプラグイン \(([^)]*)\)", text).group(1).split("。")[0]))
+if not code or code != prose:
+    sys.exit(f"built-in plugins differ: block {sorted(code)}, prose {sorted(prose)}")
+PY
 cr_setup
 out=$(cr_exec builtin-2.1.336) || { echo "the claude review failed with the 2.1.336 built-in plugins: $out" >&2; exit 1; }
 [ "$(tail -n 1 <<<"$out")" = 'claude review: ok' ]

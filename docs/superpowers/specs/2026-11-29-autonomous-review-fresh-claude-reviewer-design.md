@@ -131,7 +131,7 @@ init の形 (6回とも同じ): `tools` は `["Glob", "Grep", "Read"]`、`mcp_se
 実測で変えたこと (どれも fail closed のまま):
 
 - 環境変数は許可リストだけを渡す (下の「環境変数の許可リスト」)。最初は渡さないものを列挙したが、ホストの `CLAUDE_CODE_PLUGIN_DIRS` が漏れたので、レビューの指摘で許可リストに変えた。5回目でサインインできることを確かめた
-- `plugins` は、`--safe-mode` でも読み込まれた組み込みの7つ (`cc-plugin-agents-md`・`cc-plugin-easel`・`cc-plugin-plugin-authoring`・`cc-plugin-privacy`・`cc-plugin-sec-default`・`cc-plugin-telemetry`・`cc-plugin-verbs`) だけを、名前・`path: builtin`・`source: <名前>@builtin` の完全一致で許す。ほかの組み込みのプラグインが現れても通さない。新しい名前は、何を足すか (指示・ツール・ファイルの読み込み) を確かめてから名前で足す (#287: `cc-plugin-verbs` は 2.1.336 で現れ、CLI に埋め込まれたマニフェストが `scan: {hooks: ["ui.verbs"], calls: []}`・`files: {}` で、スピナーの語句のフックだけを登録する。`path: builtin` の形だけで通す案は、確かめていない組み込みを通すので採らない)。組み込みのものは外せない (残存リスク)。`cc-plugin-agents-md` は `AGENTS.md` を読みうるので、差分が `AGENTS.md` を変える場合と、スナップショットより上のディレクトリ (`/` まで) に `CLAUDE.md`・`CLAUDE.local.md`・`AGENTS.md` (または `CLAUDE.md` を含む `.claude/`) がある場合は起動しない
+- `plugins` は、`--safe-mode` でも読み込まれた組み込みの7つ (`cc-plugin-agents-md`・`cc-plugin-easel`・`cc-plugin-plugin-authoring`・`cc-plugin-privacy`・`cc-plugin-sec-default`・`cc-plugin-telemetry`・`cc-plugin-verbs`) だけを、名前・`path: builtin`・`source: <名前>@builtin` の完全一致で許す。ほかの組み込みのプラグインが現れても通さない。新しい名前は、何を足すか (指示・ツール・ファイルの読み込み) を確かめてから名前で足す (#287: `cc-plugin-verbs` は 2.1.332 には無く、2.1.333 (`tests/eval/results/2026-12-01-code-review-probe.md`) と 2.1.336 で現れた。CLI に埋め込まれたマニフェストが `scan: {hooks: ["ui.verbs"], calls: []}`・`files: {}` で、スピナーの語句のフックだけを登録する。`path: builtin` の形だけで通す案は、確かめていない組み込みを通すので採らない)。組み込みのものは外せない (残存リスク)。`cc-plugin-agents-md` は `AGENTS.md` を読みうるので、差分が `AGENTS.md` を変える場合と、スナップショットより上のディレクトリ (`/` まで) に `CLAUDE.md`・`CLAUDE.local.md`・`AGENTS.md` (または `CLAUDE.md` を含む `.claude/`) がある場合は起動しない
 - 数だけを運ぶ `rate_limit_event` (キーは `type`・`rate_limit_info`・`session_id`・`uuid`) と `system` の `thinking_tokens` (キーは `type`・`subtype`・`estimated_tokens`・`estimated_tokens_delta`・`session_id`・`uuid`) を、実測したキーの範囲の中だけ、検査が知るイベントに足した。ほかのキーがあれば通さない。`permission_denied` などほかの `system` は今までどおり通さない (外を読もうとした run は `tool_use` の検査でも落ちる)
 - `@` を含むプロンプトでは起動しない規則は、そのまま必要だと確かめた (4回目: 添付は記録に出ない)
 - 2026-12-04 (#287) に Claude Code 2.1.336 で出荷したブロックを動かすと、まず `cc-plugin-verbs` で `the session loaded plugins`、それを足すと `rate_limit_event` の新しいキー `written_at` で `an event the check does not know` で止まった。`written_at` は init・`rate_limit_event`・result に付く時刻の文字列で、`rate_limit_event` と `thinking_tokens` の許すキーに足した (`thinking_tokens` はこの実測では出ず、同じ形で付くと見込んだ)。両方を足したブロックは 2.1.336 で `claude review: ok` で終わった
@@ -154,7 +154,7 @@ init の形 (6回とも同じ): `tools` は `["Glob", "Grep", "Read"]`、`mcp_se
 
 ## 未実測・残存リスク
 
-- 実測は各1回で、Claude Code 2.1.332・macOS・既定のモデルだけ。版が変わると init の形やイベントの種類が変わりうる (変われば `review_incomplete` になり、適格には倒れない)
+- 実測は各1回で、Claude Code 2.1.332・macOS・既定のモデルだけ (2.1.336 では #287 で出荷したブロックを1回動かして `claude review: ok` を確かめただけ)。版が変わると init の形やイベントの種類が変わりうる (変われば `review_incomplete` になり、適格には倒れない)
 - `--safe-mode` が、スナップショットとその上のディレクトリの `CLAUDE.md`・`AGENTS.md`・`.claude/` を読まないこと。6回目に上のディレクトリの `AGENTS.md`・`CLAUDE.md` が読まれなかったように見えたが、モデルの答えに頼る1回の観察で、スナップショットの中のものは測っていない。差分がそれらを変える場合と、上のディレクトリにある場合は起動しないので、塞いである
 - 組み込みのプラグイン (名前で許した7つ) と managed settings・managed plugin の hook は外せない。`cc-plugin-agents-md` が何をどの条件で読むかは確かめていない
 - 評価 (#131) は主レビューだけ・小さな Python 差分・3試行の1標本で、起動のフラグも今回と違う
