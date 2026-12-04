@@ -11,7 +11,7 @@ autonomous-review が起動する2つの `claude -p` (`--model` も effort も�
 | レビューのラウンド (`# claude review:` のブロック) の実際の値 | `claude-opus-5-5` / effort `medium` (Claude Code 2.1.336) |
 | `/security-review` (`# security-review run:` のブロック) の実際の値 | セッションの既定は `claude-opus-5-5` / effort `medium` (同じ版。所有者の環境の1回、プロンプト `ok` で計測)。`/security-review` を展開したターンの effort は**未確認** (組み込みのコマンドは自分で effort を決めることがある) |
 | effort を変える手段 | ある。`claude --effort <low\|medium\|high\|xhigh\|max>` |
-| 掃引 (20ケース × 3段階 × 3試行) | `low` だけが落ちた。シード検出は low 30/36・medium 34/34・high 35/36 (low は、場所が無関係の行を指した4件を検出に数えると 34/36。見逃しは2ケースに集中し、件数は少ない)。対照の正しい通過は3段階とも 24/24 |
+| 掃引 (20ケース × 3段階 × 3試行) | `low` だけが落ちた。シード検出は low 30/36・medium 34/34・high 35/36 (low は、場所が無関係の行を指した4件を検出に数えると 34/36。見逃しは3ケース (java-settings-missing-fallback 3・go-retention-days-parse 2・go-rate-fetch-timeout 1) で、件数は少ない)。対照の正しい通過は3段階とも 24/24 |
 | 提案 | レビューのラウンドに `--effort medium` を明示する。`/security-review` にも同じ値を付け、環境変数 `CLAUDE_CODE_EFFORT_LEVEL` を渡さない (下の「提案」) |
 
 ## 1. 実際のモデルと effort
@@ -159,7 +159,7 @@ cpp-listen-port-parse の medium は、失敗以外の試行が1件で3に届か
 
 ### レビューのラウンド: `--effort medium` を明示する
 
-- **low にはしない**。シード検出が 30/36 に落ちた (場所が無関係の行を指した4件を検出に数えても 34/36 で、契約違反の2件は残る。見逃しは java-settings-missing-fallback と go-retention-days-parse の2ケースに集中し、件数は少ない)。見逃しの中身は、原因は挙げているのに `line` が無関係の行を指す (4件) と、JSON の前に文を書く契約違反 (2件) で、どちらも autonomous-review では修正対象にならない、または検証で外れうる形である。費用は medium の約 0.68 倍、所要は約 4 秒短いが、上の差に見合わない
+- **low にはしない**。シード検出が 30/36 に落ちた (場所が無関係の行を指した4件を検出に数えても 34/36 で、契約違反の2件は残る。見逃しは3ケース (java-settings-missing-fallback 3・go-retention-days-parse 2・go-rate-fetch-timeout 1) で、件数は少ない)。見逃しの中身は、原因は挙げているのに `line` が無関係の行を指す (4件) と、JSON の前に文を書く契約違反 (2件) で、どちらも autonomous-review では修正対象にならない、または検証で外れうる形である。費用は medium の約 0.68 倍、所要は約 4 秒短いが、上の差に見合わない
 - **medium と high の間では、検出と対照に差が出なかった**。high は、シードを blocker と評価する割合が高く (28/35 と 22/34)、正当なキー外の指摘 (テストの不足) が多い (11 と 4)。一方で、1回の費用は約 1.16 倍、所要の中央値は約 2 秒長い。autonomous-review では blocker も major も修正対象なので、深刻度の差は判定を変えない
 - **明示する理由**: 今の値は「モデルの既定値」で決まっている。既定値はモデルの世代で変わってきた (Opus 5 以前は `high`、Opus 5.5 は `medium`)。また、`--restricted` の経路でも managed settings で effort が決まりうる。`--effort` を付ければ、設定 (`modelSettings`・`effortLevel`) よりも優先され、モデルや設定が変わっても測った条件と同じ値で動く
 - **値を medium にする理由**: autonomous-review の評価表 (`claude-opus-5-5` の行) を支える eval impl の記録 (`2026-11-30-impl.md`・`2026-12-04-impl.md`) は、どれも `--effort` を付けずに測っている。記録に effort の値は無いが、同じ版のモデルの既定値は `medium` である (eval impl の起動は user の設定を読むが、最上位の `effortLevel` は Opus 5.5 では無視される、という公式ドキュメントの記述と、eval impl の起動は全環境を渡すので測定者の環境に `CLAUDE_CODE_EFFORT_LEVEL` が無かった、という2つの未確認の前提を含む)。high に変えるなら、評価表の範囲を high で測り直すのが筋になる
