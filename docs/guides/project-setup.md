@@ -4,7 +4,7 @@
 
 ## いつ使うか
 
-aidd を入れたプロジェクトで、skill と hook が前提にするディレクトリの置き場を確かめるとき、または任意機能の知見の台帳 (`.aidd/learnings/`) を有効にするか検討するとき。台帳は既定で無効で、通常の導入では設定しなくてよい。
+aidd を入れたプロジェクトで、skill と hook が前提にするディレクトリの置き場を確かめるとき、任意機能の知見の台帳 (`.aidd/learnings/`) を有効にするか検討するとき、または PR に公式のレビューを付けるとき。台帳は既定で無効で、通常の導入では設定しなくてよい。
 
 ## ディレクトリ規約
 
@@ -88,3 +88,26 @@ jobs:
 ### 顧客案件・NDA の対象のリポジトリ
 
 **顧客案件・NDA の対象のリポジトリ**では、台帳を有効にする前に情報管理の責任者の確認を取る。台帳の中身 (`fact` など) は、incident-retro と autonomous-review の実行時に生成 AI に入力される。
+
+## 公式のレビューを PR に付ける (任意)
+
+PR に Claude の公式のレビューを付けたいときに読む。aidd は workflow やポリシーの雛形を持たず、公式の手段をそのまま使う (保守を最小にするため。設計: [docs/superpowers/specs/2026-12-04-official-review-tools-design.md](../superpowers/specs/2026-12-04-official-review-tools-design.md))。指摘を aidd が取り込んだり、判定に使ったりはしない。
+
+| プラン | PR のレビュー | マージの判定 |
+|---|---|---|
+| 個人 (Pro / Max / Ultra) | Claude Code で `/install-github-app` を実行し、レビューの workflow **だけ**を選ぶ。認証は、push できるのが自分 (と信頼する人) だけならサブスクリプションの長期トークン、それ以外は使用量の上限を設けた API キー | これまでどおり、PR の前に `/aidd:autonomous-review` |
+| Team / Enterprise、マネージドの Code Review を使う | 組織の Owner が Code Review を有効にし、Claude の GitHub App を入れる。Actions のレビューの workflow は入れない (既にあれば消す。二重のレビューになるため) | Claude Approvals。最初のポリシーは Claude に頼む (Claude Code に同梱の `claude-approvals` skill が公式の starter から作る)。`mode: observe` で始める |
+| Team / Enterprise、マネージドを使わない | 個人と同じ `/install-github-app`。認証は Claude Console の API キー (公式の推奨) | これまでどおり `/aidd:autonomous-review` |
+
+手元では、どのプランでも公式の `/code-review` を自分のセッションで使える (任意。判定には使わない)。
+
+### 注意
+
+- **`@claude` の workflow は入れない**: `/install-github-app` で選ぶのはレビューの workflow だけにする。生成された PR に入っているファイルを確かめる。
+- **秘密は push できる人全員が取り出せる**: `pull_request` では PR のブランチのファイルで job が動くので、push できる人は秘密を取り出せる (CODEOWNERS では防げない)。サブスクリプションのトークンは、push できるのが自分 (と信頼する人) だけのリポジトリに限る。それ以外では、このキー専用の Claude Console の workspace に使用量の上限を設けた API キーを使う。push できる人を後から足すときは API キーに切り替える。Console の使用量が Actions の実行回数に合わないときや漏洩を疑うときは、秘密を消してトークンを作り直す。
+- **レビューは基本的に最初の1回**: Claude のコメントが既にある PR・下書き・閉じた PR はスキップされる。後から push した差分は見ていない。コメントが付かないときは、失敗かスキップなので Actions のログを見る。
+- **ボットのコメントを信頼の根拠にしない**: PR の本文や差分で誘導されうる。公式プラグインは `gh pr comment` などを使える。App は対象のリポジトリだけに入れる。
+- **使用量**: 個人のプランでは、CI のレビューも手元の作業と同じ上限を使う。レビューの job は必須チェックにしない。
+- **fork からの PR**: 秘密が渡らないので job は失敗する (想定内)。
+- **生成物は更新が届く**: `@v1` やプラグインは次の実行で最新になる。固定したいときは action をコミット SHA で固定する。
+- **Approvals で判定するとき (Team / Enterprise)**: 人の承認を残すかはポリシーの `seats` で決まる。公式の starter は、レビューが通っても1人の承認を求める。人を外すと、誘導されたレビューの結果だけでマージに至りうる。Approvals を enforce にし、GitHub の必須チェックにした**後で**、autonomous-review の PR 前の警告を止めてよい (`.claude/settings.json` の `env` に `AIDD_DISABLE_REVIEW_BEFORE_PR=1`。[hooks の運用と調査](hooks-operations.md))。observe に戻す・必須チェックから外すときは、同じ変更でこの設定も消す。
