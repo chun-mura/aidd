@@ -99,7 +99,7 @@ eval impl の同種 (`claude -p --tools Read,Grep,Glob`) は、`--reviewer claud
 - 9試行: 中央値 0.3331 USD、最大 0.5032 USD (上限の約25%)、最小 0.2917 USD、合計 3.0939 USD
 - ケースごとの中央値 / 最大: java 0.3267 / 0.5032、csharp 0.3339 / 0.3414、range 0.3331 / 0.3382
 - 上限で止まった試行 (`error_max_budget_usd`): 0 / 9。全試行で新しいセッションを起動した (`launching` の行が出た)
-- ブロックは全試行で2で終わった (`security-review run: ran; the audited range is not confirmed`)。SKILL.md の「実測 (2026-11-24、Claude Code 2.1.331 …)」が書く「展開したプロンプトが stream-json に出ないため、この版ではブロックが毎回2で終わる」と同じで、2.1.336 でも変わっていない。費用の上限とは関係なく、実際の run ではどれも `/security-review` 未実行 (`review_incomplete`) になる
+- ブロックは全試行で2で終わった (`security-review run: ran; the audited range is not confirmed`)。SKILL.md の「実測 (2026-11-24、Claude Code 2.1.331 …)」が書く「展開したプロンプトが stream-json に出ないため、この版ではブロックが毎回2で終わる」と同じ終了コードである (展開したプロンプトが stream-json に出ないことそのものは、この記録からは確かめていない。未確認)。監査は走ったが監査した範囲を確かめられないので、費用の上限とは関係なく、実際の run では SKILL.md の「終わり方」の規則で `security` が `executed: false`、判定が `human_required` (`review_incomplete`) になる
 - SKILL.md が「未実測」と書く clone で起動する方式は、この9試行で起動し、result が `success` になった。clone の中で `/security-review` が展開されたかは、このスクリプトの記録 (`results.tsv`) からは確かめていない (未確認)
 
 既存の記録 (参考): SKILL.md の「実測 (2026-11-24、Claude Code 2.1.331 …)」の1回 (約 0.39 USD、判定者の作業ディレクトリで起動、モデル未記録)。上の分布の範囲に入る。
