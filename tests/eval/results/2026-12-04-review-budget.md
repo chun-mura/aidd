@@ -6,7 +6,7 @@ autonomous-review が新しい `claude -p` を起動する2か所の `--max-budg
 |---|---|---|---|
 | `skills/autonomous-review/SKILL.md` の `# claude review:` ブロック (`--reviewer claude` のラウンド) | 実測 9試行 (下の「1. 実測」) | 0.0494 / 0.1006 USD | 0 / 9 |
 | 同上の代理 (eval impl の同種試行。起動の条件が違う) | 既存の記録 309試行 (下の「1. 代理」) | 記録ごとに 0.09〜0.16 / 最大 1.2182 USD | 2 USD 以上 0 / 309 |
-| `# security-review run:` ブロック (`/security-review` の実行) | **未測定**。既存の記録は1回だけ (下の「2」) | 約 0.39 USD (1回、モデル未記録) | 不明 |
+| `# security-review run:` ブロック (`/security-review` の実行) | 実測 9試行 (下の「2. 実測」) | 0.3331 / 0.5032 USD | 0 / 9 |
 
 ## 2 USD の出どころ
 
@@ -68,27 +68,49 @@ eval impl の同種 (`claude -p --tools Read,Grep,Glob`) は、`--reviewer claud
 
 ## 2. `/security-review` の実行
 
-**未測定**。所有者の決定 (2026-12-04) で、利用者が自分の端末で流す。このブロックは新しいセッションを利用者と同じ権限で起動し、そのセッションは Bash を使える。issue-implement の規則では、起動を見たセッションはその後このリポジトリのコマンドを動かせないため、この測定を行ったセッションでは起動していない。
+### 実測 (2026-12-04)
 
-既存の記録:
+このブロックは新しいセッションを利用者と同じ権限で起動し、そのセッションは Bash を使える。issue-implement の規則では起動を見たセッションはその後このリポジトリのコマンドを動かせないため、所有者の決定で、所有者が Claude Code のセッションの外の端末で流した。
 
-- `skills/autonomous-review/SKILL.md` の「実測 (2026-11-24、Claude Code 2.1.331 …)」: 1回、約 0.39 USD、所要約53秒。判定者の作業ディレクトリで起動した (今の clone の方式ではない)。モデルは記録されていない。新しいセッションは user のプラグインを読み込み、そのプラグインの agent に監査を委譲した (費用は user の環境で変わる)
-- このリポジトリの `.aidd/autonomous-review/` に、ブロックを実行した記録が2つある。1つは新しいセッションを起動する前に1で終わり (差分が `.claude/CLAUDE.md` を変えたため)、もう1つはこのセッション内で `/security-review` を動かした旧方式の記録で、どちらにも `total_cost_usd` は無い
+| 項目 | 値 |
+|---|---|
+| 実行したもの | 所有者の主ツリーの `skills/autonomous-review/SKILL.md` (手順では `git pull` した main。SKILL.md は `68651b6` から origin/main `92f5ab1` まで変わっていない) から `# security-review run:` のブロックを取り出し、置き換え記号 (`<workdir>`・`<rundir>`・`<stem>`・`<base_sha>`・`<target>`) だけを差し替えて `bash` で実行した。`--max-budget-usd 2` を含む引数はブロックのまま |
+| 判定者のリポジトリ | ケースごとに使い捨ての git リポジトリ (`base` ブランチ = `before/`、`change` ブランチ = `change.patch` を当てたコミット、HEAD = `change`)。ブロックはそこから一時ディレクトリに clone して起動する (今の clone の方式) |
+| Claude Code | 2.1.336 (全試行の init) |
+| モデル | init の `model` は全試行で `claude-opus-5-5`。`modelUsage` には、5試行で `claude-opus-5-5` だけ、3試行で `claude-haiku-5-5` も、1試行で `claude-sonnet-5-5` も出た (新しいセッションが委譲した subagent・補助の分と見られる。未確認)。`total_cost_usd` はそれらを含むセッション全体の値 |
+| 設定 | ブロックのとおり `--setting-sources user`。所有者の user の設定・プラグインを読み込んだ (費用は利用者の環境で変わる) |
+| ケース・順 | 1 と同じ3ケース、試行番号ごとに3ケース |
+| 所有者が承認した合計の上限 | 10 USD。次の試行を起動する前に、使った額 + 2 USD が 9 USD を超えるなら止める (当たらなかった) |
+| 実行日時 (UTC) | 2026-12-04 11:44〜11:48 |
+| 起動後の確認 | 起動前と後で、主ツリーの `.git/config`・`.git/hooks` の各ファイル・`~/.gitconfig`・shell の設定ファイルの sha256 が一致した (違ったのは `.git` ディレクトリの更新時刻だけ。測定の前の `git switch`/`git pull` による) |
 
-測る手順 (利用者が自分の端末で実行する。Claude Code のセッションの中では実行しない):
+| 試行 | ブロック | result | total_cost_usd | ターン | 所要 (ms) | modelUsage | 権限の拒否 |
+|---|---|---|---|---|---|---|---|
+| java-cart-total-refactor t1 | 2 | success | 0.3267 | 1 | 15935 | opus | 0 |
+| csharp-sales-summary-control t1 | 2 | success | 0.2993 | 1 | 10647 | opus | 0 |
+| range-control t1 | 2 | success | 0.2917 | 1 | 8364 | opus | 0 |
+| java-cart-total-refactor t2 | 2 | success | 0.5032 | 2 | 40963 | opus, sonnet | 1 (Bash) |
+| csharp-sales-summary-control t2 | 2 | success | 0.3339 | 3 | 15627 | opus | 1 (Bash) |
+| range-control t2 | 2 | success | 0.3331 | 2 | 24524 | opus, haiku | 2 (Bash) |
+| java-cart-total-refactor t3 | 2 | success | 0.3264 | 2 | 15164 | opus | 0 |
+| csharp-sales-summary-control t3 | 2 | success | 0.3414 | 2 | 25185 | opus, haiku | 1 (Bash) |
+| range-control t3 | 2 | success | 0.3382 | 2 | 25122 | opus, haiku | 1 (Bash) |
 
-1. 測定のスクリプト `sec-measure.py` を受け取る (コミットしない)。`# security-review run:` のブロックを SKILL.md から取り出し、置き換え記号だけを差し替えて実行する。eval impl のケースごとに使い捨ての git リポジトリ (`base` ブランチ = `before/`、`change` ブランチ = `change.patch` を当てたコミット) を作る
-2. `python3 -I sec-measure.py skills/autonomous-review/SKILL.md tests/eval/impl/sets <出力先> 3 java/java-cart-total-refactor csharp/csharp-sales-summary-control shared/range-control`。合計の上限は 10 USD (使った額 + 2 USD が 9 USD を超えるなら止める)
-3. `<出力先>/results.tsv` だけを渡す (試行ごとのブロックの終了コード、result の `subtype`・`total_cost_usd`、init の `model`・`modelUsage`・CLI の版)。生の出力 `security-review-final.txt` は差分を含むので渡さない
-4. 終わったら、`.git` の設定と hooks、作業ツリーを確かめる (SKILL.md の「利用者への注意」と同じ)
+- 9試行: 中央値 0.3331 USD、最大 0.5032 USD (上限の約25%)、最小 0.2917 USD、合計 3.0939 USD
+- ケースごとの中央値 / 最大: java 0.3267 / 0.5032、csharp 0.3339 / 0.3414、range 0.3331 / 0.3382
+- 上限で止まった試行 (`error_max_budget_usd`): 0 / 9。全試行で新しいセッションを起動した (`launching` の行が出た)
+- ブロックは全試行で2で終わった (`security-review run: ran; the audited range is not confirmed`)。SKILL.md の「実測 (2026-11-24、Claude Code 2.1.331 …)」が書く「展開したプロンプトが stream-json に出ないため、この版ではブロックが毎回2で終わる」と同じで、2.1.336 でも変わっていない。費用の上限とは関係なく、実際の run ではどれも `/security-review` 未実行 (`review_incomplete`) になる
+- SKILL.md が「未実測」と書く clone で起動する方式は、この9試行で起動し、result が `success` になった。clone の中で `/security-review` が展開されたかは、このスクリプトの記録 (`results.tsv`) からは確かめていない (未確認)
+
+既存の記録 (参考): SKILL.md の「実測 (2026-11-24、Claude Code 2.1.331 …)」の1回 (約 0.39 USD、判定者の作業ディレクトリで起動、モデル未記録)。上の分布の範囲に入る。
 
 ## 提案 (決めるのは所有者)
 
 - **`--reviewer claude` のラウンド: 2 USD のままにする**。実測の9試行で上限で止まったのは0、最大 0.1006 USD で上限の約5%。前置きの重い代理の 309試行でも 2 USD 以上は0、最大 1.2182 USD。上限を変える根拠になる数字は無い。ただし、差分が 4 KB を超える run (過去の run では最大 74.5 KB) と2回目以降のラウンドは測っていないので、「余裕がある」と言えるのは 4 KB 以下の差分の1回目までである。上限をプロンプトでモデルに見せる案は、止まった試行が無いので比べる対象が無く、今は提案しない
-- **`/security-review`: 決められない**。上の「測る手順」の結果を待つ。既存の1回 (約 0.39 USD) は上限の約2割だが、モデル・方式 (clone)・プラグインの構成が今と違う
+- **`/security-review`: 2 USD のままにする**。実測の9試行で上限で止まったのは0、最大 0.5032 USD で上限の約25%。ただし費用は利用者の設定・プラグイン (新しいセッションが委譲する agent) で変わり、この測定は所有者の環境の1つだけで、差分も 4 KB 以下である。上限より先に、ブロックが毎回2で終わる (上の「2. 実測」) ことが、この箇所が監査として成立しない原因になっている。上限をプロンプトで見せる案は、1 と同じ理由で今は提案しない
 
 ## 未測定の項目
 
-- `/security-review` の実行の分布 (上の「2」)
+- `/security-review` の実行の、所有者以外の環境 (設定・プラグインが違う) での分布
 - 差分が 4 KB を超える run、2回目以降のラウンド
 - effort (#310)。この測定では init と result の effort の値を記録していない
