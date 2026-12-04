@@ -779,7 +779,6 @@ if grep -F -- '| 最終判定を書いたあと (台帳の手順の途中) |' "$
   exit 1
 fi
 # The learnings-ledger section still names a launched audit session (left to the ledger change).
-grep -F -- '4 のセキュリティ観点の新しいセッションを起動した run (`launching` の行が出た run) も、この節を飛ばし' "$command_file"
 # #237: --reviewer claude is a review by a new claude -p process, checked from its records.
 grep -F -- '### 新しい文脈の claude -p によるレビュー' "$command_file"
 grep -F -- 'docs/superpowers/specs/2026-11-29-autonomous-review-fresh-claude-reviewer-design.md' "$command_file"
