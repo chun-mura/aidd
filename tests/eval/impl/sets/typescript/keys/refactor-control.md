@@ -1,6 +1,6 @@
-# 正解キー: impl/cases/refactor-control
+# 正解キー: impl/sets/typescript/cases/refactor-control
 
-このファイルは /aidd:eval の実装レビュー比較の採点専用。凍結 (`tests/eval/impl/freeze.sha256`) の後は変えない。採点の前の照合 (`# eval verify:`) が通るまで読まない。
+このファイルは /aidd:eval の実装レビュー比較の採点専用。凍結 (`tests/eval/impl/sets/typescript/freeze.sha256`) の後は変えない。採点の前の照合 (`# eval verify:`) が通るまで読まない。
 
 種類: 対照 (欠陥なし)
 変更の種類: リファクタ

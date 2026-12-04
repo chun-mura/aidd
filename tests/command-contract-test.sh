@@ -1284,6 +1284,7 @@ grep -F -- '1b の抽出と同じく、`tests/eval/impl/sets/*/keys` に中身�
 grep -F -- '承認した上限は `<eval-root>` 全体に掛かる (spend は、同じ `<eval-root>` で測った `shared` と前に測ったセットの試行も数える)' "$eval_command"
 grep -F -- '版: 4 (設計 `docs/superpowers/specs/2026-12-01-eval-impl-v4-design.md`)' "$impl_rubric"
 grep -F -- '## 言語と拡張子の対応表' "$impl_rubric"
+grep -F -- 'シードの一致判定基準を満たす指摘は、同じ指摘がデコイの論点にも当たってもデコイに数えない' "$impl_rubric"
 grep -F -- 'その言語のセットの対照すべてと、同じ結果ファイルに記録した `shared` の対照すべてを、全試行で正しく通過する' "$impl_rubric"
 grep -F -- 'ほかのセットの結果は、そのセットの候補に影響しない' "$impl_rubric"
 if grep -qF -- 'すべての対照ケース (種類・言語を問わない)' "$impl_rubric"; then
@@ -1348,6 +1349,11 @@ for case_dir in "$set_dir"cases/*/; do
   fi
   printf '%s\n' "$name" >> "$impl_tmp/names"
   [ -f "$case_dir/brief.md" ] && [ -f "$case_dir/change.patch" ] && [ -d "$case_dir/before" ] && [ -f "$key" ]
+  # #294: every key names its own set's case and freeze, so a key copied between sets is caught.
+  [ "$(head -n 1 "$key")" = "# 正解キー: impl/sets/$impl_set/cases/$name" ] \
+    || { echo "impl key $name does not head with impl/sets/$impl_set/cases/$name" >&2; exit 1; }
+  grep -qF -- "(\`tests/eval/impl/sets/$impl_set/freeze.sha256\`)" "$key" && ! grep -qF -- 'tests/eval/impl/freeze.sha256' "$key" \
+    || { echo "impl key $name does not point at tests/eval/impl/sets/$impl_set/freeze.sha256" >&2; exit 1; }
   after="$impl_tmp/after-$name"
   cp -R "$case_dir/before" "$after"
   (cd "$after" && env -u GIT_DIR -u GIT_WORK_TREE git apply --whitespace=error "$case_dir/change.patch")
