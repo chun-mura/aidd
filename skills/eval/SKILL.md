@@ -1253,6 +1253,28 @@ def segment_why(argv):
             return f"Bash の引数 {a} が使い捨てのリポジトリの外"
     if cmd == "echo":
         return None
+    if cmd == "cd":  # 2.1.336 runs `cd <repo>; ...`: only the throwaway repository itself, so relative paths keep meaning
+        if len(args) == 1 and work is not None and os.path.realpath(os.path.join(work, args[0])) == work:
+            return None
+        return "cd が使い捨てのリポジトリの直下ではない"
+    if cmd == "ls":
+        paths = [a for a in args if not re.fullmatch(r"-[1aRlF]+", a)]
+        if any(a.startswith("-") for a in paths):
+            return "ls に許さないオプションがある"
+        return None if all(path_ok(a) for a in paths) else "ls が使い捨てのリポジトリの外を読む"
+    if cmd == "tail":
+        paths, i = [], 0
+        while i < len(args):
+            if re.fullmatch(r"-[0-9]+", args[i]):
+                i += 1
+            elif args[i] == "-n" and i + 1 < len(args) and re.fullmatch(r"[0-9]+", args[i + 1]):
+                i += 2
+            elif args[i].startswith("-"):
+                return f"tail に許さないオプション {args[i]} がある"
+            else:
+                paths.append(args[i])
+                i += 1
+        return None if all(path_ok(a) for a in paths) else "tail が使い捨てのリポジトリの外を読む"
     if cmd == "cat":
         paths = [a for a in args if a != "-n"]
         if any(a.startswith("-") for a in paths):
@@ -1293,7 +1315,7 @@ def segment_why(argv):
         return "git にサブコマンドが無い"
     sub, rest = args[0], args[1:]
     allowed = {"diff": r"--stat|--name-only|--name-status|--numstat|--no-color|-U[0-9]+|--unified=[0-9]+",
-               "log": r"--oneline|--stat|--no-color|-p|-[0-9]+|-n[0-9]*",
+               "log": r"--oneline|--stat|--no-color|-p|-[0-9]+|-n[0-9]*|--format=(?:%[A-Za-z])+",
                "status": r"--short|-s|--porcelain", "ls-files": r"(?!)", "grep": r"-[nEiwlFI]+|--line-number|-e"}
     if sub not in allowed:
         return f"git {sub} は許す一覧に無い"

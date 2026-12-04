@@ -205,3 +205,18 @@ o04〜o71 の `/code-review` の試行では、起動の前後で作業コピー
 - 値は一度も出していない。どの試行も stdout を `/dev/null` に捨て、終了コードと stderr の先頭だけを記録した。サインインの項目そのものに対して問い合わせが通るか (項目のアクセス制御が `security` に確認の画面を出すか、黙って通すか) は確かめていない (未確認)
 - 試行の費用は3回で合計 $0.01 未満
 - サインインを使う以上、サンドボックスの中の Bash からキーチェーンへの経路が残る。`Bash(security:*)` は一部の形しか止めない。設計3章の規則 (P5 が満たせなければ所有者に上げる) により、#280 の起動の実装は所有者の判断を待つ
+
+## 追補 (2026-12-04、#286): 2.1.336 で増えた Bash と許す一覧
+
+U4 の先行確認 (Java の欠陥ありケース2件 × 1試行、Claude Code 2.1.336、測定には数えない) で、`/code-review high` が U0 の許す一覧に無いコマンドを使い、2試行とも抽出が「`git log` に許さないオプション `--format=%B` がある」の失敗にした。実行された Bash (SHA は `<sha>`、使い捨てのリポジトリの絶対パスは `<repo>`):
+
+| 試行 | コマンド |
+|---|---|
+| cart | `git diff <sha>...<sha> --stat` |
+| cart | `git diff <sha>...<sha>; git log -1 --format=%B <sha>; ls -R src test; find . -name 'CLAUDE*.md' -not -path './.git/*'` |
+| cart | `cat -n src/shop/Cart.java src/shop/Line.java test/shop/CartTest.java` |
+| search | `git diff <sha>...<sha> --stat && git log -1 --format=%B <sha>` |
+| search | `cd <repo>; git diff <sha>...<sha>; ls -R src test; find . -name 'CLAUDE*.md' -not -path './.git/*'` |
+| search | `cd <repo>; cat -n src/search/SearchRequest.java src/search/Limits.java; cat -n test/search/SearchRequestTest.java \| tail -20` |
+
+所有者の決定 (2026-12-04): 観測した4つだけを狭く許す。`git log` の `--format=` は `%` と英字の並びだけ (`%(` や任意の文字列は不可)、`ls` はオプション `-[1aRlF]+` と使い捨てのリポジトリの中のパス、`cd` は使い捨てのリポジトリそのものへの移動だけ (サブディレクトリは不可。相対パスの判定がずれるため)、`tail` は `-<数>`・`-n <数>` とリポジトリの中のパス。どれも読み取りだけで、サンドボックスが読み取りを止めたうえでの事後の二重確認である (設計6章) ことは変わらない。取りこぼしが本実行で出たら、その試行は失敗になり、やり直し (2回まで) に回る。

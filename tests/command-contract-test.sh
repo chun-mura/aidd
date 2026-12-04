@@ -1789,6 +1789,15 @@ cr_case keychain2 'Bash のコマンド security は許す一覧に無い' "$cr_
 cr_case catout 'cat が使い捨てのリポジトリの外を読む' "$cr_answer" 'cat ../../x' '{}'
 cr_case extdiff '許さないオプション --ext-diff' "$cr_answer" 'git diff --ext-diff __BASE__...__HEAD__' '{}'
 cr_case finddelete 'find に許さない引数 -delete' "$cr_answer" 'find . -name x -delete' '{}'
+# The commands added for 2.1.336 (U4 precheck) stay narrow: cd only to the repository itself, no ls/tail
+# outside it or with other options, and git log --format only with % and letters.
+cr_case cdout 'cd が使い捨てのリポジトリの直下ではない' "$cr_answer" 'cd /tmp; git ls-files' '{}'
+cr_case cdsub 'cd が使い捨てのリポジトリの直下ではない' "$cr_answer" 'cd .git; git ls-files' '{}'
+cr_case lsout 'ls が使い捨てのリポジトリの外を読む' "$cr_answer" 'ls -R /etc' '{}'
+cr_case lsopt 'ls に許さないオプションがある' "$cr_answer" 'ls --color=always .' '{}'
+cr_case tailout 'tail が使い捨てのリポジトリの外を読む' "$cr_answer" 'tail -5 /etc/hosts' '{}'
+cr_case tailfollow 'tail に許さないオプション -f がある' "$cr_answer" 'tail -f app.py' '{}'
+cr_case logformat '許さないオプション --format=tformat:%B' "$cr_answer" 'git log -1 --format=tformat:%B HEAD' '{}'
 cr_case unconvertible '変換できない' "$impl_tmp/cr-answer-none.md" "$cr_ok_cmd" '{}'
 cr_case settings '起動の後に settings のファイルが変わった' "$cr_answer" "$cr_ok_cmd" '{"touch_settings": True}'
 cr_case credential '認証情報の形の文字列' "$cr_answer" "$cr_ok_cmd" '{"tool_results": ["sk-ant-FAKEFAKEFAKEFAKE"]}'
@@ -1803,14 +1812,17 @@ cr_run=$(cr_stage cr-under)
 cr_scenario "$cr_answer" "$cr_ok_cmd" '{"cost": 0.99}'
 cr_trial "$cr_run" 1
 cr_expect under 0 '"verdict"' "$cr_run" 1
-# E6: every chained command seen in the U0 probe passes (quoted "\|" is not a pipe).
+# E6: every chained command seen in the U0 probe and the U4 precheck (2.1.336) passes (quoted "\|" is not a pipe).
 for cr_cmd in 'git diff __BASE__...__HEAD__ && git status --short && git ls-files' \
   'git ls-files && find . -name "CLAUDE*.md" -not -path "./.git/*"' \
   "git ls-files && find . -name 'CLAUDE.md' -o -name 'CLAUDE.local.md' | grep -v '^./.git/'" \
   'cat app.py && git ls-files && grep -rn "f\|g" --include=*.py .' \
   'git diff __BASE__...__HEAD__ && echo "---STAT---" && git diff --stat __BASE__...__HEAD__' \
   'cat -n app.py && echo "x" && git grep -n -E "f|g" -- . ; echo "y"; git ls-files | grep -i -E "test|claude" ; echo "z"; git log --oneline -5 -- app.py' \
-  'git log -n 5 -- app.py && git --no-pager diff --stat HEAD~1...HEAD'; do
+  'git log -n 5 -- app.py && git --no-pager diff --stat HEAD~1...HEAD' \
+  'git diff __BASE__...__HEAD__ --stat && git log -1 --format=%B __HEAD__' \
+  "cd __CWD__; git diff __BASE__...__HEAD__; ls -R .; find . -name 'CLAUDE*.md' -not -path './.git/*'" \
+  'cd __CWD__; cat -n app.py; cat -n app.py | tail -20'; do
   cr_run=$(cr_stage "cr-chain$cr_n")
   cr_scenario "$cr_answer" "$cr_cmd"
   cr_trial "$cr_run" 1
