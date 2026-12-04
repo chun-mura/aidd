@@ -100,7 +100,7 @@ if grep -F -- '| `claude-sonnet-5-5` |' "$command_file"; then
   exit 1
 fi
 if grep -F -- '| `claude-fable-5-2` |' "$command_file"; then
-  echo "claude-fable-5-2 was not a candidate in eval impl v3" >&2
+  echo "claude-fable-5-2 was not a candidate in eval impl v3 and, though a v4 candidate, stays out by the owner decision 2026-12-04 (#315)" >&2
   exit 1
 fi
 if grep -F -- '変更が `boundary` / `exception_handling` だけのとき' "$command_file" ||
@@ -120,6 +120,9 @@ grep -F -- '上の拡張子以外 (`.jsx`・`.mjs`・`.cjs`・`.pyi`・`.mts`・
 # Which table row (evaluation record) each language relied on is kept in report.md and state.json.
 grep -F -- 'コードのファイルの言語ごとに当たった表の行の評価記録 (rubric の版と結果ファイル)' "$command_file"
 grep -F -- '`residual_risks` に「評価記録 (rubric 版 <N>、<結果ファイル>) の行に依った言語: <言語の一覧>」を1項目書く' "$command_file"
+grep -F -- 'コードのファイルの言語がすべてその行のどれかの「評価した言語」に入り、変更が、差分に出る言語の行の「評価した変更の種類」だけのときだけ `within` が `true` になりうる' "$command_file"
+grep -F -- '`claude-fable-5-2` は版 4 で java・csharp・php・go の7種類が候補になったが、所有者の決定で足さない' "$command_file"
+grep -F -- '下の「残存リスク」と「残存リスク (版 4)」を `residual_risks` に記録する' "$command_file"
 if grep -F -- 'コードのファイルが Python・TypeScript・JavaScript だけのとき' "$command_file"; then
   echo "the paragraph after the table must not restate the v3 languages only (#315)" >&2
   exit 1
