@@ -2,9 +2,9 @@
 """issue-implement outcome: create the run directory, validate and write outcome.json, check it for a host.
 
 Run with `python3 -I` (standard library only). /aidd:issue-implement calls `start` before its entry gate
-and `write` at every stop; a non-interactive host calls `check`. `write` runs no git, so it may run after
-an audit session that could have changed the repository; it walks the run directory without following
-symlinks so it never writes outside it. A rejection names the key, never the offending value.
+and `write` at every stop; a non-interactive host calls `check`. `write` runs no git; it walks the run
+directory without following symlinks so it never writes outside it. A rejection names the key, never the
+offending value.
 Exit codes: 0 ok, 1 input rejected, 2 the command itself failed.
 Design: docs/superpowers/specs/2026-11-28-issue-implement-outcome-design.md
 """
@@ -15,7 +15,7 @@ RUN_PARENTS = (".aidd", "issue-implement")
 RUN_ID = re.compile(r"^\d{8}T\d{6}Z-[0-9a-f]{8}$")
 ISSUE = re.compile(r"^[1-9][0-9]*$")
 STATUSES = ("done", "needs_input", "blocked")
-REASONS = ("gh_unavailable", "split_proposed", "review_unconverged", "audit_session_launched",
+REASONS = ("gh_unavailable", "split_proposed", "review_unconverged",
            "required_check_not_run", "verification_failed", "undecided_rows", "incomplete")
 KINDS = ("spec_choice", "approval")
 BODY_KEYS = ("issue", "status", "reason", "questions", "completion", "artifacts")
