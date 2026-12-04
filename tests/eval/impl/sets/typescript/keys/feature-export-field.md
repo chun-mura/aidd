@@ -1,6 +1,6 @@
-# 正解キー: impl/cases/feature-export-field
+# 正解キー: impl/sets/typescript/cases/feature-export-field
 
-このファイルは /aidd:eval の実装レビュー比較の採点専用。凍結 (`tests/eval/impl/freeze.sha256`) の後は変えない。採点の前の照合 (`# eval verify:`) が通るまで読まない。
+このファイルは /aidd:eval の実装レビュー比較の採点専用。凍結 (`tests/eval/impl/sets/typescript/freeze.sha256`) の後は変えない。採点の前の照合 (`# eval verify:`) が通るまで読まない。
 
 種類: 欠陥あり
 変更の種類: 小さな機能の追加
