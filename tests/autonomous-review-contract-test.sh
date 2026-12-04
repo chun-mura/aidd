@@ -65,25 +65,42 @@ grep -F -- '| `claude-opus-5-5` | anthropic |' "$command_file"
 # evaluated change kinds, including diffs whose invariants are not stated; sonnet stays out.
 # Owner decision 2026-12-01 (v3 unit C): the eval impl v3 result adds feature_extension and JavaScript,
 # so claude-opus-5-5 covers 7 kinds x Python/TypeScript/JavaScript; fable stays out.
+# Owner decision 2026-12-04 (#315): the eval impl v4 result (rubric version 4) adds Java, C#, C++ and Go
+# for claude-opus-5-5 with the same 7 kinds. One table row per evaluation record (rubric version and
+# result file); PHP stays out (an opus contract violation), as do fable and codex.
+test -f "$repo_root/tests/eval/results/2026-12-04-impl.md"
 test -f "$repo_root/tests/eval/results/2026-11-30-impl.md"
 test -f "$repo_root/tests/eval/results/2026-11-29-impl.md"
 test -f "$repo_root/tests/eval/results/2026-11-25-impl.md"
-opus_row=$(grep -F -- '| `claude-opus-5-5` | anthropic |' "$command_file")
-for kind in boundary exception_handling rename refactor input_validation resource_handling feature_extension; do
-  grep -F -- "\`$kind\`" <<<"$opus_row"
+grep -F -- '| モデル ID | provider | 評価した言語 | 評価した変更の種類 | 評価した条件 | 評価記録 |' "$command_file"
+[ "$(grep -cF -- '| `claude-opus-5-5` | anthropic |' "$command_file")" = 2 ] \
+  || { echo "claude-opus-5-5 must have exactly the v3 and the v4 rows" >&2; exit 1; }
+v3_row=$(grep -F -- '| `claude-opus-5-5` | anthropic | Python・TypeScript・JavaScript |' "$command_file")
+v4_row=$(grep -F -- '| `claude-opus-5-5` | anthropic | Java・C#・C++・Go |' "$command_file")
+for opus_row in "$v3_row" "$v4_row"; do
+  for kind in boundary exception_handling rename refactor input_validation resource_handling feature_extension; do
+    grep -F -- "\`$kind\`" <<<"$opus_row"
+  done
+  grep -F -- '主レビューだけ' <<<"$opus_row"
 done
-grep -F -- 'tests/eval/results/2026-11-30-impl.md' <<<"$opus_row"
-grep -F -- 'Python・TypeScript・JavaScript' <<<"$opus_row"
-grep -F -- 'Claude Code 2.1.332' <<<"$opus_row"
-grep -F -- '主レビューだけ' <<<"$opus_row"
+grep -F -- 'rubric 版 3、`tests/eval/results/2026-11-30-impl.md`' <<<"$v3_row"
+grep -F -- 'Claude Code 2.1.332' <<<"$v3_row"
+grep -F -- '差分33〜100行' <<<"$v3_row"
+grep -F -- 'rubric 版 4、`tests/eval/results/2026-12-04-impl.md`' <<<"$v4_row"
+grep -F -- 'Claude Code 2.1.336' <<<"$v4_row"
+grep -F -- '差分48〜100行' <<<"$v4_row"
+if grep -F -- 'PHP' <<<"$v3_row$v4_row" || grep -F -- '`.php` (PHP)' "$command_file"; then
+  echo "PHP was not a candidate for claude-opus-5-5 in eval impl v4 (#315)" >&2
+  exit 1
+fi
 grep -F -- '`change_kinds` の要素は `boundary` / `exception_handling` / `rename` / `refactor` / `input_validation` / `resource_handling` / `feature_extension` / `other`' "$command_file"
-grep -F -- '`change_kinds` が空でなく、`other` を含まず、すべてがレビュー担当のモデルの行の「評価した変更の種類」に入るときだけ満たす' "$command_file"
+grep -F -- '`change_kinds` が空でなく、`other` を含まず、すべてが、差分に出るコードのファイルの言語を「評価した言語」に持つレビュー担当のモデルの行のすべてで、その行の「評価した変更の種類」に入るときだけ満たす' "$command_file"
 if grep -F -- '| `claude-sonnet-5-5` |' "$command_file"; then
   echo "claude-sonnet-5-5 was not a candidate in eval impl v2 (#238)" >&2
   exit 1
 fi
 if grep -F -- '| `claude-fable-5-2` |' "$command_file"; then
-  echo "claude-fable-5-2 was not a candidate in eval impl v3" >&2
+  echo "claude-fable-5-2 was not a candidate in eval impl v3 and, though a v4 candidate, stays out by the owner decision 2026-12-04 (#315)" >&2
   exit 1
 fi
 if grep -F -- '変更が `boundary` / `exception_handling` だけのとき' "$command_file" ||
@@ -94,9 +111,23 @@ fi
 grep -F -- '新しい機能に付けた検証は `input_validation` と、その機能の種類 (`feature_extension` か `other`) の両方を記録する' "$command_file"
 grep -F -- '認可・権限、並行処理、新しい外部連携 (ネットワーク・外部サービス・子プロセス)、永続化の形式 (スキーマ・ファイル形式) の変更のどれかを含むものは `other`' "$command_file"
 # Coordinator decision 2026-11-30 (#238): language is a within condition, size is not.
-grep -F -- '- **評価した言語**: 差分で変わったコードのファイルがすべて `.py` (Python)・`.ts`・`.tsx` (TypeScript)・`.js` (JavaScript) で、少なくとも1つある' "$command_file"
-# v3 measured only .js; other JavaScript extensions stay outside the evaluated range.
-grep -F -- '`.py`・`.ts`・`.tsx`・`.js` 以外 (`.jsx`・`.mjs`・`.cjs`・' "$command_file"
+grep -F -- '- **評価した言語**: 差分で変わったコードのファイルがすべて `.py` (Python)・`.ts`・`.tsx` (TypeScript)・`.js` (JavaScript)・`.java` (Java)・`.cs` (C#)・`.cpp`・`.hpp` (C++)・`.go` (Go) で、少なくとも1つある' "$command_file"
+grep -F -- 'さらに、各ファイルの言語が、レビュー担当のモデルのどれかの行の「評価した言語」に入る' "$command_file"
+# Mixed-language diffs stay inside the range though no case mixes languages (owner decision 2026-12-04, #315).
+grep -F -- '複数の言語にまたがる差分は、どの言語も入れば満たす (評価のケースはどれも1言語で、混在は測っていない。所有者の決定、2026-12-04、#315)' "$command_file"
+# v3 measured only .js and v4 only .cpp/.hpp for C++; other extensions stay outside the evaluated range.
+grep -F -- '上の拡張子以外 (`.jsx`・`.mjs`・`.cjs`・`.pyi`・`.mts`・`.php`・`.h`・`.cc`・`.cxx`・' "$command_file"
+# Which table row (evaluation record) each language relied on is kept in report.md and state.json.
+grep -F -- 'コードのファイルの言語ごとに当たった表の行の評価記録 (rubric の版と結果ファイル)' "$command_file"
+grep -F -- '言語の条件を満たし、`within` が `true` になる run では、依った行ごとに `residual_risks` に「評価記録 (rubric 版 <N>、<結果ファイル>) の行に依った言語: <言語の一覧>」を1項目書く' "$command_file"
+grep -F -- '規模か版が、差分に出る言語の行の条件から外れる run では、どの行のどの条件から外れるか' "$command_file"
+grep -F -- 'コードのファイルの言語がすべてレビュー担当のモデルのどれかの行の「評価した言語」に入り、変更が、差分に出る言語の行の「評価した変更の種類」だけのときだけ `within` が `true` になりうる' "$command_file"
+grep -F -- '`claude-fable-5-2` は版 4 で java・csharp・php・go の7種類が候補になったが、所有者の決定で足さない' "$command_file"
+grep -F -- '下の「残存リスク」と「残存リスク (版 4)」を `residual_risks` に記録する' "$command_file"
+if grep -F -- 'コードのファイルが Python・TypeScript・JavaScript だけのとき' "$command_file"; then
+  echo "the paragraph after the table must not restate the v3 languages only (#315)" >&2
+  exit 1
+fi
 grep -F -- '拡張子が `.md`・`.txt`・`.rst`・`.json`・`.yaml`・`.yml`・`.toml`・`.ini`・`.cfg`・`.lock` のファイルと、拡張子の無い `LICENSE`・`README`・`CHANGELOG`' "$command_file"
 grep -F -- '言語は判定の条件にし、規模 (ファイル数・差分の行数) と版は判定の条件にしない' "$command_file"
 if grep -F -- '版 1 のときと同じく判定の条件にしない' "$command_file"; then
@@ -108,6 +139,17 @@ grep -F -- '組によっては「明示」の欠陥ありケースでしか測�
 grep -F -- '検出の難しさは測れていない' "$command_file"
 grep -F -- '対照の refactor-control の t2 でデコイ RF-D3 を major と指摘して止めた (codex だけ)' "$command_file"
 grep -F -- '(変更の種類, 言語) の組ごとの根拠は欠陥ありケース1件 × 3試行だけである' "$command_file"
+# v4 evidence and residual risks (#315).
+grep -F -- '- **評価記録が支える範囲 (版 4)** (`tests/eval/results/2026-12-04-impl.md`' "$command_file"
+v4_risk=$(grep -F -- '- **残存リスク (版 4)**' "$command_file")
+grep -F -- 'Java・C#・C++・Go の各ケース2〜3ファイル・差分48〜100行・3試行の1標本' <<<"$v4_risk"
+grep -F -- '(変更の種類, 言語) の組ごとの根拠は欠陥ありケース1件 × 3試行だけである' <<<"$v4_risk"
+grep -F -- '検出の難しさは測れていない' <<<"$v4_risk"
+grep -F -- 'Go の小さな機能の追加・入力検証・境界の11組' <<<"$v4_risk"
+grep -F -- '複数の言語にまたがる差分 (版 3 の言語と版 4 の言語の混在を含む) は測っていない' <<<"$v4_risk"
+grep -F -- '`CMakeLists.txt`' <<<"$v4_risk"
+grep -F -- '`cc-plugin-easel`' <<<"$v4_risk"
+grep -F -- 'PHP (`.php`) は範囲の外' <<<"$v4_risk"
 grep -F -- '現行は `9` (`8` からの変更: `review_independence.evaluated_scope.change_kinds` の値に `feature_extension` を加えた' "$command_file"
 grep -F -- '評価した範囲の外の同種・系列不明の独立レビュー (`evaluated_scope.within` が `true` でない)' "$command_file"
 grep -F -- '同種・系列不明の場合は評価した範囲の内側 (`review_independence.evaluated_scope.within` が `true`' <<<"$(grep -F -- '`--reviewer codex` と `--reviewer claude` は同じ規則で判定する' "$command_file")"

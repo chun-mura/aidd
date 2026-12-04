@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.129.0 (2026-12-04)
+
+- `autonomous-review`: 同種・系列不明の独立レビューで適格にできる「評価した範囲」に、eval impl 版 4 の結果 (`tests/eval/results/2026-12-04-impl.md`) の提案どおり `claude-opus-5-5` × Java (`.java`)・C# (`.cs`)・C++ (`.cpp`・`.hpp`)・Go (`.go`) × 7種類の28組を足した (#315、設計 `docs/superpowers/specs/2026-12-04-autonomous-review-opus-v4-languages-design.md`)。所有者の決定 (2026-12-04) による。版 4 では opus がこの4言語の欠陥ありの全84試行でシードを検出して深刻度が一致し、対照をすべて通し、誤検出と契約違反が0件だった。PHP は opus の契約違反1試行で候補にならなかった。`claude-fable-5-2` は java・csharp・php・go で候補になったが所有者の決定で足さず、`codex exec` (モデル不明)・`code-review-high` (未測定) も足さない。拡張子は rubric 版 4 の言語と拡張子の表に従い、`.h`・`.cc`・`.cxx` は範囲の外。評価表を評価記録 (rubric の版と結果ファイル) ごとの行にし、「評価した言語」の列を足した (v3 の行は中身を変えていない)。複数の言語にまたがる差分は、どの言語も表にあれば範囲に入る (所有者の決定。混在は測っていない)。`report.md` に言語ごとに当たった行の評価記録を書き、`within` が `true` の run では依った行ごとに `residual_risks` に1項目を書く (ロールバックのときに v4 に依った run を `state.json` から引けるように)。天井効果、組ごとに欠陥ありケース1件 × 3試行だけであること、「明示」のケースでしか測っていない11組、言語の混在、`.txt` のビルドファイル (`CMakeLists.txt`)、`cc-plugin-easel` の揺れは残存リスクに書く。`state.json` の版は 9 のまま (キーと値の集合を変えていない)
+- `tests/autonomous-review-contract-test.sh`: opus の行が v3 と v4 の2行であること、各行の7種類・言語・CLI の版・規模・rubric の版と結果ファイル、7言語の評価した言語の文と範囲の外の拡張子 (`.php`・`.h`・`.cc`・`.cxx` を含む)、言語の混在の決定、当たった行の記録、表の後の段落に3言語だけの旧文言が無いこと、PHP が表と言語の文に無いこと、版 4 の根拠と残存リスクを確かめる
+- `tests/command-contract-test.sh`: autonomous-review の評価した言語と rubric の言語と拡張子の表の照合を、Java・C#・C++・Go を加えた7言語に広げた (PHP は照合しない)
+
 ## 0.128.0 (2026-12-04)
 
 - `autonomous-review`: `--reviewer claude` (既定のレビュー担当) が Claude Code 2.1.336 で毎回止まっていたのを直した (#287)。実機で出荷したブロックを動かすと、まず init の `plugins` に新しい組み込みのプラグイン `cc-plugin-verbs` があって `the session loaded plugins`、それを許すと `rate_limit_event` の新しいキー `written_at` で `an event the check does not know` で1で終わった。`cc-plugin-verbs` (2.1.332 には無く、2.1.333 の eval の先行確認と 2.1.336 で現れた) は、CLI に埋め込まれたマニフェストが `scan: {hooks: ["ui.verbs"], calls: []}`・`files: {}` で、スピナーの語句のフックだけを登録する (指示・ツール・ファイルの読み込みを足さない) ことを確かめてから、名前・`path: builtin`・`source: <名前>@builtin` の完全一致の許可リストに足した。`path: builtin` の形だけで通す案は、確かめていない組み込みを通すので採らない (設計書の「ほかの組み込みは通さない」を維持)。`written_at` (init・`rate_limit_event`・result に付く時刻の文字列) は、数だけのイベント `rate_limit_event` と `thinking_tokens` の許すキーに足した (`thinking_tokens` は実測で出ておらず、同じ形で付くと見込んだ)。直したブロックは 2.1.336 で `claude review: ok` で終わった。設計書 `docs/superpowers/specs/2026-11-29-autonomous-review-fresh-claude-reviewer-design.md` に実測と決定を書いた
