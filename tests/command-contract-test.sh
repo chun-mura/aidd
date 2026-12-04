@@ -402,7 +402,7 @@ fi
 # doctor --hooks (#123): item 10 replays fixtures through the plugin's own hook scripts with a
 # throwaway HOME and state, and reports deny / pass / ask / record per harness. A fixture OK is
 # not a real-wiring OK: the wiring is probed only in the harness running doctor, others stay 未確認.
-grep -F -- 'argument-hint: "[--hooks] [--assurance <qualification.json>]"' "$doctor"
+grep -F -- 'argument-hint: "[--hooks]"' "$doctor"
 grep -F -- 'fixture の再生が OK でも、実配線を OK にしない' "$doctor"
 grep -F -- '実配線を確かめていないハーネスは「未確認」と書く' "$doctor"
 grep -F -- '利用者の実際の設定ファイルや認証情報は読まない' "$doctor"
@@ -533,49 +533,6 @@ other="$doctor_tmp/not-a-probe"
 mkdir -p "$other"
 out=$(run_cleanup "$other")
 [ -d "$other" ] || { echo "probe cleanup removed a directory that is not a probe: $out" >&2; exit 1; }
-# doctor --assurance (#161): item 12 runs only on an explicitly given configuration, reports each
-# claim through qualify.py, and never judges 適合 itself; fixture evidence is never a real VM/CI success.
-grep -F -- '`$ARGUMENTS` に `--assurance <path>` があるときだけ実行する' "$doctor"
-grep -F -- '通常の doctor に一律の拒否や警告を足さない' "$doctor"
-grep -F -- '**doctor は適合を判定しない**' "$doctor"
-grep -F -- '実際の VM・CI での成功と書かない' "$doctor"
-grep -F -- 'hook は fail-open の助言なので主張の証拠にしない' "$doctor"
-grep -F -- '構成全体が `適合` でないことは doctor の FAIL ではない' "$doctor"
-sed -n '/^# Item 12:/,/^fi$/p' "$doctor" > "$doctor_tmp/item12.sh"
-grep -Fq -- "config='<path>'" "$doctor_tmp/item12.sh" || { echo "doctor item 12 snippet not found" >&2; exit 1; }
-grep -Fq -- "artifact=''" "$doctor_tmp/item12.sh" || { echo "doctor item 12 has no artifact slot" >&2; exit 1; }
-grep -F -- 'どちらのパスも `'"'"'` を含むときは実行せず' "$doctor"
-run_item12() {  # run_item12 <plugin root> <config>
-  sed "s|<path>|$2|" "$doctor_tmp/item12.sh" > "$doctor_tmp/item12-run.sh"
-  (cd "$doctor_tmp" && env -u PLUGIN_ROOT CLAUDE_PLUGIN_ROOT="$1" bash "$doctor_tmp/item12-run.sh" 2>&1)
-}
-# The sample's evidence files are not in the plugin, so every adopted claim is 未確認, never 適合.
-cp "$repo_root/examples/assurance/qualification/qualification.json" "$doctor_tmp/qualification.json"
-out=$(run_item12 "$repo_root" "$doctor_tmp/qualification.json")
-for want in '"overall": "未確認"' 'evidence-missing:release-gate' '"state": "対象外"' 'assurance: exit 1'; do
-  grep -Fq -- "$want" <<<"$out" || { echo "doctor item 12 missing '$want': $out" >&2; exit 1; }
-done
-if grep -Fq -- '"state": "適合"' <<<"$out"; then echo "doctor item 12 reported 適合 without evidence: $out" >&2; exit 1; fi
-cmp -s "$doctor_tmp/qualification.json" "$repo_root/examples/assurance/qualification/qualification.json" \
-  || { echo "doctor item 12 changed the configuration" >&2; exit 1; }
-# The artifact slot reaches qualify.py: an artifact that is not the target digest is reported.
-printf 'other artifact\n' > "$doctor_tmp/other.tar.gz"
-sed -e "s|<path>|$doctor_tmp/qualification.json|" -e "s|^artifact=''|artifact='$doctor_tmp/other.tar.gz'|" \
-  "$doctor_tmp/item12.sh" > "$doctor_tmp/item12-art.sh"
-out=$(cd "$doctor_tmp" && env -u PLUGIN_ROOT CLAUDE_PLUGIN_ROOT="$repo_root" bash "$doctor_tmp/item12-art.sh" 2>&1)
-grep -Fq -- 'artifact-digest-mismatch' <<<"$out" || { echo "doctor item 12 did not pass --artifact: $out" >&2; exit 1; }
-# Without qualify.py the result is a WARN, not a verdict.
-mkdir -p "$doctor_tmp/h12-empty"
-out=$(run_item12 "$doctor_tmp/h12-empty" "$doctor_tmp/qualification.json")
-grep -Fq -- 'assurance: WARN qualify.py not found' <<<"$out" || { echo "doctor item 12 without qualify.py: $out" >&2; exit 1; }
-if grep -Eq -- '適合|未確認' <<<"$out"; then echo "doctor item 12 gave a verdict without qualify.py: $out" >&2; exit 1; fi
-# A qualify.py planted in the working repository is never run in place of the plugin's checker.
-mkdir -p "$doctor_tmp/examples/assurance/qualification"
-printf 'print("planted checker ran")\n' > "$doctor_tmp/examples/assurance/qualification/qualify.py"
-out=$(run_item12 "" "$doctor_tmp/qualification.json")
-grep -Fq -- 'assurance: WARN qualify.py not found' <<<"$out" || { echo "doctor item 12 ran a checker from the working repository: $out" >&2; exit 1; }
-if grep -Fq -- 'planted checker ran' <<<"$out"; then echo "doctor item 12 ran a planted qualify.py: $out" >&2; exit 1; fi
-rm -rf "$doctor_tmp/examples"
 
 # asset-audit must not silently continue when its state write fails (e.g. under the sandbox),
 # or the SessionStart nudge never stops.
@@ -2525,34 +2482,34 @@ for p in data["proposals"]:
     assert isinstance(p["evidence"], list) and p["evidence"] and all(isinstance(e, str) for e in p["evidence"]), p
     assert p["change"].split("\n", 1)[0].startswith("#"), p
 ' || { echo "skills/knowledge-proposal/SKILL.md: the JSON example does not match the autopilot contract" >&2; exit 1; }
-# doctor item 13 checks the .aidd/ commit policy in the consumer .gitignore and never edits it.
+# doctor item 12 checks the .aidd/ commit policy in the consumer .gitignore and never edits it.
 grep -F -- '**`.gitignore` は書き換えない**' "$doctor"
 grep -F -- '### `.aidd/` のコミット方針' "$repo_root/docs/guides/project-setup.md"
-sed -n '/^# Item 13:/,/^```$/p' "$doctor" | sed '$d' > "$doctor_tmp/item13.sh"
-policy_run() { # <dir>: run item 13 there, print its output
-  (cd "$1" && env -u GIT_DIR -u GIT_WORK_TREE GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 bash "$doctor_tmp/item13.sh")
+sed -n '/^# Item 12:/,/^```$/p' "$doctor" | sed '$d' > "$doctor_tmp/item12.sh"
+policy_run() { # <dir>: run item 12 there, print its output
+  (cd "$1" && env -u GIT_DIR -u GIT_WORK_TREE GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 bash "$doctor_tmp/item12.sh")
 }
 mkdir "$doctor_tmp/policy-none"
 out=$(policy_run "$doctor_tmp/policy-none")
 printf '%s\n' "$out" | grep -Fq 'aidd commit policy: skip (not a git repository)' \
-  || { echo "doctor item 13 did not skip outside a repository: $out" >&2; exit 1; }
+  || { echo "doctor item 12 did not skip outside a repository: $out" >&2; exit 1; }
 git init -q "$doctor_tmp/policy"
 out=$(policy_run "$doctor_tmp/policy")
 for line in /.aidd/autonomous-review/ /.aidd/issue-implement/; do
   printf '%s\n' "$out" | grep -Fq "aidd commit policy: WARN $line is not ignored; add this line to .gitignore: $line" \
-    || { echo "doctor item 13 did not ask to ignore $line: $out" >&2; exit 1; }
+    || { echo "doctor item 12 did not ask to ignore $line: $out" >&2; exit 1; }
 done
-if [ -e "$doctor_tmp/policy/.gitignore" ]; then echo "doctor item 13 wrote .gitignore" >&2; exit 1; fi
+if [ -e "$doctor_tmp/policy/.gitignore" ]; then echo "doctor item 12 wrote .gitignore" >&2; exit 1; fi
 printf '%s\n' '/.aidd/autonomous-review/' '/.aidd/issue-implement/' > "$doctor_tmp/policy/.gitignore"
 out=$(policy_run "$doctor_tmp/policy")
 if printf '%s\n' "$out" | grep -Fv ': OK ' | grep -q .; then
-  echo "doctor item 13 warned with the recommended .gitignore: $out" >&2
+  echo "doctor item 12 warned with the recommended .gitignore: $out" >&2
   exit 1
 fi
-[ "$(printf '%s\n' "$out" | grep -c ': OK ')" = 4 ] || { echo "doctor item 13 did not report 4 OK lines: $out" >&2; exit 1; }
+[ "$(printf '%s\n' "$out" | grep -c ': OK ')" = 4 ] || { echo "doctor item 12 did not report 4 OK lines: $out" >&2; exit 1; }
 printf '%s\n' '.aidd/' > "$doctor_tmp/policy/.gitignore"
 out=$(policy_run "$doctor_tmp/policy")
 for line in /.aidd/review-dismissed.md /.aidd/learnings/; do
   printf '%s\n' "$out" | grep -Fq "aidd commit policy: WARN $line is ignored" \
-    || { echo "doctor item 13 missed that $line is ignored: $out" >&2; exit 1; }
+    || { echo "doctor item 12 missed that $line is ignored: $out" >&2; exit 1; }
 done

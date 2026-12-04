@@ -45,3 +45,8 @@ printf '%s\n' "$ai_section" | grep -F '実装前: `/aidd:test-perspectives <設�
 for skill in $(grep -o '/aidd:[a-z-]*' "$claude_template" | sed 's|/aidd:||' | sort -u); do
   [ -f "$repo_root/skills/$skill/SKILL.md" ]
 done
+
+# aidd-autopilot cites docs/assurance/contract.md as the canonical claim-ID table; keep every ID.
+claims=$(grep -o -E '^\| `AC-(PROC|PRIV|SPEC)-[0-9]{3}`' "$repo_root/docs/assurance/contract.md" | tr -d '|` ' | tr '\n' ' ')
+[ "$claims" = "AC-PROC-001 AC-PROC-002 AC-PROC-003 AC-PROC-004 AC-PRIV-001 AC-PRIV-002 AC-PRIV-003 AC-PRIV-004 AC-PRIV-005 AC-PRIV-006 AC-PRIV-007 AC-PRIV-008 AC-PRIV-009 AC-SPEC-001 AC-SPEC-002 " ] \
+  || { echo "contract.md claim IDs changed: $claims" >&2; exit 1; }

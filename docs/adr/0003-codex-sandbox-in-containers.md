@@ -15,7 +15,7 @@ Codex 0.163.0 で実測した (`tests/eval/results/2026-11-28-codex-sandbox-cont
 - OrbStack (AppArmor なし) では、Docker の既定の seccomp に名前空間の syscall (`clone`・`mount`・`pivot_root`・`setns`・`umount2`・`unshare`) を足すだけで、`no-new-privileges`・非 root のまま起動し、cwd の中も外も書き込みは拒否された。ubuntu-24.04 の Docker では、さらにコンテナの AppArmor プロファイルとホストの userns 制限を緩めないと起動しない
 - 起動しない場合でも `codex exec` は exit 0 で終わり、bwrap の失敗はツールの結果としてモデルに返るだけで、モデルが契約どおりの JSON (`approved`、指摘0件) を返せば `-o` のファイルはそれになる (モデルの代役での測定)。現在の SKILL.md の起動失敗の検出 (`-o` のファイルが JSON 契約どおりにパースできれば成功) は「exit 0 と空の出力」は失敗にできるが、この場合を成功に数える
 
-隔離基盤は #150 でユーザーが「arm64 macOS + OrbStack 上の作業ごとの Docker コンテナ + squid サイドカー (aidd-autopilot の構成を流用)」に決めており、その参照構成は #151 で作る (`docs/assurance/runtime-*.md` と ADR 0002 は別の作業が書いている)。aidd-autopilot の現行のコンテナは `--security-opt no-new-privileges`、既定の seccomp、非 root で、`GH_TOKEN` と Anthropic の資格情報を環境変数で渡し、リポジトリ (`.git` を含む) をコンテナの中に持つ。
+隔離基盤は #150 でユーザーが「arm64 macOS + OrbStack 上の作業ごとの Docker コンテナ + squid サイドカー (aidd-autopilot の構成を流用)」に決めており、その参照構成は #151 で作る (その記録と ADR 0002 は aidd-autopilot の `docs/verification/2026-11-28-assurance-*.md` に移した)。aidd-autopilot の現行のコンテナは `--security-opt no-new-privileges`、既定の seccomp、非 root で、`GH_TOKEN` と Anthropic の資格情報を環境変数で渡し、リポジトリ (`.git` を含む) をコンテナの中に持つ。
 
 ## 決定
 
