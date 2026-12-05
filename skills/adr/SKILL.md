@@ -5,8 +5,6 @@ argument-hint: [決定内容の要約]
 disable-model-invocation: true
 ---
 
-**パスと引数と質問の扱い**: この文書の相対パスは、この SKILL.md があるディレクトリを起点にする。`$ARGUMENTS` が文字のまま残っている場合（Codex・Cursor など）は、この skill を呼び出したメッセージのうち skill 名以外の部分を `$ARGUMENTS` とみなす。`AskUserQuestion` と書かれた箇所は、ユーザーに質問するツールがあればそれを使い、無ければ質問を書いて作業を止め、回答を待つ。回答が無いまま推測で進めない。
-
 対象の決定: $ARGUMENTS
 
 対象プロジェクトの ADR を作成し、`docs/adr/NNNN-<slug>.md` に保存してください (NNNN は下の「採番」で決める。slug は英語ケバブケース)。ディレクトリがなければ作成する。

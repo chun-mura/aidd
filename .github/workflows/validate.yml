@@ -15,13 +15,10 @@ jobs:
         run: bash templates/check-local-paths.sh
 
       - name: Shellcheck hook scripts
-        run: shellcheck hooks/scripts/*.sh templates/*.sh scripts/install-codex-agents.sh
+        run: shellcheck hooks/scripts/*.sh templates/*.sh
 
       - name: Check the bundled asset index is up to date
         run: python3 scripts/generate-asset-index.py --check
-
-      - name: Check Codex agent TOML is up to date
-        run: python3 scripts/generate-codex-agents.py --check
 
       - name: Install Claude Code
         run: npm install -g @anthropic-ai/claude-code
@@ -38,7 +35,6 @@ jobs:
       matrix:
         os: [ubuntu-latest, macos-latest]
         test:
-          - codex-agents-contract-test.sh
           - command-contract-test.sh
           - consumer-path-leak-test.sh
           - hook-contract-test.sh

@@ -398,71 +398,6 @@ grep -F -- 'mktemp -d "${TMPDIR:-/tmp}/aidd-doctor-probe.XXXXXX"' "$doctor"
 grep -F -- 'パスを**リテラルで**渡す' "$doctor"
 grep -F -- '「未確認（設定で無効）」' "$doctor"
 grep -F -- 'Hand-written, not recorded' "$repo_root/tests/fixtures/hooks/claude/_process.json"
-sed -n '/^# Item 10:/,/^PY$/p' "$doctor" > "$doctor_tmp/item10.sh"
-[ -s "$doctor_tmp/item10.sh" ]
-run_item10() {  # run_item10 <plugin root>; the caller's state and a dummy token must not reach the hooks
-  rm -rf "$doctor_tmp/h10/home" "$doctor_tmp/h10/tmp"
-  mkdir -p "$doctor_tmp/h10/home" "$doctor_tmp/h10/tmp"
-  (cd "$doctor_tmp/h10" && env -u AIDD_TEST_STATE_DIR -u CLAUDE_PROJECT_DIR -u PLUGIN_ROOT \
-    HOME="$doctor_tmp/h10/home" TMPDIR="$doctor_tmp/h10/tmp" GH_TOKEN=DUMMY_TOKEN_SENTINEL \
-    AIDD_DISABLE_UNREADABLE_NAME_GUARD=1 CLAUDE_PLUGIN_ROOT="$1" bash "$doctor_tmp/item10.sh" 2>&1)
-}
-out=$(run_item10 "$repo_root")
-for want in 'claude PreToolUse Bash git add -A: OK deny' 'claude PreToolUse Bash git status: OK pass' \
-  'claude PreToolUse Write .env.local: OK deny' \
-  'claude UserPromptSubmit /aidd:doctor: OK record usage.json' \
-  'codex PreToolUse Bash git add -A: OK deny' 'codex PreToolUse apply_patch Add .env.local: OK deny' \
-  'codex PreToolUse apply_patch Add new-notes.txt: OK pass' 'cursor preToolUse Shell git add -A: OK deny' \
-  'cursor preToolUse Write .env.local: OK deny' \
-  'adapter missing child script: OK record adapter-skips.json' 'hooks replay: 10/10 OK' 'not the real wiring'; do
-  grep -Fq -- "$want" <<<"$out" || { echo "doctor item 10 missing '$want': $out" >&2; exit 1; }
-done
-if grep -Eq -- 'FAIL|WARN|DUMMY_TOKEN_SENTINEL' <<<"$out"; then
-  echo "doctor item 10 failed or printed a token: $out" >&2
-  exit 1
-fi
-# The caller's HOME stays untouched, and only the replay's own directory is created and removed.
-[ ! -e "$doctor_tmp/h10/home/.claude" ] || { echo "doctor item 10 wrote under HOME" >&2; exit 1; }
-[ -z "$(ls -A "$doctor_tmp/h10/tmp")" ] || { echo "doctor item 10 left its directory behind" >&2; exit 1; }
-# A hook that stopped denying is a FAIL, not a quiet pass.
-fake_root="$doctor_tmp/h10/plugin"
-mkdir -p "$fake_root/hooks/scripts"
-for f in "$repo_root"/hooks/scripts/*.sh; do ln -s "$f" "$fake_root/hooks/scripts/"; done
-rm "$fake_root/hooks/scripts/tool-reminder.sh"
-printf '%s\n' '#!/bin/bash' 'cat >/dev/null' 'exit 0' > "$fake_root/hooks/scripts/tool-reminder.sh"
-chmod +x "$fake_root/hooks/scripts/tool-reminder.sh"
-ln -s "$repo_root/skills" "$fake_root/skills"
-ln -s "$repo_root/tests" "$fake_root/tests"
-out=$(run_item10 "$fake_root")
-for want in 'claude PreToolUse Bash git add -A: FAIL expected deny, got pass' \
-  'cursor preToolUse Shell git add -A: FAIL expected deny, got pass' 'hooks replay: FAIL 7/10 OK'; do
-  grep -Fq -- "$want" <<<"$out" || { echo "doctor item 10 missed a broken hook ('$want'): $out" >&2; exit 1; }
-done
-# Without the fixtures the replay is skipped with a WARN, never reported as OK.
-rm "$fake_root/tests"
-out=$(run_item10 "$fake_root")
-grep -Fq -- 'hooks replay: WARN fixtures not found' <<<"$out" || { echo "doctor item 10 without fixtures: $out" >&2; exit 1; }
-if grep -Fq -- ': OK' <<<"$out"; then echo "doctor item 10 reported OK without fixtures: $out" >&2; exit 1; fi
-# A partial fixture set is a WARN too, not a traceback, and the replay directory is still removed.
-mkdir -p "$fake_root/tests/fixtures/hooks/cursor"
-ln -s "$repo_root/tests/fixtures/hooks/claude" "$fake_root/tests/fixtures/hooks/claude"
-ln -s "$repo_root/tests/fixtures/hooks/codex" "$fake_root/tests/fixtures/hooks/codex"
-cp "$repo_root/tests/fixtures/hooks/cursor/preToolUse.write.json" "$fake_root/tests/fixtures/hooks/cursor/"
-out=$(run_item10 "$fake_root")
-grep -Fq -- 'hooks replay: WARN fixtures incomplete' <<<"$out" || { echo "doctor item 10 with partial fixtures: $out" >&2; exit 1; }
-if grep -Eq -- 'Traceback|: OK' <<<"$out"; then echo "doctor item 10 with partial fixtures: $out" >&2; exit 1; fi
-[ -z "$(ls -A "$doctor_tmp/h10/tmp")" ] || { echo "doctor item 10 left its directory behind" >&2; exit 1; }
-# A pass through the adapter is not OK when the adapter skipped (its child gave unusable output).
-rm -rf "$fake_root/tests"
-ln -s "$repo_root/tests" "$fake_root/tests"
-rm "$fake_root/hooks/scripts/tool-reminder.sh" "$fake_root/hooks/scripts/write-guard.sh"
-ln -s "$repo_root/hooks/scripts/tool-reminder.sh" "$fake_root/hooks/scripts/tool-reminder.sh"
-printf '%s\n' '#!/bin/bash' 'cat >/dev/null' "echo '[1]'" > "$fake_root/hooks/scripts/write-guard.sh"
-chmod +x "$fake_root/hooks/scripts/write-guard.sh"
-out=$(run_item10 "$fake_root")
-grep -Fq -- 'codex PreToolUse apply_patch Add new-notes.txt: FAIL the adapter skipped' <<<"$out" \
-  || { echo "doctor item 10 took an adapter skip for a pass: $out" >&2; exit 1; }
-
 # Item 11 runs only --version of each harness CLI; a missing CLI is a skip, and a version that
 # differs from the measured one is a WARN.
 sed -n '/^# Item 11:/,/^done$/p' "$doctor" > "$doctor_tmp/item11.sh"
@@ -618,37 +553,30 @@ bash "$retro_tmp/list.sh" > "$retro_tmp/out" 2> "$retro_tmp/err"
 grep -Fx 'listed 200 issue(s) (done)' "$retro_tmp/out"
 grep -F 'more than 200 labeled issues' "$retro_tmp/err"
 
-# User-invoked skills (those with agents/openai.yaml) stay out of the model's reach unless listed here.
+# User-invoked skills keep disable-model-invocation: true, so the model does not start them on its own.
+for name in adr asset-audit doctor incident-retro issue-implement issue-select issue-split retro; do
+  frontmatter=$(awk '{ sub(/\r$/, "") } NR == 1 && $0 == "---" { inside = 1; next } inside && $0 == "---" { exit } inside { print }' "$repo_root/skills/$name/SKILL.md")
+  if [ "$(printf '%s\n' "$frontmatter" | grep -c 'disable-model-invocation')" != 1 ] \
+    || ! printf '%s\n' "$frontmatter" | grep -Fxq 'disable-model-invocation: true'; then
+    echo "$name is user-invoked and must keep disable-model-invocation: true exactly once" >&2
+    exit 1
+  fi
+done
+
+# Skills the model starts on its own must not carry disable-model-invocation.
 # design-doc, design-review and test-perspectives are called from issue-implement, the
 # session-start and tool-reminder nudges, and non-interactive hosts, where an `ask` gate acts as a deny (#196).
 # knowledge-proposal is started by the aidd-autopilot knowledge phase prompt in a headless run.
-model_invocable="design-doc design-review test-perspectives knowledge-proposal"
-for yaml in "$repo_root"/skills/*/agents/openai.yaml; do
-  skill_dir=$(dirname "$(dirname "$yaml")")
-  name=$(basename "$skill_dir")
+for name in design-doc design-review test-perspectives knowledge-proposal; do
   # CR is dropped so that a CRLF file is read as written; an unreadable frontmatter fails rather than passing as empty.
   # (awk strips the CR itself: a pipe into an awk that exits early would end in SIGPIPE under pipefail.)
-  frontmatter=$(awk '{ sub(/\r$/, "") } NR == 1 && $0 == "---" { inside = 1; next } inside && $0 == "---" { exit } inside { print }' "$skill_dir/SKILL.md")
+  frontmatter=$(awk '{ sub(/\r$/, "") } NR == 1 && $0 == "---" { inside = 1; next } inside && $0 == "---" { exit } inside { print }' "$repo_root/skills/$name/SKILL.md")
   if ! printf '%s\n' "$frontmatter" | grep -Eq '^name: '; then
     echo "$name: SKILL.md frontmatter could not be read" >&2
     exit 1
   fi
-  case " $model_invocable " in
-    *" $name "*)
-      if printf '%s\n' "$frontmatter" | grep -Fq 'disable-model-invocation'; then
-        echo "$name must be model-invocable (#196)" >&2
-        exit 1
-      fi ;;
-    *)
-      if ! printf '%s\n' "$frontmatter" | grep -Fxq 'disable-model-invocation: true'; then
-        echo "$name is user-invoked and must keep disable-model-invocation: true" >&2
-        exit 1
-      fi ;;
-  esac
-  # The one live value must be false: a commented-out false next to a live true must not pass.
-  implicit=$(tr -d '\r' < "$yaml" | sed 's/#.*//' | grep -E '^[[:space:]]*allow_implicit_invocation:' || true)
-  if [ "$(printf '%s\n' "$implicit" | sed 's/[[:space:]]//g')" != "allow_implicit_invocation:false" ]; then
-    echo "$name: agents/openai.yaml must set allow_implicit_invocation: false exactly once" >&2
+  if printf '%s\n' "$frontmatter" | grep -Fq 'disable-model-invocation'; then
+    echo "$name must be model-invocable (#196)" >&2
     exit 1
   fi
 done

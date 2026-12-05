@@ -4,7 +4,7 @@ description: "Use at the end of a successful headless aidd-autopilot run when it
 argument-hint: "[知識ファイルの置き場・量の上限・run の材料 (呼び出し元のプロンプトで渡す)]"
 ---
 
-**パスと引数と質問の扱い**: この文書の相対パスは、この SKILL.md があるディレクトリを起点にする。`$ARGUMENTS` が文字のまま残っている場合（Codex・Cursor など）は、この skill を呼び出したメッセージのうち skill 名以外の部分を `$ARGUMENTS` とみなす。**この skill は質問しない**。`AskUserQuestion` を使わず、作業を止めて回答を待つこともしない。材料・置き場・上限のどれかが足りなければ、推測で埋めずに提案0件を返す。
+**この skill は質問しない**。`AskUserQuestion` を使わず、作業を止めて回答を待つこともしない。材料・置き場・上限のどれかが足りなければ、推測で埋めずに提案0件を返す。
 
 入力: $ARGUMENTS (と、この skill を起動したプロンプトが渡した材料)
 

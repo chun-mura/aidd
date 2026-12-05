@@ -971,14 +971,23 @@ done
 AIDD_UNREADABLE_NAME_PATTERNS='*.draft:*.tmp' run_write_guard Write file_path "$project/notes.tmp" | grep -F "'*.tmp'"
 [ -z "$(AIDD_DISABLE_UNREADABLE_NAME_GUARD=1 run_write_guard Write file_path "$project/.env")" ]
 
+# The Claude Code wiring: every matcher, in order.
+python3 - "$repo_root/hooks/hooks.json" <<'PYEOF'
+import json, sys
+hooks = json.load(open(sys.argv[1]))["hooks"]
+pre = [e["matcher"] for e in hooks["PreToolUse"]]
+assert pre == ["Bash", "^Skill$", "Write|Edit|NotebookEdit"], pre
+post = [e["matcher"] for e in hooks["PostToolUse"]]
+assert post == ["Bash"], post
+PYEOF
+
 # Wired as one handler for all three tools, filtered in the script rather than by `if`
 # (the checks match names at any location, which one permission rule cannot express).
 python3 - "$repo_root/hooks/hooks.json" <<'PYEOF'
 import json, sys
 hooks = json.load(open(sys.argv[1]))["hooks"]["PreToolUse"]
 entries = [e for e in hooks if any(
-    "write-guard.sh" in h.get("command", "") and "harness-adapter.sh" not in h.get("command", "")
-    for h in e["hooks"]
+    "write-guard.sh" in h.get("command", "") for h in e["hooks"]
 )]
 assert len(entries) == 1, entries
 assert entries[0]["matcher"] == "Write|Edit|NotebookEdit", entries[0]
@@ -1321,438 +1330,20 @@ for h in handlers:
 assert "prompt" not in open(sys.argv[2]).read()
 PYEOF
 
-# harness-adapter.sh: normalize Cursor/Codex input, call one script, convert the reply.
-adapter="$repo_root/hooks/scripts/harness-adapter.sh"
-[ -x "$adapter" ]
-fixtures="$repo_root/tests/fixtures/hooks"
-run_adapter() {
-  AIDD_TEST_STATE_DIR="$tmp_dir/aidd" bash "$adapter" "$@"
-}
-skip_reasons() {
-  python3 -c '
-import json, sys
-print(" ".join(e["reason"] for e in json.load(open(sys.argv[1])).get("entries", [])))
-' "$tmp_dir/aidd/adapter-skips.json"
-}
-
-# Child exit status is observed through the real adapter, including partial patch failures.
-python3 - "$adapter" "$repo_root" "$tmp_dir/child-exits" <<'PYEOF'
-import json, os, signal, subprocess, sys
-from pathlib import Path
-
-adapter, repo, root = map(Path, sys.argv[1:])
-root.mkdir()
-child = root / "child.py"
-child.write_text("#!" + sys.executable + "\n" + r'''
-import json, os, signal, sys
-from pathlib import Path
-payload = json.load(sys.stdin)
-tool_input = payload.get("tool_input", {})
-mode = Path(tool_input["file_path"]).name if "file_path" in tool_input else tool_input["command"]
-status, _, output = mode.partition(":")
-print("stderr-secret-119", file=sys.stderr)
-specific = {"permissionDecision": "deny", "permissionDecisionReason": "fixture denied", "additionalContext": "fixture context"}
-if output == "deny-no-reason":
-    specific.pop("permissionDecisionReason")
-elif output == "deny-empty-reason":
-    specific["permissionDecisionReason"] = ""
-elif output == "deny-bad-reason":
-    specific["permissionDecisionReason"] = ["invalid"]
-elif output == "deny-bad-context":
-    specific["additionalContext"] = {"invalid": True}
-elif output == "deny-surrogate-reason":
-    specific["permissionDecisionReason"] = "bad\ud800"
-elif output == "deny-surrogate-context":
-    specific["additionalContext"] = "bad\ud800"
-if output.startswith("deny"):
-    print(json.dumps({"hookSpecificOutput": specific}), flush=True)
-elif output == "notice":
-    print(json.dumps({"hookSpecificOutput": {"additionalContext": "notice-secret-119"}}), flush=True)
-elif output == "text":
-    print("stdout-secret-119", flush=True)
-elif output == "bad":
-    print("[1]", flush=True)
-elif output == "bad-specific":
-    print('{"hookSpecificOutput": [1]}', flush=True)
-if status == "break":
-    Path(__file__).write_text("#!/aidd-119-missing-interpreter\n")
-if status == "signal":
-    os.kill(os.getpid(), signal.SIGTERM)
-sys.exit(42 if status == "exit42" else 0)
-''')
-child.chmod(0o700)
-original = child.read_text()
-env = {k: v for k, v in os.environ.items() if not k.startswith(("AIDD_", "CLAUDE_", "GIT_"))}
-env.update(HOME=str(root / "home"), TMPDIR=str(root) + "/", CLAUDE_CONFIG_DIR=str(root / "config"), GIT_CONFIG_GLOBAL="/dev/null", GIT_CONFIG_NOSYSTEM="1")
-
-
-def invoke(case, mode="ok:empty", *, cursor=False, paths=None, target=child):
-    state = root / case
-    event = {"cwd": str(root), "hook_event_name": "preToolUse" if cursor else "PreToolUse", "tool_name": "Shell" if cursor else "Bash", "tool_input": {"command": mode, "secret": "input-secret-119"}}
-    if cursor:
-        event["cursor_version"] = "2026.10.22-27dcf5f"
-    if paths is not None:
-        event["tool_name"] = "apply_patch"
-        event["tool_input"]["command"] = "*** Begin Patch\n" + "".join("*** Add File: " + p + "\n+x\n" for p in paths) + "*** End Patch"
-    result = subprocess.run(["bash", str(adapter), str(target)], input=json.dumps(event), text=True, capture_output=True, env=dict(env, AIDD_TEST_STATE_DIR=str(state)), timeout=15)
-    assert result.returncode == 0, (case, result)
-    assert result.stderr == "", (case, result.stderr)
-    path = state / "adapter-skips.json"
-    entries = json.loads(path.read_text())["entries"] if path.exists() else []
-    for entry in entries:
-        assert set(entry) == {"harness", "harness_version", "event", "tool_name", "reason", "count", "last_seen"}, entry
-        assert entry["harness"] == ("cursor" if cursor else "codex"), entry
-        assert entry["event"] == event["hook_event_name"] and entry["tool_name"] == event["tool_name"], entry
-    assert not any(s in json.dumps(entries) for s in ("stderr-secret-119", "stdout-secret-119", "notice-secret-119", "input-secret-119", mode)), entries
-    return result.stdout, {e["reason"]: e["count"] for e in entries}, state
-
-
-def assert_deny(out, cursor=False):
-    value = json.loads(out)
-    assert (value.get("permission") if cursor else value.get("hookSpecificOutput", {}).get("permissionDecision")) == "deny", value
-
-
-def assert_surrogate(out, output, cursor):
-    if output not in ("deny-surrogate-reason", "deny-surrogate-context"):
-        return
-    value = json.loads(out)
-    if cursor:
-        assert "bad\ud800" in value["agent_message"], ascii(value)
-    else:
-        key = "permissionDecisionReason" if output == "deny-surrogate-reason" else "additionalContext"
-        assert value["hookSpecificOutput"][key] == "bad\ud800", ascii(value)
-
-
-for cursor in (False, True):
-    for output in ("empty", "notice", "text", "deny", "deny-no-reason", "deny-empty-reason", "deny-surrogate-reason", "deny-surrogate-context"):
-        out, counts, _ = invoke(f"normal-{cursor}-{output}", "ok:" + output, cursor=cursor)
-        assert not counts, counts
-        if output.startswith("deny"):
-            assert_deny(out, cursor)
-            assert_surrogate(out, output, cursor)
-        elif output == "empty":
-            assert not out, out
-        else:
-            assert ("notice-secret-119" if output == "notice" else "stdout-secret-119") in out, out
-    for status, reason in (("exit42", "script_nonzero_exit"), ("signal", "script_signaled")):
-        for output in ("empty", "notice", "text", "bad", "bad-specific", "deny", "deny-no-reason", "deny-empty-reason", "deny-bad-reason", "deny-bad-context", "deny-surrogate-reason", "deny-surrogate-context"):
-            case = f"{cursor}-{status}-{output}"
-            out, counts, state = invoke(case, status + ":" + output, cursor=cursor)
-            assert counts == {reason: 1}, (case, counts)
-            if output in ("deny", "deny-no-reason", "deny-empty-reason", "deny-surrogate-reason", "deny-surrogate-context"):
-                assert_deny(out, cursor)
-                assert_surrogate(out, output, cursor)
-            else:
-                assert not out, (case, out)
-            if output == "empty":
-                _, counts, _ = invoke(case, status + ":" + output, cursor=cursor)
-                assert counts == {reason: 2}, counts
-
-broken = root / "broken.sh"
-broken.write_text("#!/aidd-119-missing-interpreter\n")
-broken.chmod(0o700)
-for name, target, reason in (("startup", broken, "script_failed"), ("missing", root / "absent", "missing_script")):
-    out, counts, _ = invoke(name, target=target)
-    assert not out and counts == {reason: 1}, (out, counts)
-broken.chmod(0o600)
-out, counts, _ = invoke("not-executable", target=broken)
-assert not out and counts == {"missing_script": 1}, (out, counts)
-
-for failing, reason in (("exit42:empty", "script_nonzero_exit"), ("signal:notice", "script_signaled"), ("ok:bad", "bad_output"), ("ok:bad-specific", "bad_output")):
-    for reverse in (False, True):
-        paths = ["ok:deny", failing]
-        if reverse:
-            paths.reverse()
-        out, counts, _ = invoke(f"batch-{failing}-{reverse}", paths=paths)
-        assert_deny(out)
-        assert counts == {reason: 1}, counts
-for reverse in (False, True):
-    paths = ["ok:deny", "bad\ud800", "exit42:empty"]
-    if reverse:
-        paths.reverse()
-    out, counts, _ = invoke(f"batch-unencodable-{reverse}", paths=paths)
-    assert_deny(out)
-    # A lone surrogate (#173) reaches the child escaped instead of failing the call.
-    assert counts == {"script_nonzero_exit": 1}, counts
-out, counts, _ = invoke("batch-empty-path", paths=["ok:deny", "", "exit42:empty"])
-assert_deny(out)
-assert counts == {"unparsed_patch": 1, "script_nonzero_exit": 1}, counts
-out, counts, _ = invoke("batch-startup", paths=["break:deny", "ok:deny"])
-assert_deny(out)
-assert counts == {"script_failed": 1}, counts
-child.write_text(original)
-out, counts, _ = invoke("batch-deny-no-reason", paths=["ok:deny-no-reason", "exit42:empty"])
-assert_deny(out)
-assert counts == {"script_nonzero_exit": 1}, counts
-
-# A recording failure cannot replace the child's valid denial.
-blocked = root / "blocked"
-blocked.write_text("not a directory")
-out, counts, _ = invoke("blocked", "exit42:deny")
-assert_deny(out)
-assert not counts, counts
-
-# Execute the existing doctor reader against generated records in a fake HOME.
-doctor_home = root / "doctor-home"
-doctor_state = doctor_home / ".claude/aidd"
-doctor_state.mkdir(parents=True)
-entries = []
-for case in ("False-exit42-empty", "False-signal-empty", "startup"):
-    entries.extend(json.loads((root / case / "adapter-skips.json").read_text())["entries"])
-(doctor_state / "adapter-skips.json").write_text(json.dumps({"entries": entries}))
-doctor = (repo / "skills/doctor/SKILL.md").read_text().split("import json, os\n", 1)[1].split("\nPY\n", 1)[0]
-result = subprocess.run([sys.executable, "-c", "import json, os\n" + doctor], env=dict(env, HOME=str(doctor_home)), text=True, capture_output=True, timeout=10)
-assert result.returncode == 0 and not result.stderr, result
-for reason, count in (("script_nonzero_exit", 2), ("script_signaled", 2), ("script_failed", 1)):
-    assert f"{reason} count={count}" in result.stdout, result.stdout
-print("adapter child-exit cases: OK")
-PYEOF
-
-# Existing hooks.json entries stay in place; apply_patch is only appended.
-python3 - "$repo_root/hooks/hooks.json" <<'PYEOF'
-import json, sys
-pre = json.load(open(sys.argv[1]))["hooks"]["PreToolUse"]
-assert [e["matcher"] for e in pre] == [
-    "Bash", "^Skill$", "Write|Edit|NotebookEdit", "apply_patch"
-], [e["matcher"] for e in pre]
-assert "harness-adapter.sh" in pre[-1]["hooks"][0]["command"]
-assert "write-guard.sh" in pre[-1]["hooks"][0]["command"]
-for entry in pre[:-1]:
-    assert "harness-adapter.sh" not in entry["hooks"][0]["command"], entry
-PYEOF
-
-# Cursor wiring: Shell → tool-reminder, Write → write-guard.
-# Edit has no separate tool_name; file edits arrive as Write.
-python3 - "$repo_root/hooks/hooks-cursor.json" <<'PYEOF'
-import json, sys
-doc = json.load(open(sys.argv[1]))
-assert doc["version"] == 1
-hooks = doc["hooks"]
-assert set(hooks) == {"preToolUse", "postToolUse", "sessionStart"}, hooks
-adapter = "./hooks/scripts/harness-adapter.sh"
-pre = hooks["preToolUse"]
-assert [e["matcher"] for e in pre] == ["Shell", "Write"], pre
-assert pre[0]["command"] == adapter + " tool-reminder.sh", pre[0]
-assert pre[1]["command"] == adapter + " write-guard.sh", pre[1]
-for event in ("postToolUse",):
-    entries = hooks[event]
-    assert len(entries) == 1, event
-    assert entries[0]["matcher"] == "Shell", event
-    assert entries[0]["command"] == adapter + " tool-reminder.sh", event
-ss = hooks["sessionStart"]
-assert len(ss) == 1 and "matcher" not in ss[0], ss
-assert ss[0]["command"] == adapter + " session-start.sh", ss
-blob = json.dumps(doc)
-assert "Edit" not in blob, blob
-PYEOF
-
-# Codex and Cursor manifests share the Claude Code version; each points at its hook file.
-python3 - "$repo_root" <<'PYEOF'
-import json, sys
-from pathlib import Path
-root = Path(sys.argv[1])
-claude = json.load(open(root / ".claude-plugin/plugin.json"))
-codex = json.load(open(root / ".codex-plugin/plugin.json"))
-cursor = json.load(open(root / ".cursor-plugin/plugin.json"))
-assert claude["version"] == codex["version"] == cursor["version"]
-assert codex["hooks"] == "./hooks/hooks.json"
-assert cursor["hooks"] == "./hooks/hooks-cursor.json"
-PYEOF
-
-adapter_in="$tmp_dir/adapter-in.json"
-# Cursor git add -A → Cursor-shaped deny.
-out=$(run_adapter tool-reminder.sh < "$fixtures/cursor/preToolUse.shell-git-add-all.json")
-printf '%s' "$out" | python3 -c '
-import json, sys
-o = json.load(sys.stdin)
-assert o["permission"] == "deny", o
-assert o["user_message"].startswith("aidd:"), o
-assert o["agent_message"] == o["user_message"]
-assert "hookSpecificOutput" not in o
-'
-[ "$(printf '%s\n' "$out" | json_count)" = 1 ]
-
-# cursor_version absent, camelCase event still means Cursor.
-python3 - "$fixtures/cursor/preToolUse.shell-git-add-all.json" "$adapter_in" <<'PY'
-import json, sys
-p = json.load(open(sys.argv[1]))
-del p["cursor_version"]
-json.dump(p, open(sys.argv[2], "w"))
-PY
-out=$(run_adapter tool-reminder.sh < "$adapter_in")
-printf '%s' "$out" | python3 -c 'import json,sys; o=json.load(sys.stdin); assert o["permission"]=="deny", o'
-
-# Empty cwd, CURSOR_PROJECT_DIR set → git checks run in that repo.
-empty_cwd="$tmp_dir/cursor-empty-cwd"
-mkdir -p "$empty_cwd"
-git init -q --template= -b main "$empty_cwd"
-echo x > "$empty_cwd/app.txt"
-git -C "$empty_cwd" add app.txt
-git -C "$empty_cwd" commit -qm base
-python3 - "$fixtures/cursor/preToolUse.shell-git-add-all.json" "$adapter_in" <<'PY'
-import json, sys
-p = json.load(open(sys.argv[1]))
-p["cwd"] = ""
-p["workspace_roots"] = []
-json.dump(p, open(sys.argv[2], "w"))
-PY
-out=$(CURSOR_PROJECT_DIR="$empty_cwd" run_adapter tool-reminder.sh < "$adapter_in")
-printf '%s' "$out" | grep -F '"permission": "deny"' | grep -F 'git add -A'
-
-# cwd / CURSOR_PROJECT_DIR / workspace_roots all empty → no output, skip recorded.
-rm -f "$tmp_dir/aidd/adapter-skips.json"
-python3 - "$fixtures/cursor/preToolUse.shell-git-add-all.json" "$adapter_in" <<'PY'
-import json, sys
-p = json.load(open(sys.argv[1]))
-p["cwd"] = ""
-p["workspace_roots"] = []
-json.dump(p, open(sys.argv[2], "w"))
-PY
-out=$(env -u CURSOR_PROJECT_DIR AIDD_TEST_STATE_DIR="$tmp_dir/aidd" bash "$adapter" tool-reminder.sh < "$adapter_in")
-[ -z "$out" ]
-printf '%s' "$(skip_reasons)" | grep -Fw no_cwd
-
-# CLAUDE_PLUGIN_ROOT pointing elsewhere still uses aidd's asset-index.json.
-overlap_cwd="$tmp_dir/adapter-overlap"
-python3 -c '
-import json, sys
-cwd = sys.argv[2]
-json.dump({
-    "hook_event_name": "PreToolUse",
-    "cwd": cwd,
-    "tool_name": "apply_patch",
-    "tool_input": {"command": "*** Begin Patch\n*** Add File: %s/.claude/commands/doctor.md\n+x\n*** End Patch" % cwd},
-}, open(sys.argv[1], "w"))
-' "$adapter_in" "$overlap_cwd"
-out=$(CLAUDE_PLUGIN_ROOT="$tmp_dir/not-aidd" run_adapter write-guard.sh < "$adapter_in")
-printf '%s' "$out" | grep -F '"permissionDecision": "deny"' | grep -F 'aidd:doctor'
-
-# Codex apply_patch Add of .env.local (absolute).
-python3 - "$fixtures/codex/PreToolUse.apply_patch-add.json" "$adapter_in" <<'PY'
-import json, sys
-p = json.load(open(sys.argv[1]))
-p["tool_input"]["command"] = p["tool_input"]["command"].replace("/work/repo/new.txt", "/work/repo/.env.local")
-json.dump(p, open(sys.argv[2], "w"))
-PY
-out=$(run_adapter write-guard.sh < "$adapter_in")
-printf '%s' "$out" | python3 -c '
-import json, sys
-o = json.load(sys.stdin)["hookSpecificOutput"]
-assert o["permissionDecision"] == "deny" and ".env.local" in o["permissionDecisionReason"], o
-'
-
-# Relative Add File is resolved against cwd.
-python3 -c '
-import json, sys
-json.dump({
-    "hook_event_name": "PreToolUse",
-    "cwd": sys.argv[2],
-    "tool_name": "apply_patch",
-    "tool_input": {"command": "*** Begin Patch\n*** Add File: .env.local\n+x\n*** End Patch"},
-}, open(sys.argv[1], "w"))
-' "$adapter_in" "$tmp_dir/adapter-rel"
-out=$(run_adapter write-guard.sh < "$adapter_in")
-printf '%s' "$out" | grep -F '"deny"' | grep -F '.env.local'
-
-# Update File + Move to: .env.local still denies the new name.
-python3 -c '
-import json, sys
-json.dump({
-    "hook_event_name": "PreToolUse",
-    "cwd": sys.argv[2],
-    "tool_name": "apply_patch",
-    "tool_input": {"command": "*** Begin Patch\n*** Update File: old.txt\n*** Move to: .env.local\n@@\n-a\n+a\n*** End Patch"},
-}, open(sys.argv[1], "w"))
-' "$adapter_in" "$tmp_dir/adapter-move"
-out=$(run_adapter write-guard.sh < "$adapter_in")
-printf '%s' "$out" | grep -F '"deny"' | grep -F '.env.local'
-
-# Two Add File lines collapse to one JSON deny.
-python3 -c '
-import json, sys
-json.dump({
-    "hook_event_name": "PreToolUse",
-    "cwd": sys.argv[2],
-    "tool_name": "apply_patch",
-    "tool_input": {"command": "*** Begin Patch\n*** Add File: .env.local\n+x\n*** Add File: ok.txt\n+y\n*** End Patch"},
-}, open(sys.argv[1], "w"))
-' "$adapter_in" "$tmp_dir/adapter-two"
-out=$(run_adapter write-guard.sh < "$adapter_in")
-[ "$(printf '%s\n' "$out" | json_count)" = 1 ]
-printf '%s' "$out" | grep -F '"deny"' | grep -F '.env.local'
-
-# Failure paths: no output, exit 0, reason recorded.
-rm -f "$tmp_dir/aidd/adapter-skips.json"
-out=$(printf 'not-json' | run_adapter tool-reminder.sh)
-[ -z "$out" ]
-printf '%s' "$(skip_reasons)" | grep -Fw invalid_json
-
-python3 -c '
-import json, sys
-json.dump({
-    "hook_event_name": "PreToolUse",
-    "cwd": "/tmp",
-    "tool_name": "apply_patch",
-    "tool_input": {"command": "this is not a patch"},
-}, open(sys.argv[1], "w"))
-' "$adapter_in"
-out=$(run_adapter write-guard.sh < "$adapter_in")
-[ -z "$out" ]
-printf '%s' "$(skip_reasons)" | grep -Fw unparsed_patch
-
-out=$(run_adapter missing-script.sh < "$fixtures/codex/PreToolUse.apply_patch-add.json")
-[ -z "$out" ]
-printf '%s' "$(skip_reasons)" | grep -Fw missing_script
-
-bad_script="$tmp_dir/bad-output.sh"
-printf '%s\n' '#!/bin/bash' "echo '[1]'" > "$bad_script"
-chmod +x "$bad_script"
-out=$(run_adapter "$bad_script" < "$fixtures/codex/PreToolUse.apply_patch-add.json")
-[ -z "$out" ]
-printf '%s' "$(skip_reasons)" | grep -Fw bad_output
-
-# session-start.sh plaintext becomes Cursor additional_context JSON.
-out=$(AIDD_DISABLE_CLARIFY_NUDGE=1 AIDD_DISABLE_AUDIT_NUDGE=1 \
-  run_adapter session-start.sh < "$fixtures/cursor/sessionStart.json")
-printf '%s' "$out" | python3 -c '
-import json, sys
-o = json.load(sys.stdin)
-assert set(o) == {"additional_context"}, o
-assert o["additional_context"].startswith("aidd:"), o
-'
-
-# Cursor Write of .env.local → Cursor-shaped deny (measured preToolUse Write payload).
-python3 - "$fixtures/cursor/preToolUse.write.json" "$adapter_in" "$tmp_dir/cursor-write/.env.local" <<'PY'
-import json, sys
-p = json.load(open(sys.argv[1]))
-p["tool_input"]["file_path"] = sys.argv[3]
-json.dump(p, open(sys.argv[2], "w"))
-PY
-out=$(run_adapter write-guard.sh < "$adapter_in")
-printf '%s' "$out" | python3 -c '
-import json, sys
-o = json.load(sys.stdin)
-assert o["permission"] == "deny", o
-assert ".env.local" in o["user_message"], o
-assert o["agent_message"] == o["user_message"]
-assert "hookSpecificOutput" not in o
-'
-
-# #181: a lone surrogate (JSON.stringify writes one as \ud800) must not lose a computed verdict, called
-# directly (Claude Code) or through the adapter. The children read it as Node does (U+FFFD), and a lone
+# #181: a lone surrogate (JSON.stringify writes one as \ud800) must not lose a computed verdict. The children read it as Node does (U+FFFD), and a lone
 # surrogate from elsewhere (an undecodable environment value) is escaped on output. A correct verdict,
 # including no output, is not counted as a skip.
-python3 - "$adapter" "$write_guard" "$dispatcher" "$repo" "$tmp_dir/surrogate" <<'PYEOF'
+python3 - "$write_guard" "$dispatcher" "$repo" "$tmp_dir/surrogate" <<'PYEOF'
 import json, os, subprocess, sys
 from pathlib import Path
 
-adapter, guard, dispatcher, repo, root = sys.argv[1:]
+guard, dispatcher, repo, root = sys.argv[1:]
 root = Path(root)
 project = root / "project"
 project.mkdir(parents=True)
 (project / "a�.draft").write_text("x")
 lone = "\ud800"
-base_env = {k: v for k, v in os.environ.items() if not k.startswith(("AIDD_", "CURSOR_"))}
+base_env = {k: v for k, v in os.environ.items() if not k.startswith("AIDD_")}
 
 
 def run(argv, event, state, **extra):
@@ -1810,40 +1401,11 @@ assert s.get("permissionDecision") == "deny" and "git checkout <path>" in s["per
 s = specific(run(["bash", dispatcher], bash_event("git commit -a -m x", str(root / f"r{lone}")), direct))
 assert s["permissionDecision"] == "deny" and "git commit -a" in s["permissionDecisionReason"], s
 
-# Through the adapter: Cursor Write / Shell and Codex apply_patch keep the deny and count nothing.
-def cursor(event, name):
-    return dict(event, hook_event_name="preToolUse", cursor_version="1.7.0", tool_name=name)
-
-
-def adapter_deny(script, event, case):
-    state = root / case
-    o = json.loads(run(["bash", adapter, script], event, state))
-    deny = o.get("permission") == "deny" or o.get("hookSpecificOutput", {}).get("permissionDecision") == "deny"
-    assert deny, (case, o)
-    assert not (state / "adapter-skips.json").exists(), case
-    return o
-
-
-assert ".env.�" in adapter_deny("write-guard.sh", cursor(write_event(project / f".env.{lone}"), "Write"), "cursor-env")["user_message"]
-patch = {"hook_event_name": "PreToolUse", "tool_name": "apply_patch", "cwd": str(project),
-         "tool_input": {"command": f"*** Begin Patch\n*** Add File: .env.{lone}\n+x\n*** End Patch\n"}}
-adapter_deny("write-guard.sh", patch, "codex-env")
-adapter_deny("tool-reminder.sh", cursor(bash_event(f"git reset --hard # {lone}"), "Shell"), "cursor-reset")
-adapter_deny("tool-reminder.sh", cursor(bash_event(f"gh issue create -R o/r{lone} --title t"), "Shell"), "cursor-issue")
-adapter_deny("tool-reminder.sh", cursor(bash_event(f"git -C {repo}/{lone} commit -a -m x"), "Shell"), "cursor-commit")
-for case, script, event in (
-    ("pass-shell", "tool-reminder.sh", cursor(bash_event(f"git status # {lone}"), "Shell")),
-    ("pass-write", "write-guard.sh", cursor(write_event(project / f"notes{lone}.md"), "Write")),
-):
-    state = root / case
-    assert run(["bash", adapter, script], event, state) == "", case
-    assert not (state / "adapter-skips.json").exists(), case
 print("lone surrogate cases: OK")
 PYEOF
 
 # #184: a stdout that is not UTF-8 (an ISO-8859-1 locale) must not lose a verdict whose text is not ASCII:
-# Japanese, or the U+FFFD that stands for a lone surrogate. The hooks write UTF-8 bytes, called directly or
-# through the adapter. python3 -I ignores PYTHONIOENCODING, so only a locale reproduces it; Python 3.15 and
+# Japanese, or the U+FFFD that stands for a lone surrogate. The hooks write UTF-8 bytes. python3 -I ignores PYTHONIOENCODING, so only a locale reproduces it; Python 3.15 and
 # later default to UTF-8 mode and have nothing to reproduce.
 python3 - "$repo_root/hooks/scripts" "$repo" "$tmp_dir/locale" <<'PYEOF'
 import json, os, subprocess, sys
@@ -1853,7 +1415,7 @@ scripts, repo, root = Path(sys.argv[1]), sys.argv[2], Path(sys.argv[3])
 project = root / "project"
 project.mkdir(parents=True)
 base_env = {k: v for k, v in os.environ.items()
-            if not k.startswith(("AIDD_", "CURSOR_", "LC_", "LANG", "LOCPATH"))}
+            if not k.startswith(("AIDD_", "LC_", "LANG", "LOCPATH"))}
 
 
 def stdout_encoding(env):
@@ -1892,11 +1454,7 @@ def run(argv, event, state):
 
 
 def deny_reason(out):
-    o = json.loads(out)
-    if "permission" in o:
-        assert o["permission"] == "deny", o
-        return o["user_message"]
-    s = o["hookSpecificOutput"]
+    s = json.loads(out)["hookSpecificOutput"]
     assert s["permissionDecision"] == "deny", s
     return s["permissionDecisionReason"]
 
@@ -1912,90 +1470,22 @@ def write(path):
 
 guard = ["bash", str(scripts / "write-guard.sh")]
 dispatcher = ["bash", str(scripts / "tool-reminder.sh")]
-adapter = ["bash", str(scripts / "harness-adapter.sh")]
 env_write = write(".env.\ud800")  # the reason names the file as Node writes it (U+FFFD)
 skill_write = write(".claude/skills/doctor/SKILL.md")  # the reason quotes the Japanese description
 reset = {"hook_event_name": "PreToolUse", "session_id": "s184", "tool_name": "Bash", "cwd": repo,
          "tool_input": {"command": "git reset --hard"}}
-cursor = {"hook_event_name": "preToolUse", "cursor_version": "1.7.0"}
-patch = {"hook_event_name": "PreToolUse", "tool_name": "apply_patch", "cwd": str(project),
-         "tool_input": {"command": "*** Begin Patch\n*** Add File: .claude/skills/doctor/SKILL.md\n+x\n*** End Patch\n"}}
-session = {"hook_event_name": "SessionStart", "cwd": str(project)}
 
 cases = (
     ("direct-env", guard, env_write, ".env.�"),
     ("direct-skill", guard, skill_write, None),
     ("direct-reset", dispatcher, reset, None),
-    ("cursor-env", adapter + ["write-guard.sh"], dict(env_write, **cursor), ".env.�"),
-    ("cursor-skill", adapter + ["write-guard.sh"], dict(skill_write, **cursor), None),
-    ("codex-skill", adapter + ["write-guard.sh"], patch, None),
-    ("cursor-reset", adapter + ["tool-reminder.sh"], dict(reset, tool_name="Shell", **cursor), None),
 )
 for case, argv, event, expected in cases:
     state = root / case
     reason = deny_reason(run(argv, event, state))
     assert (expected in reason) if expected else is_japanese(reason), (case, reason)
-    assert not (state / "adapter-skips.json").exists(), case
-# A text reply the adapter passes on as text (Codex shape) keeps its Japanese.
-state = root / "codex-text"
-out = run(adapter + ["session-start.sh"], session, state)
-assert is_japanese(out), out
-assert not (state / "adapter-skips.json").exists()
 print("non-UTF-8 stdout cases: OK")
 PYEOF
-
-# python3 missing → adapter-skips.json, no sentinel file.
-nopy_bin="$tmp_dir/nopy-bin"
-mkdir -p "$nopy_bin"
-for tool in bash cat grep dirname mkdir date mv rm printf tr; do
-  src=$(command -v "$tool" 2>/dev/null || true)
-  [ -n "$src" ] && [ "${src#/}" != "$src" ] && ln -sf "$src" "$nopy_bin/$tool"
-done
-PATH="$nopy_bin" "$nopy_bin/bash" -c '! command -v python3'
-nopy="$tmp_dir/nopy"
-mkdir -p "$nopy"
-out=$(PATH="$nopy_bin" AIDD_TEST_STATE_DIR="$nopy" "$nopy_bin/bash" "$adapter" tool-reminder.sh \
-  < "$fixtures/cursor/preToolUse.shell-git-add-all.json")
-[ -z "$out" ]
-[ ! -e "$nopy/adapter-skips.no-python3" ]
-python3 - "$nopy/adapter-skips.json" <<'PY'
-import json, sys
-entries = json.load(open(sys.argv[1]))["entries"]
-assert any(e.get("reason") == "no_python3" for e in entries), entries
-PY
-
-# Extra Cursor keys are stripped before the child script runs.
-spy="$tmp_dir/spy-input.sh"
-printf '%s\n' '#!/bin/bash' "cat > \"$tmp_dir/child-in.json\"" > "$spy"
-chmod +x "$spy"
-run_adapter "$spy" < "$fixtures/cursor/preToolUse.shell-git-add-all.json" >/dev/null
-python3 - "$tmp_dir/child-in.json" <<'PY'
-import json, sys
-child = json.load(open(sys.argv[1]))
-for key in ("user_email", "generation_id", "cursor_version", "workspace_roots"):
-    assert key not in child, (key, child)
-assert "user@example.com" not in json.dumps(child)
-assert child["tool_name"] == "Bash"
-assert child["hook_event_name"] == "PreToolUse"
-PY
-
-# deny plus additionalContext stays on Cursor (agent_message keeps the nudge).
-python3 - "$fixtures/cursor/preToolUse.shell-git-add-all.json" "$adapter_in" "$repo" <<'PY'
-import json, sys
-p = json.load(open(sys.argv[1]))
-p["cwd"] = sys.argv[3]
-p["tool_input"]["command"] = "gh issue create --title t"
-p["tool_input"]["cwd"] = sys.argv[3]
-json.dump(p, open(sys.argv[2], "w"))
-PY
-out=$(AIDD_DISABLE_ISSUE_SEARCH_GATE=0 run_adapter tool-reminder.sh < "$adapter_in")
-printf '%s' "$out" | python3 -c '
-import json, sys
-o = json.load(sys.stdin)
-assert o["permission"] == "deny", o
-assert "gh issue create" in o["user_message"], o
-assert "日本語" in o["agent_message"], o
-'
 
 # --- Learnings ledger: git commit is denied when a staged or named .aidd/learnings/ file fails
 # scripts/learnings.py (docs/superpowers/specs/2026-11-22-learnings-ledger-design.md) ----------

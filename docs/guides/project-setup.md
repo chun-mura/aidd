@@ -53,7 +53,7 @@ commands / hooks は cwd 相対で以下を前提とする:
    - git のエイリアス (`git -c alias.*` を含む)、`GIT_INDEX_FILE`、`--git-dir` / `--work-tree`、`bash -c` などコマンドを文字列で渡す形
    - 名指ししないステージ (`add -p`・`add -u`・`commit -a`。`add -A` / `-u` と `commit -a` は別の判定が拒否するが、`AIDD_DISABLE_GIT_SAFETY=1` でその拒否を外すと、ステージ前の台帳ファイルは検査されない)
    - `git commit` 以外でコミットを作る操作 (merge・cherry-pick・rebase・am・revert)、低レベルのコマンド (`update-index`・`commit-tree` など)
-   - Claude Code を通さないコミット (人の手・ほかのツール)。Codex・Cursor の adapter 経由で同じように効くかは未検証
+   - Claude Code を通さないコミット (人の手・ほかのツール)
 4. PR での人のレビュー: 顧客名・業務の固有名・社内ホスト名だけの名前は正規表現で捕まらない。これが最後の防衛線になる。マージ後に消すには履歴の書き換えが要る
 
 **検査が捕まえるのは不注意で入ったものだけで、意図して隠した値は捕まえない。**

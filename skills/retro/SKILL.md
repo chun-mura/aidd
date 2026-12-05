@@ -4,8 +4,6 @@ description: aidd 資産の棚卸し。利用実績と陳腐化した資産を�
 disable-model-invocation: true
 ---
 
-**パスと引数と質問の扱い**: この文書の相対パスは、この SKILL.md があるディレクトリを起点にする。`$ARGUMENTS` が文字のまま残っている場合（Codex・Cursor など）は、この skill を呼び出したメッセージのうち skill 名以外の部分を `$ARGUMENTS` とみなす。`AskUserQuestion` と書かれた箇所は、ユーザーに質問するツールがあればそれを使い、無ければ質問を書いて作業を止め、回答を待つ。回答が無いまま推測で進めない。
-
 aidd プラグインの運用を振り返り、資産の追加・削除・見直しを検討してください。判断は提示のみ。ユーザーの承認なしにファイルを変更しない。
 
 **対象の境界**: このコマンドは aidd 自身の資産だけを扱う。利用側プロジェクトの `.claude/` と `CLAUDE.md` の棚卸しは `/aidd:asset-audit`、セッションの事故からの定着は `/aidd:incident-retro` の担当。利用側の incident-retro が作った還流の issue (`[reflux]`) は aidd の資産についての知見なので、ここで集計する。

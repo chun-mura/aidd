@@ -5,8 +5,6 @@ argument-hint: [issue 番号]
 disable-model-invocation: true
 ---
 
-**パスと引数と質問の扱い**: この文書の相対パスは、この SKILL.md があるディレクトリを起点にする。`$ARGUMENTS` が文字のまま残っている場合（Codex・Cursor など）は、この skill を呼び出したメッセージのうち skill 名以外の部分を `$ARGUMENTS` とみなす。`AskUserQuestion` と書かれた箇所は、ユーザーに質問するツールがあればそれを使い、無ければ質問を書いて作業を止め、回答を待つ。回答が無いまま推測で進めない。
-
 対象 issue: $ARGUMENTS
 
 GitHub issue を1本、着手から完了報告まで進めてください。使うのは、実装する issue が決まっているとき (候補から選ぶ段階なら `/aidd:issue-select`)。このコマンドは入口であり、計画・TDD・デバッグ・検証の進め方は superpowers の skill に、設計・レビュー・テスト観点は aidd の既存資産に委ねる。ここに書くのは、それらをどの順で、どの条件で呼ぶかという aidd の判断だけである。push・PR 作成・マージは行わない。

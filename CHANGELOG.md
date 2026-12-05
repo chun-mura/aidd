@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.138.0 (2026-12-05)
+
+- Claude Code 専用にした (#346)。Codex・Cursor 用の manifest (`.codex-plugin/`・`.cursor-plugin/`)・`hooks-cursor.json`・`harness-adapter.sh` と `apply_patch` の配線・各 skill の `agents/openai.yaml`・`.codex/agents/` とその生成・導入スクリプトと契約テスト・Codex/Cursor の hook の fixture・SKILL.md 冒頭の「パスと引数と質問の扱い」を削除した。Codex・Cursor からは使えなくなる。Claude Code での hook の挙動と配線は変わらない
+- `doctor` の本文は #347 で skill ごと削除するので直していない。それまでは項目8 (Codex custom agents) と項目10 (`--hooks`) が WARN になる
+
 ## 0.137.0 (2026-12-05)
 
 - `eval` を削除した (#343)。`skills/eval/`・`tests/eval/` (ケース・キー・結果の記録)・eval 専用の設計書と契約テストを消し、README の運用ルール6 (パイプライン変更時の評価) をなくし、`retro` の昇格の手順から `/aidd:eval` の案内を除いた。design-review のプロンプトを変えても回帰は測らない (受け入れたリスク)。`scripts/redact-local-paths.py` は README の運用ルール「ローカルの絶対パスを書かない」(6 に繰り上げ) と `consumer-path-leak-test.sh` が使うので残す
