@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.135.0 (2026-12-05)
+
+- `autonomous-review`: レビューのラウンドで起動する `claude -p` に `--effort medium` を付けた。値をモデルの既定値に任せず、評価表を支える eval impl の記録と同じ値に固定する (#310、`tests/eval/results/2026-12-04-review-effort.md`)
+
 ## 0.134.0 (2026-12-04)
 
 - `eval`: 生出力 (`tests/eval/results/<run-id>/`) をコミットせず手元にだけ置くようにした。既存の run ディレクトリを削除し、`.gitignore` で除外した。結果ファイル (`.md`) は残し、SHA256SUMS の sha256 で写しを照らす

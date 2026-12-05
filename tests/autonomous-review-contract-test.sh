@@ -813,7 +813,7 @@ BUDGET
 cr_block=$(awk '/^# claude review: /{on=1} on{print} /^# end claude review$/{on=0}' "$command_file")
 grep -Fx -- '# end claude review' <<<"$cr_block"
 grep -F -- '"--tools", "Read,Grep,Glob", "--disable-slash-commands", "--strict-mcp-config", "--permission-mode", "dontAsk",' <<<"$cr_block"
-grep -F -- '"--no-session-persistence", "--max-budget-usd", "2", "--settings", settings]' <<<"$cr_block"
+grep -F -- '"--no-session-persistence", "--max-budget-usd", "2", "--effort", "medium", "--settings", settings]' <<<"$cr_block"
 if grep -E -- '"--(resume|continue|fork-session|session-id)"' <<<"$cr_block"; then
   echo "the claude review must start a new session every round" >&2
   exit 1
@@ -992,7 +992,7 @@ grep -Fx -- 'fake stderr' "$cr_run/reviewer-round1-stderr.txt"
 # what the fake claude received: a fresh, isolated, budgeted, read-only session in the snapshot
 args="$cr_tmp/log$cr_n.args"
 for a in -p --safe-mode --restricted --tools Read,Grep,Glob --disable-slash-commands --strict-mcp-config \
-  --no-session-persistence --max-budget-usd dontAsk; do
+  --no-session-persistence --max-budget-usd --effort medium dontAsk; do
   grep -Fx -- "$a" "$args"
 done
 # deny: the work dir, the main checkout's git dir and the main checkout itself, the Claude config dir
