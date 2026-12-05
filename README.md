@@ -15,7 +15,6 @@ aidd は設計・レビュー・ADR・運用強制 (hook) を担う。実装フ�
 |---|---|---|
 | UI・デザインシステム (Storybook 中心) | [uidd](https://github.com/chun-mura/uidd) | aidd は汎用タスクのみ |
 | テスト設計手法 (BVA/ECP/デシジョンテーブル/PBT/mutation) | [stdd](https://github.com/chun-mura/stdd) | aidd は観点洗い出しと手法適用フラグのみ |
-| 要件の形式化・曖昧さ検査 | [reqd](https://github.com/chun-mura/reqd) | `/reqd:new` の出力パスを `/aidd:design-doc` に渡す。発散・対話ヒアリングは superpowers (brainstorming) |
 | 工数見積もり (WBS + 3点見積もり + モンテカルロで P50/P80) | [estimate](https://github.com/chun-mura/estimate-workload) | aidd は見積もりしない。要件や設計書のパスを `/estimate:new` に渡す |
 
 ## 目次
@@ -88,7 +87,7 @@ GitHub の ruleset・aidd の hook・雛形の `permissions.ask` の分担と、
 | [`issue-split/`](skills/issue-split/SKILL.md) | 設計を独立マージ可能なPR単位に分割し、承認後に GitHub issue 化する | `/aidd:issue-split` |
 | [`adr/`](skills/adr/SKILL.md) | アーキテクチャ決定記録を `docs/adr/NNNN-<slug>.md` に作成する (1 ADR = 1 決定) | `/aidd:adr` |
 | [`design-doc/`](skills/design-doc/SKILL.md) | 要件から design-review の6観点に対応した設計書を生成し `docs/design/` に保存する。採否の判断が残る変更では、構造の違う候補を比べた「検討した案」も書く | `/aidd:design-doc` |
-| [`issue-implement/`](skills/issue-implement/SKILL.md) | issue 1本を着手ゲートから完了報告まで進める入口 (実装の中身は superpowers と既存資産に委ね、push・PR作成はしない。テスト観点・コードレビュー・必要な監査が終わっていなければ完了にしない。画面・エントリポイントを足す・変える差分は起動確認の扱いを書く) | `/aidd:issue-implement` |
+| [`issue-implement/`](skills/issue-implement/SKILL.md) | issue 1本を着手ゲートから完了報告まで進める入口 (実装の中身は superpowers と既存資産に委ね、push・PR作成はしない。テスト観点・コードレビュー・必要な監査が終わっていなければ完了にしない。画面・エントリポイントを足す・変える差分は起動確認の扱いを書く。曖昧さの観点と severity は [`references/ambiguity-severity.md`](skills/issue-implement/references/ambiguity-severity.md)) | `/aidd:issue-implement` |
 | [`test-perspectives/`](skills/test-perspectives/SKILL.md) | 実装対象・変更差分からテスト観点を洗い出し、BVA/ECP 適用フラグを付ける (手法の導出は stdd) | `/aidd:test-perspectives` |
 
 ### Agents (サブエージェント定義)
@@ -158,6 +157,6 @@ hooks はファイルに書き込まず、外部送信もしない。環境変�
 1. **1ファイル1関心事**: 各ファイルは単一トピックに集中。docs は冒頭に「いつ使うか」を明記
 2. **2回ルール**: 同じプロンプトを2回以上使ったものだけ commands/skills に昇格
 3. **README更新**: 資産追加時は本インデックスを更新し、`.claude-plugin/plugin.json` の `version` を上げて CHANGELOG に記録。CHANGELOG の項目は1〜2行で、何が変わったかと issue/PR 番号を書く。理由と実測は PR や spec に置く
-4. **重複禁止**: superpowers・reqd・estimate・uidd・stdd・グローバル資産と被る機能は作らず、ポインタのみ記載
+4. **重複禁止**: superpowers・estimate・uidd・stdd・グローバル資産と被る機能は作らず、ポインタのみ記載
 5. **受動ドキュメント禁止**: セッション中に効かせたい知見は docs でなく skills (自動トリガ) か hooks (強制) にする
 6. **ローカルの絶対パスを書かない**: コミットするファイルにローカルの絶対パス (`/Users/<名前>/` など) を書かない。公開リポジトリで開発者のユーザー名が公開されるため。CI が `templates/check-local-paths.sh` (利用側に配る雛形と同じファイル) で検査する (手元でも `bash templates/check-local-paths.sh` で実行できる)

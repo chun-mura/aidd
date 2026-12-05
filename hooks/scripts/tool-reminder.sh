@@ -732,18 +732,18 @@ COMMIT_FAILED = ("aidd: " + COMMIT_CHECKS + "が途中で失敗したか時間�
                  "git diff --cached で、コミットに入るファイルを確かめ、コミットを小さく分けること。")
 HOME_DENY = ("aidd: コミットに入るファイルに、このマシンのホームディレクトリのパス (ユーザー名を含む) があるため git commit を拒否した。"
              "公開リポジトリではユーザー名が公開される。該当する行を ~・<USER>・リポジトリからの相対パスに書き換えてステージし直すこと。")
-# #255: aidd writes these into consumer repositories (design-doc, adr, test-perspectives, reqd's
-# requirements, run records). A local path there tells nothing to a reader and publishes the
+# #255: aidd writes these into consumer repositories (design-doc, adr, test-perspectives, run
+# records). A local path there tells nothing to a reader and publishes the
 # machine's layout and user names. Only local paths count: design docs cite routes (/api/v1/users)
 # and system paths (/usr/bin/env).
-LOCAL_TARGETS = (".aidd/", "docs/design/", "docs/adr/", "docs/test-perspectives/", "docs/requirements/")
+LOCAL_TARGETS = (".aidd/", "docs/design/", "docs/adr/", "docs/test-perspectives/")
 # macOS temp dirs, Claude Code's temp dir, and any user's macOS / Windows home (also with a JSON
 # escaped backslash). A name character must follow Users, so <USER>, $USER and ~ pass; case matters
 # (/users/1 is a route).
 LOCAL_PATH = (rb"(?<![A-Za-z0-9_.~-])(?:/private/(?:tmp|var)/|/var/folders/|/tmp/claude-|/Users/[A-Za-z0-9._-]"
               rb"|[A-Za-z]:(?:\\{1,2}|/)Users(?:\\{1,2}|/)[A-Za-z0-9._-])")
 LOCAL_LONGEST = 24
-LOCAL_DENY = ("aidd: aidd が書く文書と記録 (.aidd/・docs/design/・docs/adr/・docs/test-perspectives/・docs/requirements/) に、ローカルの一時ディレクトリかユーザーのホームの絶対パス"
+LOCAL_DENY = ("aidd: aidd が書く文書と記録 (.aidd/・docs/design/・docs/adr/・docs/test-perspectives/) に、ローカルの一時ディレクトリかユーザーのホームの絶対パス"
               " (/private/tmp/・/private/var/・/var/folders/・/tmp/claude-・/Users/<名前>・C:\\Users\\<名前>) があるため git commit を拒否した。"
               "公開すると手元の環境とユーザー名が分かる。リポジトリからの相対パスか、~・<USER>・<tmp> などの伏せ字に書き換えてステージし直すこと。")
 LIST_LIMIT = 20
