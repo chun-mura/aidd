@@ -90,6 +90,10 @@ has "$issue_implement" '「構成と責務」に書かれた配置' '責務の�
   '公式の `/code-review`' 'マージするかは人が決める' '対象には作業ブランチを渡し' \
   '**横展開のレビュー**' '同じ形の呼び出し元と兄弟の処理' 'の観点だけを割り当てる' '実行済みに数えない' 'その除外を完了報告の残存リスクに書く'
 
+# issue-implement: reuse existing code before adding new code, keep out changes nothing asked for,
+# and remove scratch files before completion (#297).
+has "$issue_implement" '**書き足す前に既存を探す**' '**依頼の外の変更を入れない**' '使わなかった理由' '一時ファイル・スクリプト'
+
 # test-perspectives carries the perspectives issue-implement 4-5 / 4-6 rely on (#92).
 has "$test_perspectives" 'その後に起きるべきこと' 'その主張そのものを観点にする' '消すテストが守っていた性質' \
   '同じ形の既存のエンドポイント' '保存先の権限' 'must を最低1本含める'
