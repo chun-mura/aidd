@@ -985,8 +985,8 @@ git -C "$gap_repo" reset -q
 rm -rf "$gap_repo/.aidd" "$gap_repo/new.md" "$gap_repo/notes.md"
 git -C "$gap_repo" checkout -q -- .
 
-# --- #255 (3): in the files aidd writes (.aidd/, docs/design/, docs/adr/, docs/test-perspectives/,
-# docs/requirements/), local temp paths and any user's macOS / Windows home path are denied too,
+# --- #255 (3): in the files aidd writes (.aidd/, docs/design/, docs/adr/, docs/test-perspectives/),
+# local temp paths and any user's macOS / Windows home path are denied too,
 # with or without a home to match (HOME=/ here), in consumer repositories as well. Placeholders,
 # other absolute paths, and the same text in other files pass.
 gap_local_denied() {  # gap_local_denied FILE TEXT [COMMAND]: TEXT on line 2 of FILE is denied
@@ -1003,7 +1003,7 @@ for leak in '/private/tmp/claude-501/x' '/private/var/folders/ab/T/x' '/var/fold
   '/Users/example/work' 'C:\Users\example\x' '"C:\\Users\\example\\x"' 'C:/Users/example/x' 'file:///private/tmp/x' '(/private/tmp/x)'; do
   gap_local_denied docs/design/d.md "$leak"
 done
-for target in docs/adr/0001-x.md docs/test-perspectives/t.md docs/requirements/r.md .aidd/notes/r.md \
+for target in docs/adr/0001-x.md docs/test-perspectives/t.md .aidd/notes/r.md \
   .aidd/review-dismissed.md; do
   gap_local_denied "$target" '/private/tmp/claude-501/x'
 done

@@ -83,11 +83,18 @@ done
 
 # issue-implement: the completion report traces each original requirement (#124).
 has "$issue_implement" '| 原要件 (出典) |' '| 前提を壊して落ちたか |' '| 実行結果 |' '| 未実装の理由と人の判断 |' 'must の観点は全件' '原要件は全件を載せる' \
-  'docs/requirements/' 'ファイルパスと見出し (または行) で指す' '裏付けるまで原要件に数えない' \
+  'issue 本文・受領した原文・仕様書の該当箇所' 'ファイルパスと見出し (または行) で指す' '裏付けるまで原要件に数えない' \
   'カバー済みとした観点も' '失敗・未実行を pass と書かない' '人の判断がまだ無ければ「未判断」と書く' \
   '「未判断」の行が残るあいだは' '未完了であると明記する' '設計書の該当する節' '2 で自分で決めた点と人に上げて決まった点' '参照する書き方でよい' \
   '原要件か変更の性質が求めるものだけ' '原要件に性能の条件があれば性能' '原要件に無い非機能目標'
 lacks "$issue_implement" '| 観点 (優先度) | テスト (ファイル:テスト名) | 前提を壊して落ちたか | 未実装の理由 |'
+
+# issue-implement: ambiguity checks and severity moved in from the retired requirements plugin (#363);
+# high is the third class, and the requirements-document source is gone.
+has "$issue_implement" '`references/ambiguity-severity.md`' 'high は3つ目として扱う'
+has "$repo_root/skills/issue-implement/references/ambiguity-severity.md" '選び方で実装が分岐する' '検証・テストができない' \
+  '3分類の3つ目' '合格の値を自分で決めない' '「未実装の理由と人の判断」に'
+lacks "$issue_implement" '要件定義書'
 
 # issue-implement: placement against the design, widening a fix, removing tests (#92), the official
 # /code-review with the merge left to a person (#345), and design-time review not standing in
