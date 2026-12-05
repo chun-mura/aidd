@@ -157,7 +157,7 @@ hooks はファイルに書き込まず、外部送信もしない。環境変�
 
 1. **1ファイル1関心事**: 各ファイルは単一トピックに集中。docs は冒頭に「いつ使うか」を明記
 2. **2回ルール**: 同じプロンプトを2回以上使ったものだけ commands/skills に昇格
-3. **README更新**: 資産追加時は本インデックスを更新し、`.claude-plugin/plugin.json` の `version` を上げて CHANGELOG に記録
+3. **README更新**: 資産追加時は本インデックスを更新し、`.claude-plugin/plugin.json` の `version` を上げて CHANGELOG に記録。CHANGELOG の項目は1〜2行で、何が変わったかと issue/PR 番号を書く。理由と実測は PR や spec に置く
 4. **重複禁止**: superpowers・reqd・estimate・uidd・stdd・グローバル資産と被る機能は作らず、ポインタのみ記載
 5. **受動ドキュメント禁止**: セッション中に効かせたい知見は docs でなく skills (自動トリガ) か hooks (強制) にする
 6. **ローカルの絶対パスを書かない**: コミットするファイルにローカルの絶対パス (`/Users/<名前>/` など) を書かない。公開リポジトリで開発者のユーザー名が公開されるため。CI が `templates/check-local-paths.sh` (利用側に配る雛形と同じファイル) で検査する (手元でも `bash templates/check-local-paths.sh` で実行できる)
