@@ -30,12 +30,19 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        os: [ubuntu-latest]
         test:
           - command-contract-test.sh
           - consumer-path-leak-test.sh
           - hook-contract-test.sh
           - redundancy-contract-test.sh
+        # macOS only for the tests that run the hook scripts (BSD tools, /private
+        # symlinks); the grep-only tests do not depend on the OS.
+        include:
+          - os: macos-latest
+            test: consumer-path-leak-test.sh
+          - os: macos-latest
+            test: hook-contract-test.sh
     steps:
       - uses: actions/checkout@v4
 
