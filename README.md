@@ -80,7 +80,7 @@ GitHub の ruleset・aidd の hook・雛形の `permissions.ask` の分担と、
 
 ### Skills (利用者が呼ぶ。モデルからは自動起動しない)
 
-フラグ・条件分岐・処理の詳細は各 SKILL.md にある。`test-perspectives`・`design-doc`・`design-review` は、モデルが許可なしで起動できる。`issue-implement` と hook の案内がこの3つを使うよう指示しており、非対話のホストでも動かす必要があるため (#196)。
+フラグ・条件分岐・処理の詳細は各 SKILL.md にある。`test-perspectives`・`design-doc`・`design-review` は、モデルが許可なしで起動できる。`issue-implement` がこの3つを使うよう指示しており、非対話のホストでも動かす必要があるため (#196)。
 
 | Skill | 用途 | 呼び方 |
 |---|---|---|

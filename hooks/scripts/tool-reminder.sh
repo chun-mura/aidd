@@ -1166,7 +1166,7 @@ if denials:
     try:
         text.encode("utf-8")
     except UnicodeEncodeError:
-        # A lone surrogate left in the text (an undecodable environment value) has no UTF-8 form:
+        # A lone surrogate left in the text (a file name that is not UTF-8, decoded by fsdecode) has no UTF-8 form:
         # printing it fails or writes a stray byte. Escaped, the verdict survives.
         text = json.dumps({"hookSpecificOutput": output})
     print(text)
