@@ -13,46 +13,33 @@ index of every asset; when you add or remove an agent/skill/hook, update that in
 
 ## Commands (verified against `.github/workflows/validate.yml`)
 
-CI keeps the following five checks in the Ubuntu-only `validate` job, in order (after checkout):
+CI keeps the following four checks in the Ubuntu-only `validate` job, in order (after checkout):
 
 ```bash
 bash templates/check-local-paths.sh              # fail if a tracked file holds a local home path (/Users/<name>/, -Users-<name>-); the same file consumers copy, so aidd's CI runs what it ships
 shellcheck hooks/scripts/*.sh templates/*.sh
-python3 scripts/generate-asset-index.py --check # fail if hooks/asset-index.json / the prompt-hook template are stale
 npm install -g @anthropic-ai/claude-code       # install the claude CLI
 claude plugin validate . --strict              # validates .claude-plugin/marketplace.json + plugin.json
 ```
 
-`scripts/generate-asset-index.py` builds `hooks/asset-index.json` (read by `write-guard.sh`) and
-`templates/asset-overlap-prompt-hook.json.template` from: command/skill/agent files and their frontmatter `name`/
-`description`, the event names each hook script is wired to in `hooks.json`, each hook script's first comment line
-after the shebang, and the `commands`/`skills`/`agents`/`hooks` declarations in `plugin.json`. Changing any of these
-— including just editing an existing command's `description` — requires `python3 scripts/generate-asset-index.py`
-in the same commit, or CI fails.
-
-The separate `contract-tests` job runs all ten scripts below on both `ubuntu-latest` and `macos-latest`
-with Python 3.12. Its OS × script matrix reports 20 independent results, has a 10-minute limit per job,
+The separate `contract-tests` job runs all five scripts below on both `ubuntu-latest` and `macos-latest`
+with Python 3.12. Its OS × script matrix reports 10 independent results, has a 10-minute limit per job,
 and uses `fail-fast: false` so a failed test does not cancel the other combinations. A script's nonzero
 exit fails its job. Each job uses a fresh temporary root for HOME, TMPDIR, CLAUDE_CONFIG_DIR and
 AIDD_TEST_STATE_DIR, unsets CLAUDE_PROJECT_DIR, ignores global/system Git configuration, and removes
 only its own root on exit. Tests need Bash, Python, Git and standard Unix tools; they use fake hook
-events, throwaway repositories/settings/memories and their own child processes, without invoking a
+events, throwaway repositories/settings and their own child processes, without invoking a
 model CLI or writing to GitHub.
 
 There is no `package.json`/Makefile/test runner. The contract tests are plain bash scripts run directly
 in CI and locally:
 
 ```bash
-bash tests/command-contract-test.sh      # grep-asserts exact phrases exist in skills/design-review/SKILL.md, agents/reviewer.md, agents/refuter.md, skills/review-loop/SKILL.md, skills/adr/SKILL.md, skills/incident-retro/SKILL.md, skills/asset-audit/SKILL.md, skills/issue-implement/SKILL.md, skills/design-doc/SKILL.md, skills/test-perspectives/SKILL.md, skills/doctor/SKILL.md, skills/knowledge-proposal/SKILL.md (incl. its JSON example against the autopilot contract)
-bash tests/hook-contract-test.sh         # feeds fake hook-event JSON into hooks/scripts/*.sh via stdin, asserts output; also runs generate-asset-index.py --check
-bash tests/hook-log-test.sh              # exercises templates/aidd-hook-log.sh (pass-through, signals, per-hook markers)
-bash tests/redundancy-contract-test.sh   # asserts removed assets stay removed and de-duplication boundaries hold; docs/assurance/contract.md keeps the claim IDs aidd-autopilot cites
-bash tests/consumer-path-leak-test.sh   # throwaway consumer repo: run records under .aidd/ and aidd docs with a local path are denied by tool-reminder.sh; <USER>/~ pass; templates/check-local-paths.sh catches a committed one
-bash tests/session-start-test.sh         # asserts session-start.sh injects the short nudges only when due
-bash tests/incident-retro-memory-test.sh # runs incident-retro's auto memory listing snippet on a fake memory dir and checks that candidates counts the imported observations only once merged
-bash tests/learnings-test.sh             # scripts/learnings.py: ledger check rejects/passes, add is off by default, candidates counting
-bash tests/redact-local-paths-test.sh     # scripts/redact-local-paths.py: what it masks in place (incl. the #254 mistyped scratchpad path), --check fails with file:line only
-bash tests/issue-outcome-test.sh         # scripts/issue-outcome.py: outcome.json rejections one by one; issue-implement stop-point markers match the script enums
+bash tests/command-contract-test.sh      # grep-asserts exact phrases exist in skills/design-review/SKILL.md, agents/reviewer.md, agents/refuter.md, skills/adr/SKILL.md, skills/issue-implement/SKILL.md, skills/design-doc/SKILL.md, skills/test-perspectives/SKILL.md, skills/issue-split/SKILL.md
+bash tests/hook-contract-test.sh         # feeds fake hook-event JSON into hooks/scripts/*.sh via stdin, asserts output
+bash tests/redundancy-contract-test.sh   # asserts removed assets stay removed and de-duplication boundaries hold
+bash tests/consumer-path-leak-test.sh   # throwaway consumer repo: files under .aidd/ and aidd docs with a local path are denied by tool-reminder.sh; <USER>/~ pass; templates/check-local-paths.sh catches a committed one
+bash tests/session-start-test.sh         # asserts session-start.sh injects its short nudges and honors the opt-out
 ```
 
 For local runs, isolate HOME, CLAUDE_CONFIG_DIR and AIDD_TEST_STATE_DIR as CI does; unset
@@ -61,14 +48,13 @@ state. On macOS, bare `mktemp -d` may ignore TMPDIR and use `/var/folders`; if t
 directory, use an allowed execution environment rather than treating the sandbox restriction as a test failure.
 
 These are **not** a general-purpose test framework — some grep for literal strings that must appear in specific
-prompt files; `hook-contract`, `hook-log` and `session-start` execute the scripts. If you edit
+prompt files; `hook-contract`, `consumer-path-leak` and `session-start` execute the scripts. If you edit
 `skills/design-review/SKILL.md`, `agents/reviewer.md`, `agents/refuter.md`, `skills/adr/SKILL.md`,
-`skills/incident-retro/SKILL.md`, `skills/issue-implement/SKILL.md`, `skills/design-doc/SKILL.md`, `skills/test-perspectives/SKILL.md`, `skills/doctor/SKILL.md`, `skills/asset-audit/SKILL.md` (also executed by
-`hook-log-test.sh`), `skills/review-loop/SKILL.md`, `templates/design-perspectives.md.template`,
-`templates/CLAUDE.md.template`, `templates/aidd-hook-log.sh`, `templates/check-local-paths.sh` (also run by `consumer-path-leak-test.sh`), `hooks/hooks.json`, `hooks/scripts/*.sh`,
-`scripts/generate-asset-index.py`, `scripts/learnings.py`, `scripts/issue-outcome.py`, `scripts/redact-local-paths.py`,
-`docs/assurance/contract.md` (claim IDs, `redundancy-contract-test.sh`), or any command/skill/agent frontmatter, run the matching test script — a wording
-change can silently break the contract. CI runs these ten scripts automatically; still run the matching
+`skills/issue-implement/SKILL.md`, `skills/design-doc/SKILL.md`, `skills/test-perspectives/SKILL.md`, `skills/issue-split/SKILL.md`,
+`templates/design-perspectives.md.template`,
+`templates/CLAUDE.md.template`, `templates/check-local-paths.sh` (also run by `consumer-path-leak-test.sh`), `hooks/hooks.json`, `hooks/scripts/*.sh`,
+or any command/skill/agent frontmatter, run the matching test script — a wording
+change can silently break the contract. CI runs these five scripts automatically; still run the matching
 tests locally before committing. When adding a test script, update the workflow matrix and this list together.
 
 `claude plugin validate . --strict` requires the `claude` CLI on PATH (`npm install -g @anthropic-ai/claude-code`
@@ -85,7 +71,6 @@ the skill's `name:` frontmatter.
 - Do not add a `skills` key to `.claude-plugin/plugin.json`; Claude Code reads `skills/` by default.
 - Auto-trigger skills (`adr-recall` and the others) keep auto-start; do not give them
   `disable-model-invocation`.
-- Run `python3 scripts/generate-asset-index.py` in the same commit.
 - One exception: `test-perspectives`, `design-doc` and `design-review` have no
   `disable-model-invocation` and no gate. `issue-implement` and the
   `session-start.sh` / `tool-reminder.sh` nudges tell the model to run them, and a gate's `ask`
@@ -94,11 +79,6 @@ the skill's `name:` frontmatter.
   letting the model start edits to existing canonical text on its own — does not apply. Their
   `description` says when not to use them.
   `tests/command-contract-test.sh` holds the allowlist of model-invocable skills. Design: `docs/superpowers/specs/2026-11-28-model-invocable-design-skills-design.md`.
-- Second exception: `knowledge-proposal` has no `disable-model-invocation` and no gate. The
-  aidd-autopilot knowledge phase prompt starts it in a headless run, where nobody can answer. It never
-  asks, edits no file, and only returns JSON whose shape is the contract in aidd-autopilot
-  `docs/superpowers/specs/2026-11-30-knowledge-proposals-design.md` ("aidd に求める interface");
-  `tests/command-contract-test.sh` checks the example against that shape.
 
 ## Architecture: how the asset types relate
 
@@ -107,18 +87,15 @@ the skill's `name:` frontmatter.
   orchestrate **agents** (`agents/*.md`) via parallel `Task`/dispatch, one message per wave,
   passing only the target + assigned perspective (never the full agent/command definition
   text, to keep dispatch payloads small).
-- **User-invoked skills** (`skills/design-review/`, `skills/issue-split/`, `skills/issue-select/`, `skills/retro/`, `skills/asset-audit/`, `skills/incident-retro/`, `skills/adr/`, `skills/design-doc/`, `skills/doctor/`, `skills/issue-implement/`, `skills/test-perspectives/`, `skills/knowledge-proposal/`) are the same kind of entry point.
+- **User-invoked skills** (`skills/design-review/`, `skills/issue-split/`, `skills/adr/`, `skills/design-doc/`, `skills/issue-implement/`, `skills/test-perspectives/`) are the same kind of entry point.
   They carry `disable-model-invocation: true`, except
-  `test-perspectives` / `design-doc` / `design-review` / `knowledge-proposal` (model-invocable), see above.
+  `test-perspectives` / `design-doc` / `design-review` (model-invocable), see above.
 - **Auto-trigger skills** (`skills/adr-recall/` and the others) fire based on their `description`
   frontmatter matching the situation. They hold *reusable* judgment logic that would otherwise be
   duplicated across commands.
 - **Hooks** (`hooks/hooks.json` + `hooks/scripts/*.sh`) are the only assets with actual enforcement power —
-  everything else is advisory text a model can ignore. `hooks.json` wires 6 entries across 4 events to 4 scripts:
-  - `session-start.sh` (SessionStart): injects a one-time short nudge, an `/aidd:asset-audit` nudge only when the
-    consumer's audit is overdue, and detects missing `superpowers` plugin
-  - `usage-log.sh` (UserPromptSubmit + PreToolUse `^Skill$`): counts `/aidd:*` usage into `~/.claude/aidd/usage.json`
-    (read by `/aidd:retro`); never logs prompt text
+  everything else is advisory text a model can ignore. `hooks.json` wires 4 entries across 3 events to 3 scripts:
+  - `session-start.sh` (SessionStart): injects a one-time short nudge and detects missing `superpowers` plugin
   - `tool-reminder.sh` (PreToolUse + PostToolUse, matcher `Bash`): the single Bash dispatcher.
     It splits the command (quotes, `&&`/`;`, comments, control keywords, `cd`, `git -C`, wrappers incl. `xargs`,
     `sh -c`/`bash -c`/`eval` strings, git aliases), collects every
@@ -130,7 +107,7 @@ the skill's `name:` frontmatter.
     exists, plus `main`/`master` always; a destination with `$`/backquote is denied; work-branch force pushes pass), main-tree sharing warning, search-before-`gh issue create` gate, optional required-label gate, one listing of the files a commit can take
     (`git commit`, the `--continue` of cherry-pick/revert/merge/rebase/am, `git am <patch>`; staged files and those the
     same command's `git add`/`git commit -a`/paths will stage, read in full, links by their target text, submodules
-    skipped) feeding the learnings ledger check, a deny of the hook user's own home path in any file (`$HOME`, its
+    skipped) feeding a deny of the hook user's own home path in any file (`$HOME`, its
     realpath, or Claude Code's temp dir form with `/` and `.` as `-`; skipped when HOME is `/` or one level deep) and of
     local temp paths / any `/Users/<name>` in the files aidd writes (`.aidd/`, `docs/design|adr|test-perspectives|requirements/`);
     reasons give file:line only; fails closed, with a reason naming the cause, on a directory or path it cannot expand
@@ -139,8 +116,7 @@ the skill's `name:` frontmatter.
     than one operation ends with a note that none of them ran (reflux #219). Commands without a `git`/`gh` word exit
     before python starts. Don't split it back out without checking `docs/superpowers/specs/2026-07-18-token-optimization-design.md`
   - `write-guard.sh` (PreToolUse, matcher `Write|Edit|NotebookEdit`): acts only on files that don't exist yet —
-    denies names the sandbox usually can't read back, and points new consumer `.claude/{hooks,skills,commands,rules,agents}`
-    assets at the aidd assets they duplicate (denying same-name commands/skills/agents)
+    denies names the sandbox usually can't read back
   `tool-reminder.sh` and `write-guard.sh` resolve paths from the hook input's `cwd`, not `CLAUDE_PROJECT_DIR` (which
   stays on the main checkout inside a worktree); `session-start.sh` uses `${CLAUDE_PROJECT_DIR:-$PWD}`.
   All hook writes are confined to `~/.claude/aidd/` — no network calls, no writes elsewhere.
@@ -148,8 +124,7 @@ the skill's `name:` frontmatter.
   `.aidd/design-perspectives.md.template` → consumer's `.aidd/design-perspectives.md`), not used in this repo
   directly, except that `tests/redundancy-contract-test.sh` asserts invariants about their content (e.g. no
   `## セキュリティ` section, since security perspectives were centralized into Agent 6 / `security-reviewer`),
-  `asset-overlap-prompt-hook.json.template` is generated here (checked by CI `--check` and `hook-contract-test.sh`),
-  and `templates/aidd-hook-log.sh` is shellchecked in CI and tested by `hook-log-test.sh`.
+  and `templates/check-local-paths.sh` is shellchecked and run by CI.
 
 ### The design-review pipeline (`skills/design-review/SKILL.md`)
 
@@ -188,7 +163,7 @@ on `/plugin install aidd@aidd`, requires Claude Code v2.1.110+). The split of re
 enforcement; superpowers owns implementation-phase skills** (brainstorming, TDD, debugging, plan-writing). Do not
 duplicate superpowers skills here — if a superpowers skill is renamed/removed upstream, `session-start.sh`'s
 best-effort detection (checking `~/.claude/plugins/installed_plugins.json` for a `superpowers@` entry, non-blocking)
-is the only fallback; `/aidd:doctor` diagnoses breakage.
+is the only fallback.
 
 ## Design docs
 

@@ -1,5 +1,5 @@
 #!/bin/bash
-# Completion test for #255: in a throwaway consumer-like repository, aidd docs and run records
+# Completion test for #255: in a throwaway consumer-like repository, aidd docs and files
 # under .aidd/ holding a local absolute path are denied before the commit; masked forms (<USER>, ~)
 # pass; the CI template catches what is committed anyway. Exercises the pre-commit checks of
 # hooks/scripts/tool-reminder.sh (#254, #255 item 3); it fails, never skips, without them.
@@ -55,14 +55,14 @@ echo base > "$repo/app.sh"
 git -C "$repo" add app.sh
 git -C "$repo" commit -qm 'chore: base'
 
-# --- 1. Run records holding a local path are denied before the commit --------------------------
-run="$repo/.aidd/issue-implement/20261130T020000Z-0011aabb"
+# --- 1. Files under .aidd/ holding a local path are denied before the commit -------------------
+run="$repo/.aidd/notes"
 mkdir -p "$run"
 for leak in "$fake_home/work/app" "$claude_tmp" "$mac_tmp"; do
-  printf 'cwd %s\n' "$leak" > "$run/outcome.json"
+  printf 'cwd %s\n' "$leak" > "$run/record.md"
   git -C "$repo" add -A
   [ "$(decision "$repo" 'git commit -m x')" = deny ] \
-    || { echo "a run record with a local path was not denied: $leak" >&2; exit 1; }
+    || { echo "a .aidd/ file with a local path was not denied: $leak" >&2; exit 1; }
   git -C "$repo" reset -q
 done
 rm -r "$run"

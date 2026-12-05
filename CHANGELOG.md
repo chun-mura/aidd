@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.139.0 (2026-12-05)
+
+- 利用の少ない資産と superpowers と重なる資産を削除した (#347): `doctor`・`asset-audit`・`incident-retro`・`retro`・`issue-select`・`knowledge-proposal`・`parallel-coordinator`・`review-loop`、`usage-log.sh` (と `UserPromptSubmit`・`^Skill$` の配線)、資産一覧 (`asset-index.json`・その生成スクリプト・`write-guard.sh` の重複案内・prompt 型 hook の雛形)、知見の台帳 (`learnings.py` と `tool-reminder.sh` の検査)、`issue-outcome.py` (終了状態の記録は autopilot 向けだった)、`redact-local-paths.py` (実行の記録をコミットするものが無くなった)、`aidd-hook-log.sh`、`docs/assurance/contract.md` と雛形
+- `review-loop` の終了条件 (0件のラウンドが2回続いたら止める・最大3ラウンド・deferred mid の追跡先) は `design-review` に移し、`issue-implement` は終了状態のファイルを書かず完了報告だけで止める。`hooks.json` のエントリが変わるので `/hooks` で信頼し直す
 ## 0.138.0 (2026-12-05)
 
 - Claude Code 専用にした (#346)。Codex・Cursor 用の manifest (`.codex-plugin/`・`.cursor-plugin/`)・`hooks-cursor.json`・`harness-adapter.sh` と `apply_patch` の配線・各 skill の `agents/openai.yaml`・`.codex/agents/` とその生成・導入スクリプトと契約テスト・Codex/Cursor の hook の fixture・SKILL.md 冒頭の「パスと引数と質問の扱い」を削除した。Codex・Cursor からは使えなくなる。Claude Code での hook の挙動と配線は変わらない

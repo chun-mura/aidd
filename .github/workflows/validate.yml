@@ -17,9 +17,6 @@ jobs:
       - name: Shellcheck hook scripts
         run: shellcheck hooks/scripts/*.sh templates/*.sh
 
-      - name: Check the bundled asset index is up to date
-        run: python3 scripts/generate-asset-index.py --check
-
       - name: Install Claude Code
         run: npm install -g @anthropic-ai/claude-code
 
@@ -38,11 +35,6 @@ jobs:
           - command-contract-test.sh
           - consumer-path-leak-test.sh
           - hook-contract-test.sh
-          - hook-log-test.sh
-          - incident-retro-memory-test.sh
-          - issue-outcome-test.sh
-          - learnings-test.sh
-          - redact-local-paths-test.sh
           - redundancy-contract-test.sh
           - session-start-test.sh
     steps:

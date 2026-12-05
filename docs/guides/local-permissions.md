@@ -4,7 +4,7 @@
 
 ## いつ使うか
 
-`/aidd:issue-implement` などの aidd の skill を、利用者のマシンで Claude Code に自動で動かす前。sandbox・`gh` に渡す token・既定ブランチの ruleset を設定し、どの破壊的な操作をどこで止めるか (止められないものは何か) を確かめるときに読む。`/aidd:doctor` が sandbox 設定の WARN で案内する「手順2」はこのページの手順2を指す。この文書のパス (`templates/...` など) は aidd リポジトリのルートからの相対で書く。
+`/aidd:issue-implement` などの aidd の skill を、利用者のマシンで Claude Code に自動で動かす前。sandbox・`gh` に渡す token・既定ブランチの ruleset を設定し、どの破壊的な操作をどこで止めるか (止められないものは何か) を確かめるときに読む。この文書のパス (`templates/...` など) は aidd リポジトリのルートからの相対で書く。
 
 ## 手順
 
