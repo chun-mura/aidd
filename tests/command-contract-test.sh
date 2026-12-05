@@ -73,6 +73,14 @@ has "$design_doc" '別の候補に数えない' '後戻りの費用・複雑さ�
 
 has "$repo_root/skills/adr/SKILL.md" '全ソースの最大番号 +1' 'git symbolic-ref --quiet refs/remotes/origin/HEAD' '検討した代替案'
 
+# adr: write only when all three conditions hold; overturned ADRs are deleted, their numbers never reused (#292).
+has "$repo_root/skills/adr/SKILL.md" '覆しにくい' '文脈がないと意外に見える' '実際に案を比べて選んだ' 'ADR を書かず' \
+  '旧 ADR のファイルを消す' '--diff-filter=D' '番号は再利用しない'
+has "$repo_root/skills/adr-recall/SKILL.md" '旧 ADR を消す' '更新か削除を提案する'
+for f in skills/adr/SKILL.md skills/adr-recall/SKILL.md; do
+  lacks "$repo_root/$f" 'superseded に更新' '**ステータス**'
+done
+
 # issue-implement: the completion report traces each original requirement (#124).
 has "$issue_implement" '| 原要件 (出典) |' '| 前提を壊して落ちたか |' '| 実行結果 |' '| 未実装の理由と人の判断 |' 'must の観点は全件' '原要件は全件を載せる' \
   'docs/requirements/' 'ファイルパスと見出し (または行) で指す' '裏付けるまで原要件に数えない' \
