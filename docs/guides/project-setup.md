@@ -33,7 +33,7 @@ Issue にラベルを付けると、GitHub Actions で `/aidd:issue-implement` �
 | 無くなるもの | 代わり |
 |---|---|
 | コンテナの隔離と egress の許可リスト (squid) | 無い。ランナーは GitHub の hosted runner で、外向きの通信は制限されない。上の条件を満たすリポジトリに限る |
-| ラベルを付けた人の確認 | workflow の `if` で `github.event.sender.login` を絞る (下の例は所有者だけ)。action 自体は書き込み権限しか見ない |
+| ラベルを付けた人の確認 | workflow の `if` で `github.event.sender.login` を絞る (下の例は所有者だけ)。action 自体は書き込み権限しか見ない。組織のリポジトリでは `github.repository_owner` が組織名になり、条件が常に偽で何も起きないので、`contains(fromJSON('["login1","login2"]'), github.event.sender.login)` のように許可するアカウントを並べる |
 | 1タスクあたりの USD 予算と緊急停止 | `--max-turns`、job の `timeout-minutes`。止めるときは workflow を無効にする |
 | レビューコメントや CI の失敗への追従 | 無い。必要になったら `@claude` のメンションの workflow を足す |
 
@@ -101,14 +101,19 @@ jobs:
           fi
 ```
 
-この形にした理由 (2026-12-05 に private の検証用リポジトリで確かめた):
+この形にした理由 (2026-12-05 に private の検証用リポジトリで、部分ごとに別の実行で確かめた。marketplace を2つ入れた実行で `/aidd:issue-implement` が最後まで動き、別の実行で workflow の step による push と Issue へのコメント、リンクから作った PR で CI が動くことを確かめた。この2つを合わせた最終形を1回で通した実行はしていない):
 
 - `prompt` で `/aidd:issue-implement` を渡す。この skill はモデルからは起動できない (`disable-model-invocation`) ので、`prompt` を持たない tag モードでは使われない
 - `github_token` を渡すと、Claude の GitHub App を入れなくても動く。渡さず App も入っていないと、`Claude Code is not installed on this repository` で止まる
 - superpowers の marketplace も足す。aidd だけを入れると依存が解決できず aidd が読み込まれず、モデルは `/aidd:issue-implement` を使わずに実装して成功で終わる (失敗にならないので、報告を読まないと気づけない)
-- push は workflow の step で行う。Claude 自身の `git push` は action の中の権限の分類器に拒否された
+- push は workflow の step で行う。Claude 自身の `git push` は action の中の権限の分類器に拒否された。ただし分類器は保証ではない (Bash を許し、checkout が書き込みできる token を残すので、書き方を変えた push は通りうる)。既定ブランチは [ruleset](local-permissions.md) で守る
 - PR は人がリンクから作る。workflow の `GITHUB_TOKEN` で作った PR では、ほかの workflow (CI やレビュー) が動かない
-- 費用の目安: 小さな Issue で15ターン・約 $0.3 (`/code-review` を含む)。実行の記録は job の summary にある (`display_report`)。中身を詳しく見たいときだけ `show_full_output: "true"` を一時的に足す (ログにツールの入出力がすべて出る)
+- 費用の目安: 小さな Issue で15ターン・API 換算で約 $0.3 (`/code-review` を含む。サブスクリプションのトークンではプランの使用量を使う)。実行の記録は job の summary にある (`display_report`)。中身を詳しく見たいときだけ `show_full_output: "true"` を一時的に足す (ログにツールの入出力がすべて出る)
+
+注意:
+
+- action が失敗したり `--max-turns` で打ち切られたりしても、コミットが1つでもあれば push してリンクをコメントする。PR を作る前に、リンクの横の実行の記録で最後まで進んだかを確かめる
+- 同じ Issue で動かし直すと、リモートに既にある `claude/issue-<番号>` と食い違って push が失敗する。動かし直す前に、そのブランチを消すか PR にしておく
 
 ## 公式のレビューを PR に付ける
 
