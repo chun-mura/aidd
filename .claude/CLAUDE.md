@@ -23,7 +23,7 @@ claude plugin validate . --strict              # validates .claude-plugin/market
 ```
 
 The separate `contract-tests` job runs all four scripts below on `ubuntu-latest`, and the two that run the
-hook scripts (`hook-contract`, `consumer-path-leak`) also on `macos-latest` (BSD tools, bash 3.2, `/private`
+hook scripts (`hook-contract`, `consumer-path-leak`) also on `macos-latest` (BSD tools, `/private`
 symlinks), with Python 3.12. Its matrix reports 6 independent results, has a 10-minute limit per job,
 and uses `fail-fast: false` so a failed test does not cancel the other combinations. A script's nonzero
 exit fails its job. Each job uses a fresh temporary root for HOME, TMPDIR and CLAUDE_CONFIG_DIR, unsets CLAUDE_PROJECT_DIR, ignores global/system Git configuration, and removes

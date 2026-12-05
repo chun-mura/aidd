@@ -36,7 +36,7 @@ jobs:
           - consumer-path-leak-test.sh
           - hook-contract-test.sh
           - redundancy-contract-test.sh
-        # macOS only for the tests that run the hook scripts (BSD tools, bash 3.2, /private
+        # macOS only for the tests that run the hook scripts (BSD tools, /private
         # symlinks); the grep-only tests do not depend on the OS.
         include:
           - os: macos-latest
