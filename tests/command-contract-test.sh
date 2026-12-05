@@ -93,7 +93,7 @@ lacks "$issue_implement" '| 観点 (優先度) | テスト (ファイル:テス�
 # high is the third class, and the requirements-document source is gone.
 has "$issue_implement" '`references/ambiguity-severity.md`' 'high は3つ目として扱う'
 has "$repo_root/skills/issue-implement/references/ambiguity-severity.md" '選び方で実装が分岐する' '検証・テストができない' \
-  '3分類の3つ目' '合格の値を自分で決めない'
+  '3分類の3つ目' '合格の値を自分で決めない' '「未実装の理由と人の判断」に'
 lacks "$issue_implement" '要件定義書'
 
 # issue-implement: placement against the design, widening a fix, removing tests (#92), the official
