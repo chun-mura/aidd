@@ -4,6 +4,8 @@ autonomous-review が起動する2つの `claude -p` (`--model` も effort も�
 
 **この結果は autonomous-review の動作を変えない。** effort を明示するかどうかは所有者が決め、決めたあとに別の PR で入れる。
 
+**追記 (2026-12-05)**: `/security-review` を `claude -p` で動かすブロックは 0.131.0 で削除した。この記録のうち `/security-review` の経路についての結果・提案・未測定の項目は、測った時点の記録として残すだけで、もう当てはまらない。所有者はレビューのラウンドに `--effort medium` を明示すると決めた (別の PR で入れる)。
+
 ## 結論
 
 | 項目 | 結果 |
@@ -166,6 +168,8 @@ cpp-listen-port-parse の medium は、失敗以外の試行が1件で3に届か
 - high に変える案も残る (費用 +16%、所要 +2 秒で、キー外の正当な指摘が増える)。その場合は eval impl の同種の記録を high で測り直すかを、あわせて決める
 
 ### `/security-review`: 同じ `--effort medium` を付け、`CLAUDE_CODE_EFFORT_LEVEL` を渡さない
+
+(0.131.0 でこのブロックを削除したため、この提案は不要になった)
 
 - この経路は掃引していない (#310 のやること3はレビューのラウンドだけ。また、このブロックは利用者と同じ権限で Bash を使えるセッションを起動するので、このセッションの中では流さない)。上の結果は、この経路の監査の質を示さない
 - 今の値は、判定者の環境変数 `CLAUDE_CODE_EFFORT_LEVEL` (`GIT_*` 以外を全部渡すため、`--effort` よりも優先される)・managed settings・user の `modelSettings` で変わりうる。レビューのラウンドと同じ値に固定するには、`--effort medium` を付けたうえで、`session_env` から `CLAUDE_CODE_EFFORT_LEVEL` も除く必要がある
