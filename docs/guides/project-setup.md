@@ -12,7 +12,7 @@ commands / hooks は cwd 相対で以下を前提とする:
 
 | パス | 用途 |
 |------|------|
-| `docs/design/` | `/aidd:design-doc` の出力先、`/aidd:design-sync` の検査対象 |
+| `docs/design/` | `/aidd:design-doc` の出力先 |
 | `docs/adr/` | `/aidd:adr` の出力先、adr-recall スキルの参照先 |
 | `docs/test-perspectives/` | `/aidd:test-perspectives` の出力先。hook が6時間以内の更新有無を見る |
 | `.aidd/design-perspectives.md` | `/aidd:design-review` のプロジェクト固有観点 (任意)。`cp templates/design-perspectives.md.template .aidd/design-perspectives.md` で可観測性・ドメイン固有の観点から始められる |

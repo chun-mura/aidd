@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.132.0 (2026-12-04)
+
+- 利用の少ない skill `infra-audit`・`four-kinds-check`・`design-sync`・`model-selection` と、`design-sync` だけが使う agent `scout` (Codex の `aidd-scout.toml` を含む) を削除した
+- `tool-reminder.sh`: `git commit` 後の HEAD の件名・本文 (Why) の検査と、それだけが使う `PostToolUseFailure` の配線 (`hooks.json`・`hooks-cursor.json`)、状態ファイル `commit-why.json`、`AIDD_COMMIT_*` の環境変数を削除した
+- `parallel-coordinator`: `/aidd:issue-select` を「別 PR で追加予定」としていた古い記述を直した
+
 ## 0.131.0 (2026-12-04)
 
 - `autonomous-review`: `/security-review` を新しい `claude -p` で動かすブロックと、その照合・ハッシュ・分離の限界・実測の記述を削除した。監査した範囲を確かめられず、走っても常に `review_incomplete` で判定に寄与しなかったため。セキュリティ観点が該当する差分は、今までどおり `human_required` (`review_incomplete`) にし、人が `/security-review` を実行するよう `report.md` に書く

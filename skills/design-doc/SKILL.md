@@ -49,4 +49,4 @@ status: draft
 ---
 ```
 
-`status` は `draft` (未実装) / `implemented` (実装済み) / `superseded` (後継設計に置き換え) のいずれか。新規作成時は常に `draft`。既存設計書を更新する場合は既存の `status` 値を保持する (design-sync が更新対象)。
+`status` は `draft` (未実装) / `implemented` (実装済み) / `superseded` (後継設計に置き換え) のいずれか。新規作成時は常に `draft`。既存設計書を更新する場合は既存の `status` 値を保持する。

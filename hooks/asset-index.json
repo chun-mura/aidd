@@ -33,11 +33,6 @@
     },
     {
       "kind": "skill",
-      "name": "design-sync",
-      "description": "設計書と実装の乖離を検知し、status を最新化する"
-    },
-    {
-      "kind": "skill",
       "name": "doctor",
       "description": "aidd/superpowers の導入状態・バージョン整合・hooks 実行可否・Codex custom agents の導入・利用側の sandbox 設定と `.aidd/` のコミット方針 (`.gitignore`)・明示選択した保証構成の適合判定を診断する"
     },
@@ -48,18 +43,8 @@
     },
     {
       "kind": "skill",
-      "name": "four-kinds-check",
-      "description": "Use right before git commit when the staged diff adds code comments or test names, or when drafting the commit message, in a project whose CLAUDE.md has the How / What / Why / Why-not comment placement rule or where AIDD_COMMIT_WHY_CANON is set. Not for reviewing someone else's existing code."
-    },
-    {
-      "kind": "skill",
       "name": "incident-retro",
       "description": "セッションで起きた事故を棚卸しし、再発防止の置き場 (コード・hook・CLAUDE.md・memory・コマンド・ADR・issue) を決めて定着させる。aidd や共通の道具の知見は、固有情報を伏せた還流の issue 草案にする"
-    },
-    {
-      "kind": "skill",
-      "name": "infra-audit",
-      "description": "利用側プロジェクトの静的解析(複雑度制御)・重複コード検出・多OS CI導入状況を診断する"
     },
     {
       "kind": "skill",
@@ -85,11 +70,6 @@
       "kind": "skill",
       "name": "knowledge-proposal",
       "description": "Use at the end of a successful headless aidd-autopilot run when its prompt asks for knowledge proposals: turns evidence in that run's artifacts into proposed additions to the repository's knowledge files (CLAUDE.md, AGENTS.md, docs/) and returns them as JSON. Never asks questions. Not for interactive sessions (incident-retro), aidd's own assets (retro), or removing knowledge (asset-audit)."
-    },
-    {
-      "kind": "skill",
-      "name": "model-selection",
-      "description": "Use when dispatching a subagent, choosing a model parameter (haiku/sonnet/opus/fable), or unsure whether a task is cheap enough for a smaller model."
     },
     {
       "kind": "skill",
@@ -128,11 +108,6 @@
     },
     {
       "kind": "agent",
-      "name": "scout",
-      "description": "Lightweight read-only investigator. Use for codebase reconnaissance, file inventories, and fact-finding that only needs conclusions, not analysis. Dispatch multiple scouts in parallel for independent questions."
-    },
-    {
-      "kind": "agent",
       "name": "security-reviewer",
       "description": "STRIDE-based threat reviewer for designs that cross trust boundaries (external input, authn/authz, secrets, public endpoints) or store sensitive data in files, logs, or caches. Launched conditionally by design-review; also usable standalone on a design document."
     },
@@ -159,7 +134,7 @@
     {
       "kind": "hook",
       "name": "tool-reminder",
-      "description": "[PostToolUse, PostToolUseFailure, PreToolUse] Event-aware Bash hook dispatcher (PreToolUse + PostToolUse). Every check runs in this one"
+      "description": "[PostToolUse, PreToolUse] Event-aware Bash hook dispatcher (PreToolUse + PostToolUse). Every check runs in this one"
     },
     {
       "kind": "hook",

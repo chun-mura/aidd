@@ -81,7 +81,7 @@ bash scripts/install-codex-agents.sh            # このマシンの全プロジ
 bash scripts/install-codex-agents.sh --project  # 今のリポだけ（チーム共有）
 ```
 
-spawn 名は `aidd-reviewer` / `aidd-refuter` / `aidd-design-arbiter` / `aidd-scout` / `aidd-security-reviewer` / `aidd-source-verifier`。`/aidd:doctor` が未コピーと正本とのずれを見る。
+spawn 名は `aidd-reviewer` / `aidd-refuter` / `aidd-design-arbiter` / `aidd-security-reviewer` / `aidd-source-verifier`。`/aidd:doctor` が未コピーと正本とのずれを見る。
 
 ### Cursor agent CLI (hooks と skills)
 
@@ -124,9 +124,7 @@ Claude Code に入れた aidd と、この Cursor 用プラグインは併用し
 | [`knowledge-proposal/`](skills/knowledge-proposal/SKILL.md) | aidd-autopilot の run の終わりに、その run の成果物を根拠に、次の run に効く知見を知識ファイル (`CLAUDE.md`・`AGENTS.md`・`docs/`) への追記案として JSON で返す (headless。質問しない・ファイルを変えない) | `/aidd:knowledge-proposal` | `$aidd:knowledge-proposal` | `/knowledge-proposal` |
 | [`adr/`](skills/adr/SKILL.md) | アーキテクチャ決定記録を `docs/adr/NNNN-<slug>.md` に作成する (1 ADR = 1 決定) | `/aidd:adr` | `$aidd:adr` | `/adr` |
 | [`design-doc/`](skills/design-doc/SKILL.md) | 要件から design-review の6観点に対応した設計書を生成し `docs/design/` に保存する。採否の判断が残る変更では、構造の違う候補を比べた「検討した案」も書く | `/aidd:design-doc` | `$aidd:design-doc` | `/design-doc` |
-| [`design-sync/`](skills/design-sync/SKILL.md) | 設計書と実装の乖離を検知し、status を最新化する | `/aidd:design-sync` | `$aidd:design-sync` | `/design-sync` |
 | [`doctor/`](skills/doctor/SKILL.md) | aidd/superpowers の導入状態・版の整合・hooks・Codex custom agents・利用側の sandbox 設定・`.aidd/` のコミット方針 (`.gitignore`) を診断する (`--hooks` で hook の動作も確かめる。`--assurance <qualification.json>` で明示選択した保証構成の主張ごとの状態を報告する) | `/aidd:doctor` | `$aidd:doctor` | `/doctor` |
-| [`infra-audit/`](skills/infra-audit/SKILL.md) | 利用側プロジェクトの静的解析・重複コード検出・多OS CI の導入状況を診断する | `/aidd:infra-audit` | `$aidd:infra-audit` | `/infra-audit` |
 | [`issue-implement/`](skills/issue-implement/SKILL.md) | issue 1本を着手ゲートから完了報告まで進める入口 (実装の中身は superpowers と既存資産に委ね、push・PR作成はしない。止まるたびに終了状態を `.aidd/issue-implement/<実行ID>/outcome.json` に残す。テスト観点・コードレビュー・必要な監査が終わっていなければ `done` にしない。画面・エントリポイントを足す・変える差分は起動確認の扱いを書く) | `/aidd:issue-implement` | `$aidd:issue-implement` | `/issue-implement` |
 | [`test-perspectives/`](skills/test-perspectives/SKILL.md) | 実装対象・変更差分からテスト観点を洗い出し、BVA/ECP 適用フラグを付ける (手法の導出は stdd) | `/aidd:test-perspectives` | `$aidd:test-perspectives` | `/test-perspectives` |
 
@@ -137,18 +135,15 @@ Claude Code に入れた aidd と、この Cursor 用プラグインは併用し
 | [`design-arbiter.md`](agents/design-arbiter.md) | design-review の統合裁定エージェント (opus 固定) |
 | [`refuter.md`](agents/refuter.md) | high/mid 指摘を現物に照らして反証し、耐えた指摘だけを昇格させる (sonnet)。design-review・review-loop から起動 |
 | [`reviewer.md`](agents/reviewer.md) | 成果物の検収用エージェント (sonnet)。PR全体のレビューは pr-review-toolkit の担当 |
-| [`scout.md`](agents/scout.md) | 軽量読み取り調査エージェント (haiku)、ファイル検索・コードベース偵察用 |
 | [`security-reviewer.md`](agents/security-reviewer.md) | 信頼境界を跨ぐ設計 (機微情報をファイル・ログ・キャッシュに保存する設計を含む) への STRIDE ベース脅威レビュー (sonnet)。design-review が条件起動 |
 | [`source-verifier.md`](agents/source-verifier.md) | 設計書の外部検証可能な主張を信頼できる情報源と突き合わせる (sonnet, WebSearch/WebFetch)。design-review の `--verify-sources` 専用 |
-| [`.codex/agents/aidd-*.toml`](.codex/agents/) | 上の6定義の Codex 用写し。必須キーは `name` / `description` / `developer_instructions` だけ。`scripts/generate-codex-agents.py` が生成し、`scripts/install-codex-agents.sh` が利用側へコピーする |
+| [`.codex/agents/aidd-*.toml`](.codex/agents/) | 上の5定義の Codex 用写し。必須キーは `name` / `description` / `developer_instructions` だけ。`scripts/generate-codex-agents.py` が生成し、`scripts/install-codex-agents.sh` が利用側へコピーする |
 
 ### Skills (自動トリガする知見)
 
 | ファイル | 発火条件 |
 |---------|------|
 | [`adr-recall/`](skills/adr-recall/SKILL.md) | アーキ変更・既存構造変更・設計判断の前 |
-| [`model-selection/`](skills/model-selection/SKILL.md) | サブエージェント起動時・model 指定に迷ったとき |
-| [`four-kinds-check/`](skills/four-kinds-check/SKILL.md) | コミット直前にコメント・テスト名を足したとき・コミット本文を書くとき (コメントの置き場所の規約を採るプロジェクトだけ) |
 | [`issue-priority/`](skills/issue-priority/SKILL.md) | 優先度ラベルの付与・見直しを頼まれたとき・優先度ラベルを使うリポジトリで issue を起票するとき |
 | [`parallel-coordinator/`](skills/parallel-coordinator/SKILL.md) | 複数の issue・タスクを worker に並行実装させるコーディネーターの立場のとき (superpowers に無い差分のみ) |
 | [`review-loop/`](skills/review-loop/SKILL.md) | レビュー→修正のラウンドを反復するとき・指摘が尽きないとき・重要度語彙が混在したとき |
@@ -161,7 +156,7 @@ Claude Code に入れた aidd と、この Cursor 用プラグインは併用し
 |---------|------|
 | [`session-start.sh`](hooks/scripts/session-start.sh) | SessionStart で資産の使いどころと不明点の確認指示を注入し、棚卸しの期限切れと superpowers 未導入を知らせる |
 | [`usage-log.sh`](hooks/scripts/usage-log.sh) | `/aidd:*` の起動回数と最終利用時刻を `~/.claude/aidd/usage.json` に記録する。モデルが Skill ツールで起動した回数は `model_counts` にも分けて記録する (プロンプト本文は記録しない) |
-| [`tool-reminder.sh`](hooks/scripts/tool-reminder.sh) | Bash の git / gh を1本で判定し、作業を失う git 操作・指名しないステージ・既定ブランチへの force push と削除・重複検索なしの `gh issue create`・ホームディレクトリのパスを含むコミット・aidd が書く文書にローカルの一時パスを含むコミットなどを拒否し、テスト観点・日本語・レビュー証跡・コミット規約などを通知する |
+| [`tool-reminder.sh`](hooks/scripts/tool-reminder.sh) | Bash の git / gh を1本で判定し、作業を失う git 操作・指名しないステージ・既定ブランチへの force push と削除・重複検索なしの `gh issue create`・ホームディレクトリのパスを含むコミット・aidd が書く文書にローカルの一時パスを含むコミットなどを拒否し、テスト観点・日本語・レビュー証跡などを通知する |
 | [`skill-gate.sh`](hooks/scripts/skill-gate.sh) | モデルが `autonomous-review` を起動する前にユーザーの許可を求める (Cursor では SKILL.md の `Read` を、Codex と Claude Code では SKILL.md をシェルで読むコマンドを拒否する) |
 | [`write-guard.sh`](hooks/scripts/write-guard.sh) | 新規ファイルのうち sandbox で読めなくなる名前を拒否し、`.claude/` への新規資産には重なる aidd 資産を案内する (同名は拒否) |
 | [`harness-adapter.sh`](hooks/scripts/harness-adapter.sh) | Codex・Cursor の入力を既存スクリプトの形に揃えて呼び、返事を各ハーネスの形に戻す (判定ロジックは持たない) |

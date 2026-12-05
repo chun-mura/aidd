@@ -2491,7 +2491,7 @@ done
 # Skills that write text into the consumer repository say, in the same words, not to write local
 # absolute paths (#255).
 path_rule='**パスの書き方**: 書く文章には、ローカルの絶対パス (`/Users/<名前>/`・`/home/<名前>/`・一時ディレクトリ) を書かない。リポジトリのファイルはリポジトリからの相対パスで書き、リポジトリの外を指すときは `~` や `<USER>` で伏せる (公開リポジトリでユーザー名が公開されるため)。'
-for skill in design-doc adr test-perspectives review-loop design-sync issue-split knowledge-proposal; do
+for skill in design-doc adr test-perspectives review-loop issue-split knowledge-proposal; do
   grep -Fq -- "$path_rule" "$repo_root/skills/$skill/SKILL.md" \
     || { echo "skills/$skill/SKILL.md lacks the absolute path rule" >&2; exit 1; }
 done
