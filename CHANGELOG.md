@@ -3,7 +3,7 @@
 ## 0.136.0 (2026-12-05)
 
 - `autonomous-review` を削除した。`issue-implement` のレビューの段は、手元で公式の `/code-review` → PR では公式のレビュー (Actions・マネージドの Code Review) → マージは人、に置き換えた (#345)
-- `skill-gate.sh` とその配線、`tool-reminder.sh` の `gh pr create` 前のレビュー証跡の警告 (`AIDD_REVIEW_*`・`AIDD_DISABLE_REVIEW_BEFORE_PR`)、知見の台帳の `source: autonomous-review` を削除した。`hooks.json` のエントリが変わるので `/hooks` で信頼し直す
+- `skill-gate.sh` とその配線、`tool-reminder.sh` の `gh pr create` 前のレビュー証跡の警告 (`AIDD_REVIEW_*`・`AIDD_DISABLE_REVIEW_BEFORE_PR`)、知見の台帳の `source: autonomous-review` を削除した (既存のその観測は `learnings.py check` で拒否されるので、更新の前に消す)。`hooks.json` のエントリが変わるので `/hooks` で信頼し直す
 
 ## 0.135.0 (2026-12-05)
 

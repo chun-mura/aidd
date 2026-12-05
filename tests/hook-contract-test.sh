@@ -191,6 +191,10 @@ git -C "$ev" switch -qc moved main
 mkdir -p "$ev/docs"
 git -C "$ev" mv app.sh docs/app.md
 hook PreToolUse "$ev" 'git commit -m x' | grep -F '/aidd:test-perspectives'
+# diff.relative from docs/ must not hide the staged code outside it (the nudge reads the whole index).
+git -C "$ev" config diff.relative true
+hook PreToolUse "$ev/docs" 'git commit -m x' | grep -F '/aidd:test-perspectives'
+git -C "$ev" config --unset diff.relative
 
 # Comments and compound statements: a word-initial # starts a comment that ends at the newline
 # (the next line is still a command); a # inside a word or quotes does not; commands after

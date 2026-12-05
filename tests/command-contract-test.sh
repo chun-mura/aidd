@@ -143,6 +143,7 @@ grep -F -- '既定のテスト実行から外れたテスト' "$issue_implement"
 # merge decision are left to the official PR review and a person (#345).
 grep -F -- '公式の `/code-review` をこのセッションで実行してレビューを受ける' "$issue_implement"
 grep -F -- 'マージするかは人が決める' "$issue_implement"
+grep -F -- '対象には作業ブランチを渡し' "$issue_implement"
 grep -F -- '**横展開のレビュー**: 差分が守りの処理 (認可・所有の確認、入力の検証、ログに出す値の形、例外の扱い) を足す・直す・共通の関数に切り出す' "$issue_implement"
 grep -F -- '同じ形の呼び出し元と兄弟の処理 (同じ種類のエンドポイント・ハンドラ・action) に同じ処理が当たっているか' "$issue_implement"
 # The design-time security-reviewer must not stand in for /security-review (#121).

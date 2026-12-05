@@ -58,7 +58,7 @@ GitHub issue を1本、着手から完了報告まで進めてください。使
 
 ## 5. レビュー
 
-公式の `/code-review` をこのセッションで実行してレビューを受ける (`aidd:reviewer` などの agent を直接 dispatch しただけでは、このレビューに数えない)。`/code-review` が無いハーネスでは `superpowers:requesting-code-review` の Skill で代える。指摘への対応は `superpowers:receiving-code-review` に、反復の終了条件は `review-loop` skill に従う (上限まで回しても収束せずに止めるときは `outcome: blocked/review_unconverged`)。PR を出した後のレビューは PR に付く公式のレビュー (`/install-github-app` が入れる Actions のレビュー。Team / Enterprise ではマネージドの Code Review) が行い、マージするかは人が決める (このコマンドは PR を出さない。導入の手順は aidd の `docs/guides/project-setup.md`)。
+公式の `/code-review` をこのセッションで実行してレビューを受ける (`aidd:reviewer` などの agent を直接 dispatch しただけでは、このレビューに数えない)。対象には作業ブランチを渡し (コミット済みの分も含めて基点からの差分全体を見せるため)、強さは max・ultra を使わない。`/code-review` が無いハーネスでは `superpowers:requesting-code-review` の Skill で代える。指摘への対応は `superpowers:receiving-code-review` に、反復の終了条件は `review-loop` skill に従う (上限まで回しても収束せずに止めるときは `outcome: blocked/review_unconverged`)。PR を出した後のレビューは、利用側が導入していれば PR に付く公式のレビュー (`/install-github-app` が入れる Actions のレビュー。Team / Enterprise ではマネージドの Code Review) が行い、マージするかは人が決める (このコマンドは PR を出さない。導入の手順は aidd の `docs/guides/project-setup.md`)。
 
 差分の性質に応じて次を足す。該当したのに実行できなかったものは、完了報告に未実行として理由とともに書く。
 
