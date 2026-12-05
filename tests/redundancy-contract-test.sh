@@ -34,11 +34,12 @@ if grep -F '/aidd:design-review' "$claude_template" | grep -Fvq 'レーン'; the
 fi
 printf '%s\n' "$ai_section" | grep -F 'design-review をコミットの必須条件にはしない'
 printf '%s\n' "$ai_section" | grep -F '`/aidd:issue-implement <番号>`'
-printf '%s\n' "$ai_section" | grep -F '「レーン判定」（aidd プラグインの `skills/issue-implement/SKILL.md`）'
+printf '%s\n' "$ai_section" | grep -F '「レーン判定」'
+printf '%s\n' "$ai_section" | grep -F '`skills/issue-implement/SKILL.md`'
 grep -F '## 3. レーン判定' "$repo_root/skills/issue-implement/SKILL.md"
 printf '%s\n' "$ai_section" | grep -F 'Issue を使わない開発'
 # Before implementation the diff is empty, so the target must be passed as an argument.
-printf '%s\n' "$ai_section" | grep -F '実装前: `/aidd:test-perspectives <設計書のパス、または変更内容の説明>`'
+printf '%s\n' "$ai_section" | grep -F '実装前: `/aidd:test-perspectives <'
 # Every skill the template names must exist.
 for skill in $(grep -o '/aidd:[a-z-]*' "$claude_template" | sed 's|/aidd:||' | sort -u); do
   [ -f "$repo_root/skills/$skill/SKILL.md" ]

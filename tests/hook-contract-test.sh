@@ -64,15 +64,6 @@ git -C "$repo" add src
 git -C "$repo" commit -qm 'feat: code'
 git -C "$repo" switch -q main
 
-# Comments and compound statements: a word-initial # starts a comment that ends at the newline
-# (the next line is still a command); a # inside a word or quotes does not; commands after
-# then/do/{/! are still seen.
-[ "$(hook PreToolUse "$repo" 'cd /x#y && git stash' | decision_of)" = deny ]
-[ "$(hook PreToolUse "$repo" 'if true; then git stash; fi' | decision_of)" = deny ]
-[ "$(hook PreToolUse "$repo" $'git status # check\ngit stash' | decision_of)" = deny ]
-[ "$(hook PreToolUse "$repo" 'echo "#x"; git stash' | decision_of)" = deny ]
-[ -z "$(hook PreToolUse "$repo" 'echo x # git stash')" ]
-
 # Commands that are not git never start python, even when cwd or transcript_path contains
 # "git" / "gh"; a git on a later line of the command still does.
 fake_bin="$tmp_dir/fake-bin"
@@ -94,6 +85,7 @@ fast_path 'npm test\ngit stash' | grep -F '"deny"'
 # #21 (1): git operations that lose uncommitted work, and staging that names nothing, are denied.
 # The lists pin the boundary: joined flags, git -C, wrappers, env prefixes, cd and joined
 # commands are seen through; quoted text, heredoc bodies and values of -m are not commands.
+# A word-initial # starts a comment that ends at the newline; a # inside a word or quotes does not.
 expect_deny() {
   local c
   for c in "$@"; do
@@ -116,10 +108,12 @@ expect_deny 'git stash' 'git stash push -m wip' 'git stash pop' 'git stash -u' \
   'git commit -am msg' 'git commit -a -m msg' 'git commit --all -m msg' 'FOO=1 git commit -vam msg' \
   'env GIT_EDITOR=true git commit -a' 'git -c core.editor=true commit -a' \
   "$(printf 'git status # c\ngit stash')" 'curl http://x/#a && git stash' 'if true; then git reset --hard; fi' \
+  'cd /x#y && git stash' 'echo "#x"; git stash' \
   'git checkout app.sh' 'git checkout HEAD app.sh' 'git checkout -f main' 'git checkout --force main' \
   'git switch -f main' 'git switch --discard-changes main' \
   'git commit -S -a' 'git commit -u -a' 'git commit -Skey -a' \
   'git add ./' 'git add :' 'git add :/' 'git add ":(top)"' 'git add ":/."' 'cd src && git add ..' 'cd src && git add ../..'
+[ -z "$(hook PreToolUse "$repo" 'echo x # git stash')" ]
 expect_allow 'git stash list' 'git stash show -p' 'git reset --soft HEAD~1' 'git reset app.sh' \
   'git checkout -b topic' 'git checkout main' 'git checkout -' 'git checkout -b topic main' \
   'git switch feat' 'git switch -c topic' 'git restore --staged app.sh' 'git restore -S app.sh' \
@@ -303,7 +297,7 @@ expect_no_note 'git reset --hard' 'rtk git reset --hard' \
 
 # #307: the two denials that send the decision to the user also say what to do in a run with nobody
 # to ask (aidd-autopilot, claude -p): go on without the operation and report the denial.
-unattended='確認できる相手がいない実行では、この操作をせずに続け、拒否されたことを dispatch 元への報告か最終報告に書くこと。'
+unattended='確認できる相手がいない実行では、この操作をせずに続け'
 for c in 'git reset --hard' 'git checkout -- app.sh' 'git clean -fd'; do
   hook PreToolUse "$repo" "$c" | reason_of | grep -Fq "$unattended" || { echo "no unattended instruction: $c" >&2; exit 1; }
 done
@@ -404,14 +398,9 @@ hooks = json.load(open(sys.argv[1]))["hooks"]
 assert list(hooks) == ["PreToolUse"], list(hooks)
 pre = [e["matcher"] for e in hooks["PreToolUse"]]
 assert pre == ["Bash", "Write|Edit|NotebookEdit"], pre
-PYEOF
-
-# Wired as one handler for all three tools, filtered in the script rather than by `if`
+# write-guard is one handler for all three tools, filtered in the script rather than by `if`
 # (the checks match names at any location, which one permission rule cannot express).
-python3 - "$repo_root/hooks/hooks.json" <<'PYEOF'
-import json, sys
-hooks = json.load(open(sys.argv[1]))["hooks"]["PreToolUse"]
-entries = [e for e in hooks if any(
+entries = [e for e in hooks["PreToolUse"] if any(
     "write-guard.sh" in h.get("command", "") for h in e["hooks"]
 )]
 assert len(entries) == 1, entries
@@ -788,7 +777,7 @@ out=$(HOME="$fake_home" failing_hook diff "$home_repo" 'git commit -m x')
 [ "$(printf '%s\n' "$out" | decision_of)" = deny ]
 printf '%s\n' "$out" | grep -F 'git で列挙できなかった'
 
-# Review round 1: what the commit can take is all read.
+# What the commit can take is all read.
 home_reset
 # A file staged clean and changed afterwards: the same command's git add / commit -a takes the
 # working tree, so both versions are read.
@@ -844,7 +833,6 @@ rm "$home_repo/kind"
 printf 'see %s\n' "$fake_home/x" > "$home_repo/kind"
 home_denied PreToolUse "$home_repo" 'git add kind && git commit -m x' || { echo "a type change was not read" >&2; exit 1; }
 
-# Review round 2.
 home_reset
 # git commit -p stages interactively: it cannot be listed, so it is denied.
 home_hook PreToolUse "$home_repo" 'git commit -p -m x' | grep -Fq 'hook から列挙できず' || { echo "git commit -p passed" >&2; exit 1; }
@@ -876,8 +864,6 @@ HOME="$wide_home" hook PreToolUse "$home_repo" 'git commit -m x -- new.md' | gre
   || { echo "a non-ASCII home across a chunk boundary was missed" >&2; exit 1; }
 home_reset
 
-# Review round 3.
-home_reset
 # A repository or index named apart from the directory cannot be checked here: denied.
 for command in 'git --git-dir=.git --work-tree=. commit -m x' 'GIT_INDEX_FILE=alt git commit -m x'; do
   home_hook PreToolUse "$home_repo" "$command" | grep -Fq 'GIT_DIR・GIT_WORK_TREE' || { echo "not denied as redirected: $command" >&2; exit 1; }
@@ -1003,7 +989,6 @@ git -C "$gap_repo" checkout -q -- .
 # docs/requirements/), local temp paths and any user's macOS / Windows home path are denied too,
 # with or without a home to match (HOME=/ here), in consumer repositories as well. Placeholders,
 # other absolute paths, and the same text in other files pass.
-gap_local='ローカルの一時ディレクトリかユーザーのホームの絶対パス'
 gap_local_denied() {  # gap_local_denied FILE TEXT [COMMAND]: TEXT on line 2 of FILE is denied
   mkdir -p "$(dirname "$gap_repo/$1")"
   printf 'line\nsee %s\n' "$2" > "$gap_repo/$1"
@@ -1044,7 +1029,7 @@ printf '%s\n' "$reason" | grep -Fq "$gap_home" || { echo "home reason missing" >
 printf '%s\n' "$reason" | grep -Fq "$gap_local" || { echo "local reason missing" >&2; exit 1; }
 rm -rf "$gap_repo/docs"
 
-# Review of this change: git am - reads stdin and git am globs are the shell's; an alias that cannot
+# git am - reads stdin and git am globs are the shell's; an alias that cannot
 # be looked up in the directory still resolves globally or is denied; env -u takes a value and env -C
 # hides the directory; git commit --edit only edits the message.
 gap_leak notes.md

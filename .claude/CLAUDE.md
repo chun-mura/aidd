@@ -34,7 +34,7 @@ There is no `package.json`/Makefile/test runner. The contract tests are plain ba
 in CI and locally:
 
 ```bash
-bash tests/command-contract-test.sh      # grep-asserts exact phrases exist in skills/design-review/SKILL.md, agents/reviewer.md, agents/refuter.md, skills/adr/SKILL.md, skills/issue-implement/SKILL.md, skills/design-doc/SKILL.md, skills/test-perspectives/SKILL.md, skills/issue-split/SKILL.md
+bash tests/command-contract-test.sh      # grep-asserts short core phrases (and phrases that must stay absent) in skills/design-review/SKILL.md, agents/reviewer.md, agents/refuter.md, skills/adr/SKILL.md, skills/issue-implement/SKILL.md, skills/design-doc/SKILL.md, skills/test-perspectives/SKILL.md, skills/issue-split/SKILL.md
 bash tests/hook-contract-test.sh         # feeds fake hook-event JSON into hooks/scripts/*.sh via stdin, asserts output
 bash tests/redundancy-contract-test.sh   # asserts removed assets stay removed and de-duplication boundaries hold
 bash tests/consumer-path-leak-test.sh   # throwaway consumer repo: files under .aidd/ and aidd docs with a local path are denied by tool-reminder.sh; <USER>/~ pass; templates/check-local-paths.sh catches a committed one
@@ -46,7 +46,8 @@ state. On macOS, bare `mktemp -d` may ignore TMPDIR and use `/var/folders`; if t
 directory, use an allowed execution environment rather than treating the sandbox restriction as a test failure.
 
 These are **not** a general-purpose test framework — some grep for literal strings that must appear in specific
-prompt files; `hook-contract` and `consumer-path-leak` execute the scripts. If you edit
+prompt files (pin a rule by a short core phrase, not a whole sentence, so rewording does not fail CI; pin a removed
+rule with a "fails if present" check); `hook-contract` and `consumer-path-leak` execute the scripts. If you edit
 `skills/design-review/SKILL.md`, `agents/reviewer.md`, `agents/refuter.md`, `skills/adr/SKILL.md`,
 `skills/issue-implement/SKILL.md`, `skills/design-doc/SKILL.md`, `skills/test-perspectives/SKILL.md`, `skills/issue-split/SKILL.md`,
 `templates/design-perspectives.md.template`,
