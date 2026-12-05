@@ -21,4 +21,4 @@ description: Use when making an architectural decision, changing existing struct
 ## 注意
 
 - ADR の内容を読み違えて誤検知するより、判断に迷う場合はユーザーに確認する側に倒す。
-- 矛盾の指摘は提示のみ。ファイル変更はユーザー承認後、`/aidd:adr` に委ねる (このスキル自身は ADR を書かない)。
+- 矛盾の指摘は提示のみ。ファイル変更はユーザー承認後に行う: 新しい ADR は `/aidd:adr` に委ね (このスキル自身は ADR を書かない)、既存 ADR の更新・削除だけなら `/aidd:adr` を通さず直接行う。

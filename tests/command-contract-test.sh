@@ -75,7 +75,7 @@ has "$repo_root/skills/adr/SKILL.md" '全ソースの最大番号 +1' 'git symbo
 
 # adr: write only when all three conditions hold; overturned ADRs are deleted, their numbers never reused (#292).
 has "$repo_root/skills/adr/SKILL.md" '覆しにくい' '文脈がないと意外に見える' '実際に案を比べて選んだ' 'ADR を書かず' \
-  '旧 ADR のファイルを消す' '--diff-filter=D' '番号は再利用しない'
+  '旧 ADR のファイルを消す' '書かない場合も旧 ADR の削除' '--diff-filter=D' '番号は再利用しない'
 has "$repo_root/skills/adr-recall/SKILL.md" '旧 ADR を消す' '更新か削除を提案する'
 for f in skills/adr/SKILL.md skills/adr-recall/SKILL.md; do
   lacks "$repo_root/$f" 'superseded に更新' '**ステータス**'
