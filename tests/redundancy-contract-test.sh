@@ -13,7 +13,7 @@ fi
 # The comment rule must keep both halves: the placement principle and the concrete
 # counterexamples. The referenced source measured the principle alone as the weaker version.
 claude_template="$repo_root/templates/CLAUDE.md.template"
-grep -F 'コードコメントには Why not' "$claude_template"
+grep -F 'コードには How、テストコードには What、コミットログには Why、コードコメントには Why not' "$claude_template"
 grep -F 'それ以外は上記の置き場所へ移す' "$claude_template"
 grep -F '実況型' "$claude_template"
 grep -F '変更履歴' "$claude_template"

@@ -52,9 +52,10 @@ has "$design_review" '既存の構造から外れる配置'
 for file in "$design_review" "$issue_implement" "$test_perspectives"; do
   has "$file" 'ファイル・ログ・キャッシュに保存'
 done
-has "$repo_root/agents/security-reviewer.md" 'files, logs, or caches'
+has "$repo_root/agents/security-reviewer.md" 'or store sensitive data in files, logs, or caches' \
+  'that other users or processes may read'
 has "$design_review" 'Agent 6 だけは dispatch する' '条件に当たったとみなし' \
-  'ショートカットではメインの直接レビュー' '実装後の `/security-review`'
+  'ショートカットではメインの直接レビュー' '実装後の `/security-review`' 'Agent 6 の条件に当たる場合は'
 lacks "$design_review" '判定を省いて必ず起動し'
 
 # Agent 1 alone checks the 「検討した案」 section design-doc writes, only when it exists (#247).
@@ -73,11 +74,11 @@ has "$design_doc" '別の候補に数えない' '後戻りの費用・複雑さ�
 has "$repo_root/skills/adr/SKILL.md" '全ソースの最大番号 +1' 'git symbolic-ref --quiet refs/remotes/origin/HEAD' '検討した代替案'
 
 # issue-implement: the completion report traces each original requirement (#124).
-has "$issue_implement" '| 原要件 (出典) |' '| 前提を壊して落ちたか |' 'must の観点は全件' '原要件は全件を載せる' \
+has "$issue_implement" '| 原要件 (出典) |' '| 前提を壊して落ちたか |' '| 実行結果 |' '| 未実装の理由と人の判断 |' 'must の観点は全件' '原要件は全件を載せる' \
   'docs/requirements/' 'ファイルパスと見出し (または行) で指す' '裏付けるまで原要件に数えない' \
   'カバー済みとした観点も' '失敗・未実行を pass と書かない' '人の判断がまだ無ければ「未判断」と書く' \
-  '「未判断」の行が残るあいだは' '未完了であると明記する' '設計書の該当する節' '参照する書き方でよい' \
-  '原要件か変更の性質が求めるものだけ' '不要と判断した理由・未実施 (理由)' '原要件に無い非機能目標'
+  '「未判断」の行が残るあいだは' '未完了であると明記する' '設計書の該当する節' '2 で自分で決めた点と人に上げて決まった点' '参照する書き方でよい' \
+  '原要件か変更の性質が求めるものだけ' '原要件に性能の条件があれば性能' '原要件に無い非機能目標'
 lacks "$issue_implement" '| 観点 (優先度) | テスト (ファイル:テスト名) | 前提を壊して落ちたか | 未実装の理由 |'
 
 # issue-implement: placement against the design, widening a fix, removing tests (#92), the official
@@ -87,7 +88,7 @@ has "$issue_implement" '「構成と責務」に書かれた配置' '責務の�
   '差分の周りの既存の構造を配置とみなし' '**同じ形の箇所に広げる**' '当てなかった箇所を一覧にして' \
   '**テストや項目を消すとき**' '代わりのテスト (または不要とした理由)' '既定のテスト実行から外れたテスト' \
   '公式の `/code-review`' 'マージするかは人が決める' '対象には作業ブランチを渡し' \
-  '**横展開のレビュー**' '同じ形の呼び出し元と兄弟の処理' '実行済みに数えない' 'その除外を完了報告の残存リスクに書く'
+  '**横展開のレビュー**' '同じ形の呼び出し元と兄弟の処理' 'の観点だけを割り当てる' '実行済みに数えない' 'その除外を完了報告の残存リスクに書く'
 
 # test-perspectives carries the perspectives issue-implement 4-5 / 4-6 rely on (#92).
 has "$test_perspectives" 'その後に起きるべきこと' 'その主張そのものを観点にする' '消すテストが守っていた性質' \
