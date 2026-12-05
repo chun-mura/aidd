@@ -13,7 +13,7 @@ fi
 # The comment rule must keep both halves: the placement principle and the concrete
 # counterexamples. The referenced source measured the principle alone as the weaker version.
 claude_template="$repo_root/templates/CLAUDE.md.template"
-grep -F 'コードには How、テストコードには What、コミットログには Why、コードコメントには Why not' "$claude_template"
+grep -F 'コードコメントには Why not' "$claude_template"
 grep -F 'それ以外は上記の置き場所へ移す' "$claude_template"
 grep -F '実況型' "$claude_template"
 grep -F '変更履歴' "$claude_template"
@@ -34,11 +34,12 @@ if grep -F '/aidd:design-review' "$claude_template" | grep -Fvq 'レーン'; the
 fi
 printf '%s\n' "$ai_section" | grep -F 'design-review をコミットの必須条件にはしない'
 printf '%s\n' "$ai_section" | grep -F '`/aidd:issue-implement <番号>`'
-printf '%s\n' "$ai_section" | grep -F '「レーン判定」（aidd プラグインの `skills/issue-implement/SKILL.md`）'
+printf '%s\n' "$ai_section" | grep -F '「レーン判定」'
+printf '%s\n' "$ai_section" | grep -F '`skills/issue-implement/SKILL.md`'
 grep -F '## 3. レーン判定' "$repo_root/skills/issue-implement/SKILL.md"
 printf '%s\n' "$ai_section" | grep -F 'Issue を使わない開発'
 # Before implementation the diff is empty, so the target must be passed as an argument.
-printf '%s\n' "$ai_section" | grep -F '実装前: `/aidd:test-perspectives <設計書のパス、または変更内容の説明>`'
+printf '%s\n' "$ai_section" | grep -F '実装前: `/aidd:test-perspectives <'
 # Every skill the template names must exist.
 for skill in $(grep -o '/aidd:[a-z-]*' "$claude_template" | sed 's|/aidd:||' | sort -u); do
   [ -f "$repo_root/skills/$skill/SKILL.md" ]

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.142.0 (2026-12-05)
+
+- 契約テストが文全体ではなく核になる短い語で規則を固定するようにした (#338)。言い換えだけで CI が落ちず、SKILL の文章を短くできる。消した規則は「その文があったら失敗」型の検査で残す
+- `design-review` の中で2回書いていた規則を1か所にした: 小規模対象のショートカットでも Agent 6 を dispatch すること (ショートカットの段落に残した) と、`/security-review` を推奨する条件 (Agent 6 の条件を指すようにした)。挙動は変わらない
+
 ## 0.141.0 (2026-12-05)
 
 - hook は拒否だけにした (#339)。`session-start.sh` (と SessionStart の配線)、`tool-reminder.sh` の助言 (test-perspectives・日本語・push 後の PR 同期・主ツリーの共有) と PostToolUse の配線、`gh issue create` 前の検索ゲート、必須ラベルのゲート (`AIDD_REQUIRED_LABEL_PREFIX`)、状態ファイル (`~/.claude/aidd/main-tree.json`・`issue-search.json`) と関係する環境変数を削除した。残した拒否の条件と結果は変えていない。`hooks.json` のエントリが変わるので `/hooks` で信頼し直す
