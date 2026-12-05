@@ -1,23 +1,24 @@
 #!/bin/bash
-# Event-aware Bash hook dispatcher (PreToolUse + PostToolUse). Every check runs in this one
-# process and their verdicts are merged into a single JSON reply, because Claude Code reads one
-# reply per hook run. Non-matching commands produce no output.
+# PreToolUse Bash hook that only denies: git operations that lose work, unnamed staging, force pushes
+# to / remote deletes of the default branch, and commits that would take a home or local temp path.
+# Every check runs in this one process and their denials are merged into a single JSON reply,
+# because Claude Code reads one reply per hook run. Anything else produces no output.
 input=$(cat)
 
-# Every check targets a git or gh invocation; anything else exits before python starts. Only
-# the command is scanned (cwd and transcript_path often contain "git" or "gh"); a JSON escape
+# Every check targets a git invocation; anything else exits before python starts. Only
+# the command is scanned (cwd and transcript_path often contain "git"); a JSON escape
 # such as "\n" before the word counts as a boundary. If the command cannot be cut out, python
 # decides: a false match costs only time, a missed one loses the checks. (No ${var//...}
 # here: bash 3.2 substitution is quadratic and stalls on long commands.)
 command_pattern='"command"[[:space:]]*:[[:space:]]*"(([^"\\]|\\.)*)"'
-word_pattern='(^|[^[:alnum:]_-]|\\[a-z])(git|gh)([^[:alnum:]_-]|$)'
+word_pattern='(^|[^[:alnum:]_-]|\\[a-z])(git)([^[:alnum:]_-]|$)'
 if [[ $input =~ $command_pattern ]]; then
   [[ ${BASH_REMATCH[1]} =~ $word_pattern ]] || exit 0
 fi
 
 # The payload stays on stdin (a command can exceed ARG_MAX).
 PY_CODE=$(cat <<'PYEOF'
-import fcntl, fnmatch, glob, json, os, re, shlex, stat, subprocess, sys, time
+import fnmatch, json, os, re, shlex, subprocess, sys, time
 
 try:
     event = json.load(sys.stdin)
@@ -26,6 +27,8 @@ except Exception:
 
 hook_event = event.get("hook_event_name") or ""
 command = (event.get("tool_input") or {}).get("command") or ""
+if hook_event != "PreToolUse":
+    sys.exit(0)  # only a PreToolUse reply can deny
 if not isinstance(command, str) or not command:
     sys.exit(0)
 # CLAUDE_PROJECT_DIR stays on the main checkout inside a worktree; the input cwd follows it.
@@ -37,7 +40,6 @@ if isinstance(base_dir, str):
 env = os.environ
 
 denials = []
-contexts = []
 
 
 def add(bucket, text):
@@ -76,28 +78,20 @@ ASSIGNMENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
 HEREDOC = re.compile(r"(?<!<)<<(?!<)-?[ \t]*(['\"]?)([A-Za-z_][A-Za-z0-9_]*)\1")
 
 
-def scan_heredocs(text):
-    """Split text into the lines outside heredocs and the heredoc bodies [(delimiter, quoted, body)]."""
+def strip_heredocs(text):
+    # Heredoc bodies are data (commit messages, file contents); drop them before tokenizing.
     lines = text.split("\n")
     kept = []
-    bodies = []
     i = 0
     while i < len(lines):
         kept.append(lines[i])
-        delimiters = [(m.group(2), bool(m.group(1))) for m in HEREDOC.finditer(lines[i])]
+        delimiters = [m.group(2) for m in HEREDOC.finditer(lines[i])]
         i += 1
-        for delimiter, quoted in delimiters:
-            start = i
+        for delimiter in delimiters:
             while i < len(lines) and lines[i].strip() != delimiter:
                 i += 1
-            bodies.append((delimiter, quoted, "\n".join(lines[start:i])))
             i += 1
-    return "\n".join(kept), bodies
-
-
-def strip_heredocs(text):
-    # Heredoc bodies are data (commit messages, file contents); drop them before tokenizing.
-    return scan_heredocs(text)[0]
+    return "\n".join(kept)
 
 
 def strip_comments(text):
@@ -337,13 +331,6 @@ def git(directory, *args):
     return result.stdout.strip()
 
 
-def env_int(name, default):
-    try:
-        return max(int(env.get(name, "")), 1)
-    except ValueError:
-        return default
-
-
 def scan(args, short_with_value="", long_with_value=(), short_attached=""):
     """Split git-style args into short flag letters, long flag names and positionals.
 
@@ -380,143 +367,7 @@ def scan(args, short_with_value="", long_with_value=(), short_attached=""):
     return shorts, longs, positionals
 
 
-def valid_timestamp(value, now):
-    return type(value) in (int, float) and 0 <= value <= now
-
-
-STATE_DIR = env.get("AIDD_TEST_STATE_DIR") or os.path.join(os.path.expanduser("~"), ".claude", "aidd")
-
-
-def update_state(name, change):
-    """Apply change(data) to ~/.claude/aidd/<name> under a lock; return what change returns."""
-    try:
-        os.makedirs(STATE_DIR, exist_ok=True)
-        path = os.path.join(STATE_DIR, name)
-        with open(path + ".lock", "w") as lock:
-            deadline = time.monotonic() + 0.1
-            while True:
-                try:
-                    fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-                    break
-                except BlockingIOError:
-                    remaining = deadline - time.monotonic()
-                    if remaining <= 0:
-                        return None
-                    time.sleep(min(0.01, remaining))
-            try:
-                with open(path) as f:
-                    data = json.load(f)
-            except Exception:
-                data = {}
-            if not isinstance(data, dict):
-                data = {}
-            result = change(data)
-            old_umask = os.umask(0o077)
-            try:
-                with open(path + ".tmp", "w") as f:
-                    json.dump(data, f)
-                os.replace(path + ".tmp", path)
-            finally:
-                os.umask(old_umask)
-            return result
-    except Exception:
-        return None
-
-
 # --- checks ----------------------------------------------------------------------------------
-DOCS_ONLY = r"(^docs/|\.md$|\.txt$)"
-
-
-def changed_paths(directory, *revs):
-    """The paths a diff changes, or None when git fails. --no-renames: a file moved elsewhere is
-    also a deletion where it was. --ignore-submodules=none: ignore = all in .gitmodules would hide a
-    submodule pointer. --no-relative: diff.relative from a subdirectory would hide changes outside
-    it. -z: paths with non-ASCII or control characters come unquoted (and nothing is stripped).
-    The trailing --: a file named like a revision (main...feat) must not make git fail."""
-    out = git_bytes(directory, "diff", "--no-ext-diff", "--no-renames", "--ignore-submodules=none",
-                    "--no-relative", "--name-only", "-z", *revs, "--")
-    if out is None:
-        return None
-    return [path for path in out.decode("utf-8", "replace").split("\0") if path]
-
-
-ADD_NAMED_ONLY = {"--dry-run", "--verbose", "--force", "--interactive", "--patch", "--edit", "--intent-to-add",
-                  "--refresh", "--ignore-errors", "--ignore-missing", "--no-warn-embedded-repo", "--renormalize",
-                  "--sparse", "--chmod"}
-
-
-def added_paths(git_options, args, directory):
-    """(top, paths) for a git add: the paths it names, relative to the repository top, or None when
-    they cannot be read (no names, magic pathspec, outside the repository or the whole of it). #197:
-    an add before the commit in the same command has not run yet when the commit is judged."""
-    top = git(directory, "rev-parse", "--show-toplevel")
-    if not top:
-        return None, None
-    # git --icase-pathspecs / --glob-pathspecs / -c ... change how the paths match.
-    if any("pathspecs" in o or o in ("-c", "--config-env") or o.startswith("--config-env=") for o in git_options):
-        return top, None
-    shorts, longs, positionals = scan(args, *ADD_OPTIONS)
-    # Only options that keep the add to the named paths; anything else, an abbreviation that git
-    # accepts (--pathspec-from-fi) included, cannot be read.
-    if shorts - set("nvfipeN") or longs - ADD_NAMED_ONLY:
-        return top, None
-    root = os.path.realpath(top)
-    paths = []
-    for p in positionals:
-        if p == "--":
-            continue
-        # magic pathspecs, and words the shell may still expand into another path ($X, `...`, ~, {a,b})
-        if p.startswith(":") or re.search(r"[$\x60~{}]", p):
-            return top, None
-        # .. folds by the words, as git folds a pathspec: a symbolic link is staged as the link
-        # itself, so the path it points to says nothing (src/link.sh -> docs/x.md is not docs).
-        rel = os.path.relpath(os.path.normpath(os.path.join(os.path.realpath(directory), p)), root)
-        if rel == "." or rel == ".." or rel.startswith(".." + os.sep):
-            return top, None
-        rel = rel.replace(os.sep, "/")
-        if rel == "docs":
-            rel = "docs/"  # the directory itself: everything it stages is under docs/
-        # Outside docs/, a directory (bundle.md/), a glob, a path gone from the disk, or a path with
-        # index entries under it (a removed directory, even one replaced by a file of that name,
-        # stages the deletion of its files) may stage files of any name.
-        full = os.path.join(root, rel)
-        if not rel.startswith("docs/"):
-            if re.search(r"[*?\[]", p) or not os.path.lexists(full) or (
-                    os.path.isdir(full) and not os.path.islink(full)):
-                return top, None
-            tracked = git(top, "ls-files", "-z", "--cached", "--", ":(top,literal)" + rel)
-            if tracked is None or any(t and t != rel for t in tracked.split("\0")):
-                return top, None
-        paths.append(rel)
-    # An add that names nothing (git add -p / -i) may stage anything.
-    return top, (paths or None)
-
-
-def remind_test_perspectives(directory, adds=()):
-    staged = changed_paths(directory, "--cached")
-    top = git(directory, "rev-parse", "--show-toplevel") if adds else None
-    # Without this commit's top, the adds cannot be matched to it: keep the nudge.
-    added = None if adds and not top else []
-    for add_top, paths in adds if added is not None else ():
-        if add_top is None or (add_top == top and paths is None):
-            added = None
-            break
-        if add_top == top:
-            added.extend(paths)
-    if staged is not None and added is not None:
-        paths = staged + added
-        if paths and all(re.search(DOCS_ONLY, path) for path in paths):
-            return
-    perspectives = os.path.join(directory, "docs", "test-perspectives")
-    for path in glob.glob(os.path.join(glob.escape(perspectives), "**", "*.md"), recursive=True):
-        try:
-            if os.path.getmtime(path) > time.time() - 360 * 60:
-                return
-        except OSError:
-            pass
-    add(contexts, "aidd: no test perspectives saved under docs/test-perspectives/ in the last 6 hours. If none were produced for this change, run /aidd:test-perspectives <design doc path or change description> before the remaining implementation and write its must items as tests first. If they were already produced for this change, or the change is docs-only or trivial, do not run it again. If implementation is already complete, do not create them retroactively.")
-
-
 def resolve_commit(directory, names):
     for name in names:
         sha = git(directory, "rev-parse", "--verify", "--quiet", "--end-of-options", name + "^{commit}")
@@ -525,10 +376,10 @@ def resolve_commit(directory, names):
     return None, None
 
 
-DISCARDS = "aidd: {} は未コミットの変更を取り戻せない形で捨てるため拒否した。捨ててよいかをユーザーに確認し、必要ならユーザー自身に実行してもらうこと。"
+DISCARDS = "aidd: {} は未コミットの変更を取り戻せない形で捨てるため拒否した。対話中なら捨ててよいかをユーザーに確認し、必要ならユーザー自身に実行してもらうこと。確認できる相手がいない実行では、この操作をせずに続け、拒否されたことを dispatch 元への報告か最終報告に書くこと。"
 UNNAMED_STAGE = "aidd: {} は変更を名指しせずにステージするため拒否した (別のセッションや別の作業の変更まで取り込む)。git add <path>... でファイルを名指ししてから git commit すること。"
 STASH = "aidd: git stash は拒否した。stash のスタックは worktree とセッションの間で共有され、別のセッションの変更を pop したり消したりする。退避は一時コミットか別の worktree で行うこと (git stash list / show は可)。"
-DEFAULT_BRANCH_PUSH = "aidd: {} は既定ブランチ {} の履歴をリモートで書き換えるか消すため拒否した (ほかの人がその上に積んだ作業を失う)。必要ならユーザーに確認し、ユーザー自身に実行してもらうこと。自分の作業ブランチへの force push は止めない。"
+DEFAULT_BRANCH_PUSH = "aidd: {} は既定ブランチ {} の履歴をリモートで書き換えるか消すため拒否した (ほかの人がその上に積んだ作業を失う)。対話中で必要ならユーザーに確認し、ユーザー自身に実行してもらうこと。確認できる相手がいない実行では、この操作をせずに続け、拒否されたことを dispatch 元への報告か最終報告に書くこと。自分の作業ブランチへの force push は止めない。"
 UNRESOLVED_PUSH = "aidd: force / delete / prune を伴う git push の送り先 (remote か refspec) に変数・コマンド置換・ブレース展開 ($・バッククォート・{a,b}) があり、既定ブランチに届くかを判定できないため拒否した。ブランチ名を展開した形で書き直すこと。"
 
 
@@ -836,138 +687,6 @@ def deny_unsafe_git(sub, args, directory):
             add(denials, UNNAMED_STAGE.format("git commit -a"))
     elif sub == "push":
         deny_default_branch_push(args, directory)
-
-
-def main_tree_of(directory):
-    """Return the toplevel if directory is inside a repository's main worktree, else None."""
-    out = git(directory, "rev-parse", "--path-format=absolute", "--git-dir", "--git-common-dir", "--show-toplevel")
-    if not out:
-        return None
-    lines = out.splitlines()
-    if len(lines) != 3 or lines[0] != lines[1]:
-        return None
-    return lines[2]
-
-
-def warn_shared_main_tree(directory):
-    # A warning, not a denial: session_id is not guaranteed to survive resume or compact, so a
-    # "different session" may be this one under a new id.
-    session = event.get("session_id")
-    if env.get("AIDD_DISABLE_MAIN_TREE_WARNING") == "1" or not isinstance(session, str) or not session:
-        return
-    top = main_tree_of(directory)
-    if not top:
-        return
-    ttl = env_int("AIDD_MAIN_TREE_TTL_MINUTES", 30) * 60
-
-    def record(data):
-        now = time.time()
-
-        trees = data.get("trees")
-        warned = data.get("warned")
-        data["trees"] = trees = trees if isinstance(trees, dict) else {}
-        data["warned"] = warned = warned if isinstance(warned, dict) else {}
-        for path in list(trees):
-            if not isinstance(trees[path], dict):
-                del trees[path]
-                continue
-            trees[path] = {s: t for s, t in trees[path].items() if valid_timestamp(t, now) and now - t < ttl}
-            if not trees[path]:
-                del trees[path]
-        # A pair is forgotten only once the peer's occupancy has expired, so a peer that keeps
-        # working is warned about once, not once per TTL.
-        for key in list(warned):
-            parts = key.split("\t")
-            if not valid_timestamp(warned[key], now) or len(parts) != 3 or parts[2] not in trees.get(parts[1], {}):
-                del warned[key]
-        others = [s for s in trees.get(top, {}) if s != session]
-        trees.setdefault(top, {})[session] = now
-        fresh = [s for s in others if f"{session}\t{top}\t{s}" not in warned]
-        for s in fresh:
-            warned[f"{session}\t{top}\t{s}"] = now
-        return bool(fresh)
-
-    if update_state("main-tree.json", record):
-        worktree_dir = env.get("AIDD_WORKTREE_DIR") or ".claude/worktrees"
-        target = os.path.join(top, worktree_dir, "<name>")
-        add(contexts,
-            f"aidd: 主ツリー {top} は、直近 {ttl // 60} 分以内に別のセッションも使っている。"
-            "ブランチの切り替えやステージが互いの作業を壊すため、このセッションの作業は worktree に移すこと "
-            f"(例: git worktree add {target} -b <branch>)。同じセッションが resume / compact で別 ID になった場合は無視してよい。この警告は相手ごとに1回だけ出す。")
-
-
-def normalize_repo(value):
-    """OWNER/REPO (lowercase) from OWNER/REPO, HOST/OWNER/REPO, an https URL or an ssh remote."""
-    value = re.sub(r"\.git/?$", "", value.strip().rstrip("/"))
-    parts = [p for p in re.split(r"[/:]", value) if p]
-    return "/".join(parts[-2:]).lower() if len(parts) >= 2 else value.lower()
-
-
-def target_repo(repo_flag, directory):
-    # gh resolves the same way: -R / --repo first, else the checkout's remote.
-    if repo_flag:
-        return normalize_repo(repo_flag)
-    origin = git(directory, "remote", "get-url", "origin")
-    return normalize_repo(origin) if origin else ""
-
-
-def record_issue_search(args, repo):
-    session = event.get("session_id")
-    if session and option_values(args, "--search", "-S"):
-        def record(data):
-            now = time.time()
-            data[f"{session}\t{repo}"] = now
-            for key in [k for k, t in data.items() if not valid_timestamp(t, now) or now - t > 86400]:
-                del data[key]
-
-        update_state("issue-search.json", record)
-
-
-def require_issue_search(repo):
-    session = event.get("session_id")
-    if env.get("AIDD_DISABLE_ISSUE_SEARCH_GATE") == "1" or not session:
-        return
-    ttl = env_int("AIDD_ISSUE_SEARCH_TTL_MINUTES", 30) * 60
-    last = update_state("issue-search.json", lambda data: data.get(f"{session}\t{repo}"))
-    now = time.time()
-    if not valid_timestamp(last, now) or now - last > ttl:
-        where = f" ({repo})" if repo else ""
-        add(denials,
-            f"aidd: gh issue create の前に、このセッションで起票先のリポジトリ{where}に対して gh issue list --search '<キーワード>' を実行して重複を確認すること (直近 {ttl // 60} 分以内の検索が無い)。"
-            "検索は起票と別のコマンドとして実行する (同じコマンドの中の検索は、起票の判定より後に記録される)。")
-
-
-def parse_gh(argv):
-    """Return (group, action, args, repo flag); gh accepts -R / --repo before the group too."""
-    i = 1
-    repo = None
-    while i < len(argv) and argv[i].startswith("-"):
-        if argv[i] in ("-R", "--repo") and i + 1 < len(argv):
-            repo = argv[i + 1]
-            i += 2
-            continue
-        if argv[i].startswith("--repo="):
-            repo = argv[i][len("--repo="):]
-        elif argv[i].startswith("-R") and not argv[i].startswith("--"):
-            repo = argv[i][2:]
-        i += 1
-    if i + 1 >= len(argv):
-        return None
-    args = argv[i + 2:]
-    repos = option_values(args, "--repo", "-R")
-    return argv[i], argv[i + 1], args, (repos[-1] if repos else repo)
-
-
-def require_label(args):
-    # Opt-in: a repository without such labels could not file issues at all.
-    prefix = env.get("AIDD_REQUIRED_LABEL_PREFIX")
-    if not prefix:
-        return
-    labels = [l.strip() for v in option_values(args, "--label", "-l") for l in v.split(",")]
-    if not any(l.startswith(prefix) for l in labels):
-        add(denials,
-            f"aidd: gh issue create に {prefix} で始まるラベルが無い。issue-priority skill の基準で判定し、"
-            f"--label {prefix}... を付けて起票すること (最上位はユーザーに確認してから付ける)。")
 
 
 # --- files a commit takes: home paths and local temp paths --------------------------------------
@@ -1362,130 +1081,8 @@ def check_commit_files(calls):
                 check_patches(call, deadline)
 
 
-JAPANESE_NUDGE = "aidd: GitHub issue/PR のタイトルと本文は日本語で書くこと (コード識別子・コマンド・コミットメッセージは英語のまま)。既に日本語なら変更不要。"
 WHOLE_COMMAND_NOTE = "aidd: 拒否したので、このコマンドはつないだ他の操作も含めて何も実行されていない (前半で作るはずのファイルなども無い)。拒否の理由を解消してから、必要な操作をすべてやり直すこと。"
-PUSH_NUDGE = "aidd: push したブランチに open PR がある場合 (gh pr view で確認)、追加コミットが PR の範囲・内容を変えたなら gh pr edit でタイトルと概要を最新化すること (日本語)。変えていなければ何もしない。"
-
-# #198: the language nudge is advice, so it stays quiet only when every given title and body is
-# readable and holds kana or kanji (one character is enough: identifiers and commands stay in
-# English). Anything unreadable keeps it. A body file is read only by a hook run with no denial,
-# because a stat, open or read that hangs (an unresponsive mount) loses the whole reply. That keeps
-# denials; the other notices of such a run are still lost (accepted: rare, and only advice).
-JAPANESE_CHARS = re.compile(r"[぀-ヿ一-鿿]")
-BODY_FILE_LIMIT = 3
-BODY_READ_BYTES = 64 * 1024
-BODY_READ_SECONDS = 1.0
-SUBSTITUTION = re.compile(r"\$\(|\x60|\$\{")  # \x60: a literal backquote breaks the bash $(...) around this code
-HEREDOC_SUBSTITUTION = re.compile(r"\$\(\s*cat\s+" + HEREDOC.pattern + r"\s*\)")
-HEREDOC_BODIES = scan_heredocs(command)[1]
-
-
-def text_is_japanese(value):
-    # The heredoc body was stripped before tokenizing: "$(cat <<'EOF' ... EOF)" left only
-    # "$(cat <<'EOF'\n)". Judge every body under that delimiter (one may be a commit message).
-    # An unquoted delimiter expands its body, so a substitution there is unresolved too.
-    delimiters = [m.group(2) for m in HEREDOC_SUBSTITUTION.finditer(value)]
-    if delimiters:
-        if SUBSTITUTION.search(HEREDOC_SUBSTITUTION.sub("", value)):
-            return False
-        bodies = [(quoted, body) for name, quoted, body in HEREDOC_BODIES if name in delimiters]
-        found = {name for name, _, _ in HEREDOC_BODIES}
-        return all(d in found for d in delimiters) and all(
-            JAPANESE_CHARS.search(body) and (quoted or not SUBSTITUTION.search(body)) for quoted, body in bodies)
-    return not SUBSTITUTION.search(value) and bool(JAPANESE_CHARS.search(value))
-
-
-GH_TEXT_OPTIONS = {"--title": "titles", "-t": "titles", "--body": "bodies", "-b": "bodies",
-                   "--body-file": "files", "-F": "files"}
-
-
-# The other options of gh pr/issue create/edit: those that take a value and those that do not.
-GH_VALUE_OPTIONS = {"--base", "-B", "--head", "-H", "--label", "-l", "--assignee", "-a", "--reviewer", "-r",
-                    "--milestone", "-m", "--project", "-p", "--repo", "-R", "--template", "-T", "--recover",
-                    "--add-label", "--remove-label", "--add-assignee", "--remove-assignee", "--add-reviewer",
-                    "--remove-reviewer", "--add-project", "--remove-project"}
-GH_FLAG_OPTIONS = {"--draft", "-d", "--fill", "-f", "--fill-first", "--fill-verbose", "--web", "-w", "--editor",
-                   "-e", "--no-maintainer-edit", "--dry-run", "--remove-milestone"}
-
-
-def gh_text_options(args):
-    """The title, body and body-file values, or None when they cannot be told apart. Options are read in
-    order and a value is never read as an option (--title "-bX" and --label "-bX" hold no body). An
-    option not listed above, or short flags joined together (-dw), may take the next word as its value,
-    so the rest cannot be read: None, and the nudge stays."""
-    found = {"titles": [], "bodies": [], "files": []}
-    i = 0
-    while i < len(args):
-        arg = args[i]
-        if arg == "--":
-            break
-        if not arg.startswith("-") or arg == "-":
-            i += 1
-            continue
-        name, sep, attached = arg.partition("=") if arg.startswith("--") else (arg[:2], "", arg[2:])
-        kind = GH_TEXT_OPTIONS.get(name)
-        if kind and (sep or attached):
-            found[kind].append(attached)
-        elif kind and i + 1 < len(args):
-            found[kind].append(args[i + 1])
-            i += 1
-        elif kind:
-            return None
-        elif name in GH_VALUE_OPTIONS:
-            i += 0 if (sep or attached) else 1
-        elif name not in GH_FLAG_OPTIONS or attached:
-            return None
-        i += 1
-    return found["titles"], found["bodies"], found["files"]
-
-
-def body_file_is_japanese(value, directory, deadline):
-    # A path the shell may still expand ($VAR, ${...}, $(...), backquotes, globs) names another file.
-    if value == "-" or re.search(r"[$\x60*?\[]", value) or time.monotonic() > deadline:
-        return False
-    path = os.path.join(directory, os.path.expanduser(value))
-    try:
-        # stat first: opening a device has side effects; fstat again in case the path changed.
-        if not stat.S_ISREG(os.stat(path).st_mode):
-            return False
-        fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_NOCTTY | getattr(os, "O_CLOEXEC", 0))
-        try:
-            if not stat.S_ISREG(os.fstat(fd).st_mode):
-                return False
-            data = b""
-            while len(data) < BODY_READ_BYTES:
-                if time.monotonic() > deadline:
-                    return False
-                chunk = os.read(fd, BODY_READ_BYTES - len(data))
-                if not chunk:
-                    break
-                data += chunk
-        finally:
-            os.close(fd)
-    except (OSError, ValueError):
-        return False
-    return bool(JAPANESE_CHARS.search(data.decode("utf-8", "replace")))
-
-
-def japanese_nudge_needed(action, args, directory):
-    options = gh_text_options(args)
-    if options is None:
-        return True
-    titles, bodies, files = options
-    texts = titles + bodies
-    if action == "create" and not (titles and len(texts) + len(files) > len(titles)):
-        return True
-    if not (texts or files) or denials or len(files) > BODY_FILE_LIMIT:
-        return True
-    if not all(text_is_japanese(v) for v in texts):
-        return True
-    deadline = time.monotonic() + BODY_READ_SECONDS
-    return not all(body_file_is_japanese(f, directory, deadline) for f in files)
-
-
 commit_calls = []
-language_checks = []
-pending_adds = []  # (top, paths) of each git add seen so far in this command (#197)
 # Subcommands git runs itself: an alias cannot shadow them, so they need no lookup.
 GIT_BUILTINS = {"add", "am", "apply", "bisect", "blame", "branch", "cat-file", "checkout", "cherry-pick", "clean",
                 "clone", "commit", "config", "describe", "diff", "fetch", "for-each-ref", "format-patch", "gc",
@@ -1535,43 +1132,19 @@ def dispatch_git(argv, directory, unresolved, depth):
         dispatch_git(expanded, directory, unresolved, depth + 1)
         return
     sub, args = parsed["sub"], parsed["args"]
-    if hook_event == "PreToolUse" and sub not in GIT_BUILTINS and (
-            parsed["unresolved"] is not None or not os.path.isdir(parsed["dir"])):
+    if sub not in GIT_BUILTINS and (parsed["unresolved"] is not None or not os.path.isdir(parsed["dir"])):
         # A repository alias there is unknown: it may commit. (Not a builtin, not a global alias.)
         problem = UNRESOLVED_DIR if parsed["unresolved"] is not None else COMMIT_NO_REPO
         commit_calls.append({"dir": parsed["dir"], "sub": "commit", "args": [], "problem": problem})
-    if hook_event == "PreToolUse":
-        deny_unsafe_git(sub, args, parsed["dir"])
-        warn_shared_main_tree(parsed["dir"])
-        if sub == "commit":
-            remind_test_perspectives(parsed["dir"], pending_adds)
-        elif sub == "add":
-            pending_adds.append(added_paths(parsed["options"], args, parsed["dir"]))
-        call = commit_call(argv, parsed)
-        if call:
-            commit_calls.append(call)
-    elif hook_event == "PostToolUse" and sub == "push":
-        add(contexts, PUSH_NUDGE)
+    deny_unsafe_git(sub, args, parsed["dir"])
+    call = commit_call(argv, parsed)
+    if call:
+        commit_calls.append(call)
 
 
 def dispatch(argv, directory, unresolved, depth=0):
-    program = os.path.basename(argv[0])
-    if program == "git":
+    if os.path.basename(argv[0]) == "git":
         dispatch_git(argv, directory, unresolved, depth)
-    elif program == "gh":
-        parsed = parse_gh(argv)
-        if not parsed:
-            return
-        group, action, args, repo_flag = parsed
-        if hook_event != "PreToolUse":
-            if hook_event == "PostToolUse" and group == "issue" and action == "list":
-                record_issue_search(args, target_repo(repo_flag, directory))
-            return
-        if group in ("pr", "issue") and action in ("create", "edit"):
-            language_checks.append((action, args, directory))
-        if group == "issue" and action == "create":
-            require_issue_search(target_repo(repo_flag, directory))
-            require_label(args)
 
 
 COMMANDS = split_commands(command)
@@ -1584,29 +1157,16 @@ if any(call["sub"] != "add" for call in commit_calls):
     except Exception:  # deny, and keep the other verdicts
         add(denials, COMMIT_FAILED)
 
-# Last, once every denial is known (see JAPANESE_CHARS). Exceptions keep the nudge.
-for action, args, directory in language_checks:
-    try:
-        needed = japanese_nudge_needed(action, args, directory)
-    except Exception:
-        needed = True
-    if needed:
-        add(contexts, JAPANESE_NUDGE)
-
-if denials or contexts:
-    output = {"hookEventName": hook_event}
-    if denials and hook_event == "PreToolUse":
-        output["permissionDecision"] = "deny"
-        # Reflux #219: a denial stops the whole command, earlier operations included.
-        output["permissionDecisionReason"] = "\n".join(
-            denials + ([WHOLE_COMMAND_NOTE] if leaf_count(COMMANDS) > 1 else []))
-    if contexts:
-        output["additionalContext"] = "\n".join(contexts)
+if denials:
+    output = {"hookEventName": hook_event, "permissionDecision": "deny",
+              # Reflux #219: a denial stops the whole command, earlier operations included.
+              "permissionDecisionReason": "\n".join(
+                  denials + ([WHOLE_COMMAND_NOTE] if leaf_count(COMMANDS) > 1 else []))}
     text = json.dumps({"hookSpecificOutput": output}, ensure_ascii=False)
     try:
         text.encode("utf-8")
     except UnicodeEncodeError:
-        # A lone surrogate left in the text (an undecodable environment value) has no UTF-8 form:
+        # A lone surrogate left in the text (a file name that is not UTF-8, decoded by fsdecode) has no UTF-8 form:
         # printing it fails or writes a stray byte. Escaped, the verdict survives.
         text = json.dumps({"hookSpecificOutput": output})
     print(text)

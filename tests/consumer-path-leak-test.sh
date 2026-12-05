@@ -27,7 +27,7 @@ hook() { # <cwd> <command>: the PreToolUse reply of the Bash dispatcher
 import json, sys
 print(json.dumps({"hook_event_name": "PreToolUse", "cwd": sys.argv[1], "session_id": "s",
                   "tool_name": "Bash", "tool_input": {"command": sys.argv[2]}}))
-' "$1" "$2" | AIDD_TEST_STATE_DIR="$tmp_dir/aidd" bash "$dispatcher"
+' "$1" "$2" | bash "$dispatcher"
 }
 decision() { # <cwd> <command>: deny, or none for any other reply
   local out

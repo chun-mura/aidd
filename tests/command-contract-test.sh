@@ -156,8 +156,8 @@ for name in adr issue-implement issue-split; do
 done
 
 # Skills the model starts on its own must not carry disable-model-invocation.
-# design-doc, design-review and test-perspectives are called from issue-implement, the
-# session-start and tool-reminder nudges, and non-interactive hosts, where an `ask` gate acts as a deny (#196).
+# design-doc, design-review and test-perspectives are called from issue-implement and from
+# non-interactive hosts, where an `ask` gate acts as a deny (#196).
 for name in design-doc design-review test-perspectives; do
   # CR is dropped so that a CRLF file is read as written; an unreadable frontmatter fails rather than passing as empty.
   # (awk strips the CR itself: a pipe into an awk that exits early would end in SIGPIPE under pipefail.)

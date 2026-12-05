@@ -11,28 +11,20 @@ trap 'rm -rf "$tmp_dir"' EXIT
 [ -x "$dispatcher" ]
 
 # Without a cwd in the payload the dispatcher falls back to its own working directory, so run it
-# from an empty directory: the caller's checkout (recent docs/test-perspectives, docs-only staging)
-# must not decide the result.
+# from an empty directory: the caller's checkout must not decide the result.
 neutral_dir="$tmp_dir/neutral"
 mkdir -p "$neutral_dir"
 run_hook() {
   local event=$1
   local command=$2
   printf '{"hook_event_name":"%s","tool_input":{"command":"%s"}}' "$event" "$command" | \
-    (cd "$neutral_dir" && AIDD_TEST_STATE_DIR="$tmp_dir/aidd" bash "$dispatcher")
+    (cd "$neutral_dir" && bash "$dispatcher")
 }
 
 [ -z "$(run_hook PreToolUse 'git status')" ]
-run_hook PreToolUse 'git commit -m test' | grep -F '/aidd:test-perspectives'
-# #166: perspectives come before implementation, once. The commit nudge points at the remaining
-# implementation, never at the commit, and tells a session that already ran it not to run it again.
-nudge=$(run_hook PreToolUse 'git commit -m test')
-if printf '%s' "$nudge" | grep -Fqi 'before committing'; then exit 1; fi
-printf '%s' "$nudge" | grep -F 'before the remaining implementation'
-printf '%s' "$nudge" | grep -F 'already produced for this change'
-printf '%s' "$nudge" | grep -F 'do not create them retroactively'
-run_hook PreToolUse 'gh issue create --title test' | grep -F 'タイトルと本文は日本語'
-run_hook PostToolUse 'git push origin main' | grep -F 'open PR'
+# The hook only denies: gh commands, and any event but PreToolUse, get no reply.
+[ -z "$(run_hook PreToolUse 'gh issue create --title test')" ]
+[ -z "$(run_hook PostToolUse 'git reset --hard')" ]
 
 # --- Git-aware checks: fake hook input against throwaway repositories --------------------------
 export HOME="$tmp_dir/home"
@@ -46,7 +38,7 @@ hook() {
 import json, sys
 print(json.dumps({"hook_event_name": sys.argv[1], "cwd": sys.argv[2], "session_id": sys.argv[4],
                   "tool_name": "Bash", "tool_input": {"command": sys.argv[3]}}))
-' "$1" "$2" "$3" "${4-session-a}" | AIDD_TEST_STATE_DIR="$tmp_dir/aidd" bash "$dispatcher"
+' "$1" "$2" "$3" "${4-session-a}" | bash "$dispatcher"
 }
 
 # Each call must produce at most one JSON document; decision_of prints its permissionDecision.
@@ -55,7 +47,7 @@ decision_of() {
   python3 -c '
 import json, sys
 text = sys.stdin.read().strip()
-print(json.loads(text)["hookSpecificOutput"].get("permissionDecision", "none") if text else "empty")
+print(json.loads(text)["hookSpecificOutput"].get("permissionDecision", "none") if text else "none")
 '
 }
 
@@ -70,232 +62,19 @@ echo code > "$repo/src/a.sh"
 echo code > "$repo/src/b.sh"
 git -C "$repo" add src
 git -C "$repo" commit -qm 'feat: code'
-git -C "$repo" switch -qc docs-only main
-mkdir -p "$repo/docs"
-echo doc > "$repo/docs/x.md"
-git -C "$repo" add docs
-git -C "$repo" commit -qm 'docs: x'
 git -C "$repo" switch -q main
-
-# gh pr create gets the Japanese-language nudge only: no warning, no denial, one JSON reply.
-out=$(hook PreToolUse "$repo" 'gh pr create --base main --head feat --title t --body b')
-[ "$(printf '%s\n' "$out" | json_count)" = 1 ]
-[ "$(printf '%s\n' "$out" | decision_of)" = none ]
-printf '%s\n' "$out" | grep -F 'タイトルと本文は日本語'
-# A command that only mentions gh pr create in a quoted string is not an invocation.
-[ -z "$(hook PreToolUse "$repo" 'echo "gh pr create --head feat"')" ]
-
-# #198: the language nudge stays quiet only when every given title and body is readable and holds
-# kana or kanji. Anything the hook cannot read (stdin, a missing file, a FIFO, a substitution it
-# cannot resolve) keeps the nudge. gh pr create --head docs-only adds no other context.
-ja_nudge() {
-  local out
-  out=$(python3 -c '
-import json, subprocess, sys
-payload = json.dumps({"hook_event_name": "PreToolUse", "cwd": sys.argv[1], "session_id": "session-ja",
-                      "tool_name": "Bash", "tool_input": {"command": sys.argv[2]}})
-r = subprocess.run(["bash", sys.argv[3]], input=payload, capture_output=True, text=True, timeout=10)
-if r.returncode != 0:
-    sys.exit(f"hook exited {r.returncode}")
-print(r.stdout, end="")
-' "$repo" "$1" "$dispatcher") || { echo "hook did not return: $1" >&2; exit 1; }
-  printf '%s' "$out"
-}
-# The output is taken first, so a hook that fails or hangs fails the test instead of reading as quiet.
-ja_shown() { local out; out=$(ja_nudge "$1") || exit 1; printf '%s' "$out" | grep -Fq 'タイトルと本文は日本語'; }
-ja_quiet() {
-  local out
-  out=$(ja_nudge "$1") || exit 1
-  if printf '%s' "$out" | grep -Fq 'タイトルと本文は日本語'; then echo "language nudge shown: $1" >&2; exit 1; fi
-}
-mkdir -p "$repo/notes"
-printf '## 概要\n\nhook の判定を直す。SECRET_MARKER_JA\n' > "$repo/notes/ja.md"
-printf '## Summary\n\nFix the hook. SECRET_MARKER_EN\n' > "$repo/notes/en.md"
-ja_quiet 'gh pr create --head docs-only --title "通知を直す" --body "日本語の本文"'
-ja_quiet 'gh pr create --head docs-only -t "通知を直す" -b "日本語の本文"'
-ja_quiet 'gh pr create --head docs-only --title=通知を直す --body-file notes/ja.md'
-ja_quiet 'gh pr create --head docs-only --title 通知を直す -F notes/ja.md'
-ja_quiet "cd notes && gh pr create --head docs-only --title 通知を直す --body-file ja.md"
-ja_quiet $'gh pr create --head docs-only --title "通知を直す" --body "$(cat <<\'EOF\'\n## 概要\n\n本文\nEOF\n)"'
-ja_quiet 'gh issue edit 5 --title "通知を直す"'
-ja_shown 'gh pr create --head docs-only --title "Fix the nudge" --body "Body"'
-ja_shown 'gh pr create --head docs-only --title "通知を直す" --body "English body"'
-ja_shown 'gh pr create --head docs-only --title "通知を直す" --body-file notes/en.md'
-ja_shown 'gh pr create --head docs-only --title "通知を直す"'
-ja_shown 'gh pr create --head docs-only --fill'
-ja_shown 'gh issue edit 5 --add-label bug'
-ja_shown 'gh pr create --head docs-only --title "通知を直す" --body ""'
-ja_shown 'gh pr create --head docs-only --title "通知を直す" --body-file -'
-ja_shown 'gh pr create --head docs-only --title "通知を直す" --body-file notes/missing.md'
-ja_shown 'gh pr create --head docs-only --title "通知を直す" --body-file notes'
-ja_shown 'gh pr create --head docs-only --title "通知を直す" --body-file /dev/zero'
-# A path the shell would still expand names another file, even if a file of that literal name exists.
-cp "$repo/notes/ja.md" "$repo/notes/\${BODY}"
-cp "$repo/notes/ja.md" "$repo/notes/\$BODY"
-ja_shown 'gh pr create --head docs-only --title 通知 --body-file "notes/${BODY}"'
-ja_shown 'gh pr create --head docs-only --title 通知 --body-file "notes/$BODY"'
-ja_shown 'gh pr create --head docs-only --title 通知 --body-file "notes/$(echo x)"'
-ja_shown 'gh pr create --head docs-only --title 通知 --body-file notes/*.md'
-mkfifo "$repo/notes/fifo"
-ja_shown 'gh pr create --head docs-only --title "通知を直す" --body-file notes/fifo'
-ja_shown $'gh pr create --head docs-only --title "通知を直す" --body "$(cat <<\'EOF\'\nEnglish body\nEOF\n)"'
-# The same delimiter twice: every body under it must hold Japanese.
-ja_shown $'git commit -F - <<\'EOF\'\nfix: english message\nEOF\ngh pr create --head docs-only --title "通知を直す" --body "$(cat <<\'EOF\'\n本文\nEOF\n)"'
-# A heredoc next to another substitution cannot be judged by the heredoc alone.
-ja_shown $'gh pr create --head docs-only --title "通知を直す" --body "$(cat <<\'EOF\'\n本文\nEOF\n) $(cat notes/en.md)"'
-# An unquoted delimiter expands its body: a substitution there is unresolved. A quoted one is literal.
-ja_shown $'gh issue edit 5 --title 通知 --body "$(cat <<EOF\n$(printf 日本語 >&2)\nEOF\n)"'
-ja_quiet $'gh issue edit 5 --title 通知 --body "$(cat <<EOF\n日本語の本文\nEOF\n)"'
-ja_quiet $'gh issue edit 5 --title 通知 --body "$(cat <<\'EOF\'\n本文 $(literal)\nEOF\n)"'
-# A value is never read as an option: --title "-b..." is a title, so the create has no body.
-ja_shown 'gh pr create --head docs-only --title "-b日本語"'
-ja_shown 'gh pr create --head docs-only --title 通知 --label "-b日本語"'
-ja_shown 'gh pr create --head docs-only --title 通知 -l"-b日本語"'
-# Known flags and value options pass; an unknown option or joined short flags keep the nudge.
-ja_quiet 'gh pr create --draft --head docs-only -B main --label bug --title 通知を直す --body 本文'
-ja_shown 'gh pr create --head docs-only --some-new-option x --title 通知を直す --body 本文'
-ja_shown 'gh pr create --head docs-only -dw --title 通知を直す --body 本文'
-ja_shown 'gh pr create --head docs-only --title "通知を直す" --body "$(cat notes/ja.md)"'
-ja_shown 'gh pr create --head docs-only --title "通知を直す" --body "`cat notes/ja.md`"'
-# More than three body files: the rest count as unreadable.
-ja_shown 'gh pr create --head docs-only --title 通知 -F notes/ja.md -F notes/ja.md -F notes/ja.md -F notes/ja.md'
-# A denial in the same command: the files are not read and the nudge stays beside the denial.
-out=$(ja_nudge 'git reset --hard && gh pr create --head docs-only --title 通知を直す --body-file notes/ja.md')
-[ "$(printf '%s\n' "$out" | decision_of)" = deny ]
-printf '%s\n' "$out" | grep -F 'タイトルと本文は日本語'
-# The file contents never reach the output.
-for body in ja en; do
-  if ja_nudge "gh pr create --head docs-only --title 通知を直す --body-file notes/$body.md" | grep -Fq SECRET_MARKER; then
-    echo "body file contents leaked into the hook output" >&2; exit 1
-  fi
-done
-rm -rf "$repo/notes"
-
-ev="$tmp_dir/ev-repo"
-git init -q --template= -b main "$ev"
-echo base > "$ev/app.sh"
-git -C "$ev" add app.sh
-git -C "$ev" commit -qm 'chore: base'
-git -C "$ev" worktree add -q -b feat "$tmp_dir/wt-[a]"
-# Recent test perspectives in a worktree whose path has glob characters still silence the nudge.
-mkdir -p "$tmp_dir/wt-[a]/docs/test-perspectives"
-echo x > "$tmp_dir/wt-[a]/docs/test-perspectives/p.md"
-if hook PreToolUse "$tmp_dir/wt-[a]" 'git commit -m x' | grep -Fq '/aidd:test-perspectives'; then exit 1; fi
-# Perspectives saved more than 6 hours ago do not (#166 keeps the window unchanged).
-touch -t 200001010000 "$tmp_dir/wt-[a]/docs/test-perspectives/p.md"
-hook PreToolUse "$tmp_dir/wt-[a]" 'git commit -m x' | grep -F '/aidd:test-perspectives'
-git -C "$ev" worktree remove --force "$tmp_dir/wt-[a]"
-# A move into docs/ is not docs-only: the move deletes the code where it was.
-git -C "$ev" switch -qc moved main
-mkdir -p "$ev/docs"
-git -C "$ev" mv app.sh docs/app.md
-hook PreToolUse "$ev" 'git commit -m x' | grep -F '/aidd:test-perspectives'
-# diff.relative from docs/ must not hide the staged code outside it (the nudge reads the whole index).
-git -C "$ev" config diff.relative true
-hook PreToolUse "$ev/docs" 'git commit -m x' | grep -F '/aidd:test-perspectives'
-git -C "$ev" config --unset diff.relative
 
 # Comments and compound statements: a word-initial # starts a comment that ends at the newline
 # (the next line is still a command); a # inside a word or quotes does not; commands after
 # then/do/{/! are still seen.
-hook PreToolUse "$repo" 'cd /x#y && git commit -m x' | grep -F '/aidd:test-perspectives'
-hook PreToolUse "$repo" 'if true; then git commit -m x; fi' | grep -F '/aidd:test-perspectives'
-hook PreToolUse "$repo" $'git status # check\ngit commit -m x' | grep -F '/aidd:test-perspectives'
-hook PreToolUse "$repo" $'npm test # run\ngh pr create --head docs-only' | grep -F 'タイトルと本文は日本語'
-hook PreToolUse "$repo" 'echo "#x"; gh issue create -t t' | grep -F 'タイトルと本文は日本語'
-[ -z "$(hook PreToolUse "$repo" 'echo x # git commit -m x')" ]
+[ "$(hook PreToolUse "$repo" 'cd /x#y && git stash' | decision_of)" = deny ]
+[ "$(hook PreToolUse "$repo" 'if true; then git stash; fi' | decision_of)" = deny ]
+[ "$(hook PreToolUse "$repo" $'git status # check\ngit stash' | decision_of)" = deny ]
+[ "$(hook PreToolUse "$repo" 'echo "#x"; git stash' | decision_of)" = deny ]
+[ -z "$(hook PreToolUse "$repo" 'echo x # git stash')" ]
 
-# #197: a git add before the commit in the same command has not run yet at PreToolUse. Its named
-# paths count with the staged ones, so a docs-only add-and-commit stays quiet. An add the hook
-# cannot read (no names, magic pathspec, outside the repository) keeps the nudge.
-add_repo="$tmp_dir/add-repo"
-git init -q --template= -b main "$add_repo"
-mkdir -p "$add_repo/docs" "$add_repo/src"
-echo base > "$add_repo/src/app.sh"
-git -C "$add_repo" add src/app.sh
-git -C "$add_repo" commit -qm 'chore: base'
-echo doc > "$add_repo/docs/x.md"
-echo note > "$add_repo/notes.md"
-echo code >> "$add_repo/src/app.sh"
-# The output is taken first, so a hook that fails fails the test instead of reading as quiet.
-tp_shown() {
-  local out
-  out=$(hook PreToolUse "$1" "$2") || exit 1
-  printf '%s' "$out" | grep -Fq '/aidd:test-perspectives' || { echo "nudge not shown: $2" >&2; exit 1; }
-}
-tp_quiet() {
-  local out
-  out=$(hook PreToolUse "$1" "$2") || exit 1
-  if printf '%s' "$out" | grep -Fq '/aidd:test-perspectives'; then echo "nudge shown: $2" >&2; exit 1; fi
-}
-tp_quiet "$add_repo" 'git add docs/x.md && git commit -m x'
-tp_quiet "$add_repo" 'git add docs/x.md notes.md && git commit -F - <<EOF
-docs: x
-EOF'
-tp_quiet "$add_repo" 'cd docs && git add x.md && git commit -m x'
-tp_quiet "$tmp_dir" "git -C $add_repo add notes.md && git -C $add_repo commit -m x"
-tp_shown "$add_repo" 'git add src/app.sh && git commit -m x'
-tp_shown "$add_repo" 'git add docs/x.md src/app.sh && git commit -m x'
-tp_shown "$add_repo" 'git commit -m x && git add docs/x.md'
-tp_shown "$add_repo" 'git add ../outside.md && git commit -m x'
-tp_shown "$add_repo" 'git add :/docs && git commit -m x'
-# The path is judged after .. and . fold, so docs/../src is code and ./docs is docs.
-tp_shown "$add_repo" 'git add docs/../src/app.sh && git commit -m x'
-tp_quiet "$add_repo" 'git add ./docs/x.md && git commit -m x'
-# A symbolic link is staged as the link: one in src/ pointing into docs/ is code.
-ln -s ../docs/x.md "$add_repo/src/link.sh"
-tp_shown "$add_repo" 'git add src/link.sh && git commit -m x'
-rm "$add_repo/src/link.sh"
-# Outside docs/, a directory or a glob may stage files of any name; inside docs/ it stays docs.
-mkdir -p "$add_repo/bundle.md"
-echo code > "$add_repo/bundle.md/app.sh"
-tp_shown "$add_repo" 'git add bundle.md && git commit -m x'
-tp_shown "$add_repo" "git add '*.md' && git commit -m x"
-tp_quiet "$add_repo" "git add docs/ 'docs/*.md' && git commit -m x"
-rm -r "$add_repo/bundle.md"
-# A path gone from the disk may be a removed directory, whose add stages deleted code; so may a
-# tracked directory replaced by a file of the same name.
-tp_shown "$add_repo" 'git add bundle.md && git commit -m x'
-mkdir -p "$add_repo/kit.md"
-echo code > "$add_repo/kit.md/app.sh"
-git -C "$add_repo" add kit.md/app.sh
-git -C "$add_repo" commit -qm 'chore: kit'
-rm -r "$add_repo/kit.md"
-echo doc > "$add_repo/kit.md"
-tp_shown "$add_repo" 'git add kit.md && git commit -m x'
-rm "$add_repo/kit.md"
-git -C "$add_repo" restore kit.md/app.sh
-# Global git options before add can change how the paths match.
-tp_shown "$add_repo" 'git --icase-pathspecs add notes.md && git commit -m x'
-tp_shown "$add_repo" 'git -c core.ignorecase=true add notes.md && git commit -m x'
-# Options other than those that keep the add to the named paths, abbreviations included.
-printf 'src/app.sh\n' > "$add_repo/paths.txt"
-tp_shown "$add_repo" 'git add --pathspec-from-fi paths.txt && git commit -m x'
-tp_shown "$add_repo" 'git add --al notes.md && git commit -m x'
-tp_quiet "$add_repo" 'git add -v --intent-to-add notes.md && git commit -m x'
-rm "$add_repo/paths.txt"
-# Words the shell may still expand name another path; an add naming nothing may stage anything.
-tp_shown "$add_repo" 'git add "docs/$X" && git commit -m x'
-tp_shown "$add_repo" 'git add docs/$(echo x.md) && git commit -m x'
-tp_shown "$add_repo" 'git add ~/x.md && git commit -m x'
-tp_shown "$add_repo" 'git add docs/{x,y}.md && git commit -m x'
-tp_shown "$add_repo" 'git add -p && git commit -m x'
-# A docs add in another repository says nothing about this repository's commit.
-tp_shown "$tmp_dir" "cd $add_repo && git add docs/x.md && cd $repo && git commit -m x"
-out=$(AIDD_DISABLE_GIT_SAFETY=1 hook PreToolUse "$add_repo" 'git add -A && git commit -m x') || exit 1
-printf '%s' "$out" | grep -Fq '/aidd:test-perspectives'
-# Code already staged is still code, whatever the add names.
-git -C "$add_repo" add src/app.sh
-tp_shown "$add_repo" 'git add docs/x.md && git commit -m x'
-git -C "$add_repo" restore --staged src/app.sh
-# Staged docs alone stay quiet as before; an add naming nothing beside them may stage code.
-git -C "$add_repo" add docs/x.md
-tp_quiet "$add_repo" 'git commit -m x'
-tp_shown "$add_repo" 'git add -p && git commit -m x'
-git -C "$add_repo" restore --staged docs/x.md
-
-# Commands that are not git or gh never start python, even when cwd or transcript_path
-# contains "git" / "gh"; a git on a later line of the command still does.
+# Commands that are not git never start python, even when cwd or transcript_path contains
+# "git" / "gh"; a git on a later line of the command still does.
 fake_bin="$tmp_dir/fake-bin"
 mkdir -p "$fake_bin"
 real_python=$(command -v python3)
@@ -303,12 +82,13 @@ printf '#!/bin/bash\ntouch "%s/python-started"\nexec "%s" "$@"\n' "$tmp_dir" "$r
 chmod +x "$fake_bin/python3"
 fast_path() {
   printf '{"hook_event_name":"PreToolUse","cwd":"/work/git/app","transcript_path":"/home/.claude/gh/t.jsonl","tool_name":"Bash","tool_input":{"command":"%s"}}' "$1" | \
-    PATH="$fake_bin:$PATH" AIDD_TEST_STATE_DIR="$tmp_dir/aidd" bash "$dispatcher"
+    PATH="$fake_bin:$PATH" bash "$dispatcher"
 }
 rm -f "$tmp_dir/python-started"
 [ -z "$(fast_path 'ls -la app')" ]
+[ -z "$(fast_path 'gh issue create --title t')" ]
 [ ! -e "$tmp_dir/python-started" ]
-fast_path 'npm test\ngit commit -m x' | grep -F '/aidd:test-perspectives'
+fast_path 'npm test\ngit stash' | grep -F '"deny"'
 [ -e "$tmp_dir/python-started" ]
 
 # #21 (1): git operations that lose uncommitted work, and staging that names nothing, are denied.
@@ -355,7 +135,7 @@ expect_deny "bash -c 'git stash'" "sh -ec 'git status; git stash'" 'eval git sta
 expect_allow 'chronic git stash' "bash -c 'echo git stash'" 'bash script.sh'
 AIDD_COMMAND_WRAPPERS='chronic,sudo -E' expect_deny 'chronic git stash' 'sudo -E git stash'
 AIDD_DISABLE_GIT_SAFETY=1 expect_allow 'git stash' 'git commit -am msg'
-# Two denials and an injected reminder in one command come back as one JSON reply.
+# Two denials in one command come back as one JSON reply, with nothing but the denial.
 out=$(hook PreToolUse "$repo" 'git stash && git add -A && git commit -m msg')
 [ "$(printf '%s\n' "$out" | json_count)" = 1 ]
 python3 - "$out" <<'PYEOF'
@@ -364,7 +144,7 @@ reply = json.loads(sys.argv[1])["hookSpecificOutput"]
 assert reply["permissionDecision"] == "deny", reply
 assert "git stash" in reply["permissionDecisionReason"], reply
 assert "git add -A" in reply["permissionDecisionReason"], reply
-assert "/aidd:test-perspectives" in reply["additionalContext"], reply
+assert "additionalContext" not in reply, reply
 PYEOF
 
 # #97: a force push to, or a remote delete of, the default branch is denied; the same on a work
@@ -481,227 +261,6 @@ git -C "$pushes" symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/nonex
 expect_push deny "$pushes" 'git push -f origin main' 'git push --delete origin master'
 expect_push allow "$pushes" 'git push -f origin nonexistent' 'git push -f origin trunk'
 
-# #21 (2): a main tree used by another live session warns once per other session.
-shared="$tmp_dir/shared"
-git init -q --template= -b main "$shared"
-git -C "$shared" commit -q --allow-empty -m 'chore: base'
-[ -z "$(hook PreToolUse "$shared" 'git status' session-x)" ]
-out=$(hook PreToolUse "$shared" 'git status' session-y)
-printf '%s\n' "$out" | grep -F "主ツリー $shared"
-printf '%s\n' "$out" | grep -F "$shared/.claude/worktrees/<name>"
-[ "$(printf '%s\n' "$out" | decision_of)" = none ]
-[ -z "$(hook PreToolUse "$shared" 'git log' session-y)" ]
-hook PreToolUse "$shared" 'git log' session-x | grep -F '主ツリー'
-# Once per peer means once while the peer stays active, not once per TTL.
-python3 - "$tmp_dir/aidd/main-tree.json" <<'PYEOF'
-import json, sys, time
-data = json.load(open(sys.argv[1]))
-for key in data["warned"]:
-    data["warned"][key] = time.time() - 31 * 60
-json.dump(data, open(sys.argv[1], "w"))
-PYEOF
-[ -z "$(hook PreToolUse "$shared" 'git log' session-y)" ]
-[ -z "$(hook PreToolUse "$shared" 'git log' session-x)" ]
-# A linked worktree is not the main tree.
-git -C "$shared" worktree add -q "$tmp_dir/shared-wt" -b wt
-[ -z "$(hook PreToolUse "$tmp_dir/shared-wt" 'git status' session-z)" ]
-# Occupancy expires, and the warning can be switched off.
-python3 - "$tmp_dir/aidd/main-tree.json" <<'PYEOF'
-import json, sys
-data = json.load(open(sys.argv[1]))
-for sessions in data["trees"].values():
-    for s in sessions:
-        sessions[s] = 0
-json.dump(data, open(sys.argv[1], "w"))
-PYEOF
-[ -z "$(hook PreToolUse "$shared" 'git status' session-w)" ]
-[ -z "$(AIDD_DISABLE_MAIN_TREE_WARNING=1 hook PreToolUse "$shared" 'git status' session-v)" ]
-AIDD_WORKTREE_DIR=/elsewhere hook PreToolUse "$shared" 'git status' session-u | grep -F '/elsewhere/<name>'
-
-# Shared-state corruption and recording failures never remove the safety verdict.
-python3 - "$dispatcher" "$shared" "$tmp_dir/state-safety" <<'PYEOF'
-import concurrent.futures, fcntl, json, math, os, pathlib, signal, subprocess, sys, time
-
-dispatcher, repo, root = sys.argv[1], sys.argv[2], pathlib.Path(sys.argv[3])
-root.mkdir()
-
-def invoke(state_dir, session="state-safety", command="git reset --hard; git add -A", timeout=3):
-    env = dict(os.environ, AIDD_TEST_STATE_DIR=str(state_dir))
-    for name in ("AIDD_DISABLE_GIT_SAFETY", "AIDD_DISABLE_MAIN_TREE_WARNING", "AIDD_DISABLE_ISSUE_SEARCH_GATE"):
-        env.pop(name, None)
-    payload = json.dumps({"hook_event_name": "PreToolUse", "cwd": repo, "session_id": session,
-                          "tool_name": "Bash", "prompt": "PROMPT_BODY_SENTINEL",
-                          "tool_input": {"command": command + " # COMMAND_BODY_SENTINEL"}})
-    process = subprocess.Popen(["bash", dispatcher], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                               stderr=subprocess.PIPE, text=True, env=env, start_new_session=True)
-    try:
-        out, err = process.communicate(payload, timeout=timeout)
-    except subprocess.TimeoutExpired:
-        os.killpg(process.pid, signal.SIGKILL)
-        process.communicate()
-        raise AssertionError("state lock delayed the safety verdict")
-    assert process.returncode == 0, (process.returncode, err)
-    assert out.strip(), (str(state_dir), "missing safety verdict")
-    result = json.loads(out)["hookSpecificOutput"]
-    assert result.get("permissionDecision") == "deny", result
-    if command.startswith("git reset"):
-        assert "git reset" in result["permissionDecisionReason"], result
-        assert "git add" in result["permissionDecisionReason"], result
-    return result
-
-def read_state(state_dir):
-    data = json.loads((state_dir / "main-tree.json").read_text())
-    assert isinstance(data, dict), data
-    assert isinstance(data["trees"], dict) and isinstance(data["warned"], dict), data
-    for sessions in data["trees"].values():
-        assert isinstance(sessions, dict), sessions
-        assert all(type(t) in (int, float) and math.isfinite(t) and t >= 0 for t in sessions.values()), sessions
-    assert all(type(t) in (int, float) and math.isfinite(t) and t >= 0 for t in data["warned"].values()), data
-    assert "PROMPT_BODY_SENTINEL" not in json.dumps(data), data
-    assert "COMMAND_BODY_SENTINEL" not in json.dumps(data), data
-    assert not (state_dir / "main-tree.json.tmp").exists()
-    return data
-
-now = time.time()
-fixtures = ["{}", "[", "[]", "null", '"text"', "42", "true"]
-fixtures += [json.dumps(value) for value in (
-    {"trees": []}, {"trees": None}, {"trees": {repo: []}},
-    {"warned": ["peer"]}, {"warned": {"bad": []}},
-)]
-fixtures += [json.dumps({"trees": {repo: {"bad": value}}})
-    for value in ("text", None, [], {}, True, -1, float("nan"), float("inf"), 10**400, now + 86400)
-]
-for index, raw in enumerate(fixtures):
-    state_dir = root / str(index)
-    state_dir.mkdir()
-    (state_dir / "main-tree.json").write_text(raw)
-    invoke(state_dir)
-    data = read_state(state_dir)
-    assert "state-safety" in data["trees"][repo], data
-    assert "bad" not in data["trees"][repo], data
-
-peer_dir = root / "valid-peer"
-peer_dir.mkdir()
-(peer_dir / "main-tree.json").write_text(json.dumps({"trees": {repo: {"peer": now, "expired": 0}}, "warned": {}}))
-assert "主ツリー" in invoke(peer_dir).get("additionalContext", "")
-assert "主ツリー" not in invoke(peer_dir).get("additionalContext", "")
-assert "peer" in read_state(peer_dir)["trees"][repo]
-assert "expired" not in read_state(peer_dir)["trees"][repo]
-
-for blocked_name in ("main-tree.json.lock", "main-tree.json.tmp", "main-tree.json"):
-    state_dir = root / ("blocked-" + blocked_name)
-    state_dir.mkdir()
-    (state_dir / blocked_name).mkdir()
-    invoke(state_dir)
-    assert (state_dir / blocked_name).is_dir()
-blocked_dir = root / "not-a-directory"
-blocked_dir.write_text("unchanged")
-invoke(blocked_dir)
-assert blocked_dir.read_text() == "unchanged"
-
-for name, command in (("main-tree.json", "git reset --hard; git add -A"),
-                      ("issue-search.json", "gh issue create --title test")):
-    state_dir = root / ("locked-" + name)
-    state_dir.mkdir()
-    (state_dir / name).write_text("{}")
-    with (state_dir / (name + ".lock")).open("w") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
-        started = time.monotonic()
-        invoke(state_dir, command=command, timeout=2)
-        assert time.monotonic() - started < 2
-        assert (state_dir / name).read_text() == "{}"
-        assert not (state_dir / (name + ".tmp")).exists()
-    invoke(state_dir)
-    assert "state-safety" in read_state(state_dir)["trees"][repo]
-
-parallel_dir = root / "parallel"
-parallel_dir.mkdir()
-(parallel_dir / "main-tree.json").write_text(json.dumps({"trees": {repo: {"peer": time.time()}}, "warned": {}}))
-sessions = ["parallel-" + str(i) for i in range(4)]
-with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
-    results = list(pool.map(lambda session: invoke(parallel_dir, session=session), sessions))
-recorded = {session for session, result in zip(sessions, results) if "主ツリー" in result.get("additionalContext", "")}
-assert recorded, results
-assert recorded <= set(read_state(parallel_dir)["trees"][repo])
-for session in set(sessions) - set(read_state(parallel_dir)["trees"][repo]):
-    invoke(parallel_dir, session=session)
-assert set(sessions) <= set(read_state(parallel_dir)["trees"][repo])
-
-for index, value in enumerate((10**400, float("nan"), float("inf"), True, -1, now + 86400, "text", [], {})):
-    state_dir = root / ("search-time-" + str(index))
-    state_dir.mkdir()
-    (state_dir / "issue-search.json").write_text(json.dumps({"state-safety\towner/repo": value,
-                                                           "other\towner/repo": value}))
-    command = "git reset --hard; git add -A; gh issue create -R owner/repo --title test"
-    result = invoke(state_dir, command=command)
-    assert "gh issue list --search" in result["permissionDecisionReason"], result
-    for event_name, command in (("PostToolUse", "gh issue list -R owner/repo --search test"),
-                                ("PreToolUse", "gh issue create -R owner/repo --title test")):
-        payload = json.dumps({"hook_event_name": event_name, "cwd": repo, "session_id": "state-safety",
-                              "tool_input": {"command": command}})
-        env = dict(os.environ, AIDD_TEST_STATE_DIR=str(state_dir))
-        env.pop("AIDD_DISABLE_ISSUE_SEARCH_GATE", None)
-        result = subprocess.run(["bash", dispatcher], input=payload, capture_output=True, text=True,
-                                timeout=3, env=env)
-        assert result.returncode == 0, result
-        data = json.loads((state_dir / "issue-search.json").read_text())
-        assert set(data) == {"state-safety\towner/repo"}, data
-        assert math.isfinite(data["state-safety\towner/repo"]), data
-        if event_name == "PreToolUse":
-            assert json.loads(result.stdout)["hookSpecificOutput"].get("permissionDecision") != "deny", result
-print("shared-state safety: OK")
-PYEOF
-
-# #21 (3): gh issue create needs this session's gh issue list --search first.
-out=$(hook PreToolUse "$repo" 'gh issue create --title t' session-s1)
-[ "$(printf '%s\n' "$out" | json_count)" = 1 ]
-[ "$(printf '%s\n' "$out" | decision_of)" = deny ]
-printf '%s\n' "$out" | grep -F 'gh issue list --search'
-printf '%s\n' "$out" | grep -F 'タイトルと本文は日本語'
-[ -z "$(hook PostToolUse "$repo" 'gh issue list --search "hook dup"' session-s1)" ]
-[ "$(hook PreToolUse "$repo" 'gh issue create --title t' session-s1 | decision_of)" = none ]
-# Another session's search, or a list without --search, does not count.
-hook PostToolUse "$repo" 'gh issue list --label bug' session-s2
-[ "$(hook PreToolUse "$repo" 'gh issue create --title t' session-s2 | decision_of)" = deny ]
-hook PostToolUse "$repo" 'rtk gh issue list -S dup --state all' session-s3
-[ "$(hook PreToolUse "$repo" 'gh issue create --title t' session-s3 | decision_of)" = none ]
-# A search in the same command is recorded only after this check runs.
-[ "$(hook PreToolUse "$repo" 'gh issue list --search x && gh issue create' session-s4 | decision_of)" = deny ]
-# Searches expire.
-python3 - "$tmp_dir/aidd/issue-search.json" <<'PYEOF'
-import json, sys, time
-data = json.load(open(sys.argv[1]))
-data["session-s1\t"] = time.time() - 31 * 60
-json.dump(data, open(sys.argv[1], "w"))
-PYEOF
-[ "$(hook PreToolUse "$repo" 'gh issue create --title t' session-s1 | decision_of)" = deny ]
-[ "$(AIDD_ISSUE_SEARCH_TTL_MINUTES=60 hook PreToolUse "$repo" 'gh issue create' session-s1 | decision_of)" = none ]
-[ "$(AIDD_DISABLE_ISSUE_SEARCH_GATE=1 hook PreToolUse "$repo" 'gh issue create' session-s9 | decision_of)" = none ]
-# Without a session id there is nothing to match the search against, so it does not deny.
-[ "$(hook PreToolUse "$repo" 'gh issue create' '' | decision_of)" = none ]
-# The search counts only for the repository it searched: -R / --repo (also before the group,
-# where gh accepts it), else the cwd's origin remote.
-repo_a="$tmp_dir/repo-a"
-repo_b="$tmp_dir/repo-b"
-git init -q --template= -b main "$repo_a"
-git init -q --template= -b main "$repo_b"
-git -C "$repo_a" remote add origin git@github.com:Owner/A.git
-git -C "$repo_b" remote add origin https://github.com/owner/b
-hook PostToolUse "$repo_a" 'gh issue list --search dup' session-r1
-[ "$(hook PreToolUse "$repo_a" 'gh issue create -t t' session-r1 | decision_of)" = none ]
-[ "$(hook PreToolUse "$repo_b" 'gh issue create -t t' session-r1 | decision_of)" = deny ]
-[ "$(hook PreToolUse "$repo_b" 'gh issue create -R owner/a -t t' session-r1 | decision_of)" = none ]
-[ "$(hook PreToolUse "$repo_b" 'gh -R github.com/owner/a issue create -t t' session-r1 | decision_of)" = none ]
-hook PostToolUse "$repo_a" 'gh issue list -R owner/zzz --search dup' session-r2
-[ "$(hook PreToolUse "$repo_a" 'gh issue create -t t' session-r2 | decision_of)" = deny ]
-[ "$(hook PreToolUse "$repo_a" 'gh --repo owner/zzz issue create -t t' session-r2 | decision_of)" = none ]
-hook PostToolUse "$repo_b" 'gh --repo=owner/a issue list -S dup' session-r3
-[ "$(hook PreToolUse "$repo_a" 'gh issue create -t t' session-r3 | decision_of)" = none ]
-# A global -R / --repo before the group does not hide gh issue create from the checks.
-[ "$(hook PreToolUse "$repo_a" 'gh -R o/r issue create -t x' session-r4 | decision_of)" = deny ]
-[ "$(hook PreToolUse "$repo_a" 'gh --repo o/r issue create -t x' session-r4 | decision_of)" = deny ]
-hook PreToolUse "$repo_a" 'gh -R o/r pr create -t x' session-r4 | grep -F 'タイトルと本文は日本語'
-
 # Reflux #219: a denial stops the whole Bash command, so when the command joins more than one
 # operation the reason ends with a note that none of them ran. A lone command gets no note.
 whole_note='つないだ他の操作も含めて何も実行されていない'
@@ -715,7 +274,7 @@ print(json.loads(text)["hookSpecificOutput"].get("permissionDecisionReason", "")
 expect_note() {
   local c out
   for c in "$@"; do
-    out=$(hook PreToolUse "$repo_a" "$c" session-n1)
+    out=$(hook PreToolUse "$repo" "$c" session-n1)
     [ "$(printf '%s\n' "$out" | decision_of)" = deny ] || { echo "not denied: $c" >&2; exit 1; }
     [ "$(printf '%s\n' "$out" | reason_of | tail -n 1 | grep -c "$whole_note")" = 1 ] ||
       { echo "no trailing note: $c" >&2; exit 1; }
@@ -724,51 +283,33 @@ expect_note() {
 expect_no_note() {
   local c out
   for c in "$@"; do
-    out=$(hook PreToolUse "$repo_a" "$c" session-n1)
+    out=$(hook PreToolUse "$repo" "$c" session-n1)
     [ "$(printf '%s\n' "$out" | decision_of)" = deny ] || { echo "not denied: $c" >&2; exit 1; }
     if printf '%s\n' "$out" | grep -Fq "$whole_note"; then echo "unexpected note: $c" >&2; exit 1; fi
   done
 }
-expect_note 'printf body > body.md && gh issue create -R owner/repo --title t --body-file body.md' \
+expect_note 'printf body > body.md && git reset --hard' \
   'git status; git reset --hard' 'cd src && git add -A' "$(printf 'git status\ngit stash')" \
   'git stash && git add -A' 'git log | git reset --hard' \
-  "$(printf "cat > body.md <<'EOF'\na && b; c\nEOF\ngh issue create -R owner/repo --title t --body-file body.md")"
-out=$(hook PreToolUse "$repo_a" 'printf body > body.md && gh issue create -R owner/repo --title t --body-file body.md' session-n1)
-printf '%s\n' "$out" | reason_of | grep -F 'gh issue list --search'
-[ "$(printf '%s\n' "$out" | reason_of | grep -c "$whole_note")" = 1 ]
-expect_no_note 'gh issue create -R owner/repo --title t' 'git reset --hard' 'rtk git reset --hard' \
+  "$(printf "cat > body.md <<'EOF'\na && b; c\nEOF\ngit reset --hard")"
+expect_no_note 'git reset --hard' 'rtk git reset --hard' \
   'X=1 git reset --hard' 'git commit -a -m "a && b"' 'git reset --hard # x; y' '(git stash)' \
   "$(printf 'git commit -a -F - <<EOF\nline1 && x; y\nline2\nEOF')" 'git reset --hard;' 'git reset --hard &' \
   'git reset --hard "x'
 # No denial: nothing changes.
-[ -z "$(hook PreToolUse "$repo_a" 'git status && git log' session-n1)" ]
-out=$(hook PreToolUse "$repo_a" 'git status && gh pr create -t x' session-n1)
-[ "$(printf '%s\n' "$out" | decision_of)" = none ]
-if printf '%s\n' "$out" | grep -Fq "$whole_note"; then exit 1; fi
-out=$(hook PostToolUse "$repo_a" 'git status && git reset --hard' session-n1)
-if printf '%s\n' "$out" | grep -Fq "$whole_note"; then exit 1; fi
+[ -z "$(hook PreToolUse "$repo" 'git status && git log' session-n1)" ]
+[ -z "$(hook PreToolUse "$repo" 'git status && gh pr create -t x' session-n1)" ]
+[ -z "$(hook PostToolUse "$repo" 'git status && git reset --hard' session-n1)" ]
 
-# #27: with AIDD_REQUIRED_LABEL_PREFIX set, gh issue create needs a label with that prefix.
-# session-s3 searched above, so only the label check decides here.
-label_hook() { AIDD_REQUIRED_LABEL_PREFIX=priority: hook PreToolUse "$repo" "$1" session-s3; }
-out=$(label_hook 'gh issue create --title t')
-[ "$(printf '%s\n' "$out" | decision_of)" = deny ]
-printf '%s\n' "$out" | grep -F 'priority: で始まるラベルが無い'
-[ "$(label_hook 'gh issue create --label bug' | decision_of)" = deny ]
-[ "$(label_hook 'gh issue create --label priority:P2' | decision_of)" = none ]
-[ "$(label_hook 'gh issue create --label=priority:P3' | decision_of)" = none ]
-[ "$(label_hook 'gh issue create -l bug,priority:P1' | decision_of)" = none ]
-[ "$(label_hook 'gh issue create -l bug -l priority:P1' | decision_of)" = none ]
-# A global -R / --repo before the group does not skip the label check.
-AIDD_DISABLE_ISSUE_SEARCH_GATE=1 label_hook 'gh -R o/r issue create -t x' | grep -F 'priority: で始まるラベルが無い'
-AIDD_DISABLE_ISSUE_SEARCH_GATE=1 label_hook 'gh --repo o/r issue create -t x' | grep -F 'priority: で始まるラベルが無い'
-[ "$(AIDD_DISABLE_ISSUE_SEARCH_GATE=1 label_hook 'gh -R o/r issue create -l priority:P2' | decision_of)" = none ]
-# Unset means off, so repositories without such labels can still file issues.
-[ "$(hook PreToolUse "$repo" 'gh issue create --title t' session-s3 | decision_of)" = none ]
-# Missing search and missing label: both reasons in one denial.
-out=$(AIDD_REQUIRED_LABEL_PREFIX=priority: hook PreToolUse "$repo" 'gh issue create' session-s8)
-[ "$(printf '%s\n' "$out" | json_count)" = 1 ]
-printf '%s\n' "$out" | grep -F 'gh issue list --search' | grep -F 'priority: で始まるラベル'
+# #307: the two denials that send the decision to the user also say what to do in a run with nobody
+# to ask (aidd-autopilot, claude -p): go on without the operation and report the denial.
+unattended='確認できる相手がいない実行では、この操作をせずに続け、拒否されたことを dispatch 元への報告か最終報告に書くこと。'
+for c in 'git reset --hard' 'git checkout -- app.sh' 'git clean -fd'; do
+  hook PreToolUse "$repo" "$c" | reason_of | grep -Fq "$unattended" || { echo "no unattended instruction: $c" >&2; exit 1; }
+done
+for c in 'git push -f origin main' 'git push --delete origin main'; do
+  hook PreToolUse "$pushes" "$c" | reason_of | grep -Fq "$unattended" || { echo "no unattended instruction: $c" >&2; exit 1; }
+done
 
 # write-guard.sh: Write/Edit/NotebookEdit dispatcher. Only files that do not exist yet are checked.
 write_guard="$repo_root/hooks/scripts/write-guard.sh"
@@ -860,10 +401,9 @@ AIDD_UNREADABLE_NAME_PATTERNS='*.draft:*.tmp' run_write_guard Write file_path "$
 python3 - "$repo_root/hooks/hooks.json" <<'PYEOF'
 import json, sys
 hooks = json.load(open(sys.argv[1]))["hooks"]
+assert list(hooks) == ["PreToolUse"], list(hooks)
 pre = [e["matcher"] for e in hooks["PreToolUse"]]
 assert pre == ["Bash", "Write|Edit|NotebookEdit"], pre
-post = [e["matcher"] for e in hooks["PostToolUse"]]
-assert post == ["Bash"], post
 PYEOF
 
 # Wired as one handler for all three tools, filtered in the script rather than by `if`
@@ -878,8 +418,6 @@ assert len(entries) == 1, entries
 assert entries[0]["matcher"] == "Write|Edit|NotebookEdit", entries[0]
 assert all("if" not in h for h in entries[0]["hooks"]), entries[0]
 PYEOF
-
-decision_of() { python3 -c 'import json,sys; print(json.load(sys.stdin)["hookSpecificOutput"].get("permissionDecision", "none"))'; }
 
 # The working directory is off sys.path (python3 -I), so a same-named json.py in the project is
 # never imported.
@@ -901,13 +439,12 @@ import json, sys
 print(json.dumps({"hook_event_name": "PreToolUse", "cwd": sys.argv[1], "session_id": "s",
                   "tool_name": "Bash", "tool_input": {"command": "git add -A"}}))
 ' "$import_decoy")
-out=$(cd "$import_decoy" && printf '%s' "$import_payload" | AIDD_TEST_STATE_DIR="$tmp_dir/aidd" bash "$dispatcher")
+out=$(cd "$import_decoy" && printf '%s' "$import_payload" | bash "$dispatcher")
 [ ! -e "$tmp_dir/import-decoy-marker" ]
 [ "$(printf '%s' "$out" | decision_of)" = deny ]
 
-# #181: a lone surrogate (JSON.stringify writes one as \ud800) must not lose a computed verdict. The children read it as Node does (U+FFFD), and a lone
-# surrogate from elsewhere (an undecodable environment value) is escaped on output. A correct verdict,
-# including no output, is not counted as a skip.
+# #181: a lone surrogate (JSON.stringify writes one as \ud800) must not lose a computed verdict. The
+# children read it as Node does (U+FFFD). A correct verdict, including no output, is not counted as a skip.
 python3 - "$write_guard" "$dispatcher" "$repo" "$tmp_dir/surrogate" <<'PYEOF'
 import json, os, subprocess, sys
 from pathlib import Path
@@ -921,8 +458,8 @@ lone = "\ud800"
 base_env = {k: v for k, v in os.environ.items() if not k.startswith("AIDD_")}
 
 
-def run(argv, event, state, **extra):
-    env = dict(base_env, AIDD_TEST_STATE_DIR=str(state), **extra)
+def run(argv, event, **extra):
+    env = dict(base_env, **extra)
     # json.dumps escapes the lone surrogate as \ud800, as JSON.stringify does.
     result = subprocess.run(argv, input=json.dumps(event).encode("ascii"), capture_output=True, env=env, timeout=30)
     assert result.returncode == 0, result
@@ -942,35 +479,29 @@ def write_event(path):
     return {"hook_event_name": "PreToolUse", "tool_name": "Write", "cwd": str(project), "tool_input": {"file_path": str(path)}}
 
 
-direct = root / "direct-state"
 # write-guard, direct
-s = specific(run(["bash", guard], write_event(project / f".env.{lone}"), direct))
+s = specific(run(["bash", guard], write_event(project / f".env.{lone}")))
 assert s["permissionDecision"] == "deny" and ".env.�" in s["permissionDecisionReason"], s
 # The file Node would write (U+FFFD) already exists, so it is an edit, not a new file.
-assert run(["bash", guard], write_event(project / f"a{lone}.draft"), direct, AIDD_UNREADABLE_NAME_PATTERNS="*.draft") == ""
+assert run(["bash", guard], write_event(project / f"a{lone}.draft"), AIDD_UNREADABLE_NAME_PATTERNS="*.draft") == ""
 # A relative path is based on the cwd Node uses (U+FFFD), where the file already exists.
 (project / "d�").mkdir()
 (project / "d�/x.draft").write_text("x")
 event = dict(write_event("x.draft"), cwd=str(project / f"d{lone}"))
-assert run(["bash", guard], event, direct, AIDD_UNREADABLE_NAME_PATTERNS="*.draft") == ""
+assert run(["bash", guard], event, AIDD_UNREADABLE_NAME_PATTERNS="*.draft") == ""
 # tool-reminder, direct
-s = specific(run(["bash", dispatcher], bash_event(f"git reset --hard # {lone}"), direct))
+s = specific(run(["bash", dispatcher], bash_event(f"git reset --hard # {lone}")))
 assert s["permissionDecision"] == "deny", s
-s = specific(run(["bash", dispatcher], bash_event(f"gh issue create -R o/r{lone} --title t"), direct))
-assert s["permissionDecision"] == "deny" and "o/r�" in s["permissionDecisionReason"], s
-s = specific(run(["bash", dispatcher], bash_event(f"git -C {repo}/{lone} commit -a -m x"), direct))
+s = specific(run(["bash", dispatcher], bash_event(f"git -C {repo}/{lone} commit -a -m x")))
 assert s["permissionDecision"] == "deny" and "git commit -a" in s["permissionDecisionReason"], s
-s = specific(run(["bash", dispatcher], bash_event("gh issue create -R o/r --title t"), direct,
-                 AIDD_REQUIRED_LABEL_PREFIX="p\udcff"))
-assert s["permissionDecision"] == "deny" and "p\udcff" in s["permissionDecisionReason"], s
 # Paths that exist only as U+FFFD: git checkout <path> discards only when the path exists on disk,
 # and the cwd (a repository named with U+FFFD) must be the one the checks run in.
 for name in ("crepo", "r�"):
     subprocess.run(["git", "init", "-q", str(root / name)], check=True)
 (root / "crepo/f�").write_text("x")
-s = specific(run(["bash", dispatcher], bash_event(f"git checkout f{lone}", str(root / "crepo")), direct))
+s = specific(run(["bash", dispatcher], bash_event(f"git checkout f{lone}", str(root / "crepo"))))
 assert s.get("permissionDecision") == "deny" and "git checkout <path>" in s["permissionDecisionReason"], s
-s = specific(run(["bash", dispatcher], bash_event("git commit -a -m x", str(root / f"r{lone}")), direct))
+s = specific(run(["bash", dispatcher], bash_event("git commit -a -m x", str(root / f"r{lone}"))))
 assert s["permissionDecision"] == "deny" and "git commit -a" in s["permissionDecisionReason"], s
 
 print("lone surrogate cases: OK")
@@ -1017,8 +548,8 @@ def find_locale():
 locale_env = find_locale()
 
 
-def run(argv, event, state):
-    env = dict(locale_env, AIDD_TEST_STATE_DIR=str(state))
+def run(argv, event):
+    env = dict(locale_env)
     # json.dumps escapes a lone surrogate as \ud800, as JSON.stringify does.
     result = subprocess.run(argv, input=json.dumps(event).encode("ascii"), capture_output=True, env=env, timeout=30)
     assert result.returncode == 0, result
@@ -1051,8 +582,7 @@ cases = (
     ("direct-reset", dispatcher, reset, None),
 )
 for case, argv, event, expected in cases:
-    state = root / case
-    reason = deny_reason(run(argv, event, state))
+    reason = deny_reason(run(argv, event))
     assert (expected in reason) if expected else is_japanese(reason), (case, reason)
 print("non-UTF-8 stdout cases: OK")
 PYEOF
@@ -1154,7 +684,7 @@ failing_hook() {  # failing_hook MODE CWD COMMAND
 import json, sys
 print(json.dumps({"hook_event_name": "PreToolUse", "cwd": sys.argv[1], "session_id": "s",
                   "tool_name": "Bash", "tool_input": {"command": sys.argv[2]}}))
-' "$1" "$2" | PATH="$failing_bin:$PATH" AIDD_FAIL="$mode" AIDD_TEST_STATE_DIR="$tmp_dir/aidd" bash "$dispatcher"
+' "$1" "$2" | PATH="$failing_bin:$PATH" AIDD_FAIL="$mode" bash "$dispatcher"
 }
 # The wrapper passes everything through when nothing is set to fail.
 [ "$(failing_hook none "$list_repo" 'git commit -m x' | decision_of)" = none ]

@@ -6,7 +6,7 @@ AI駆使のための実行可能資産 + 知見。Claude Code プラグインと
 
 aidd は設計・レビュー・ADR・運用強制 (hook) を担う。実装フェーズ (brainstorming・TDD・デバッグ・計画立案) は持たず superpowers に委ねる ([棲み分け原則](docs/tips/superpowers-usage.md))。`/aidd:issue-implement` も、着手・レーン・レビュー追加・完了の判断の間で superpowers の skill を順に呼ぶ入口である。
 
-- **superpowers (必須)**: `plugin.json` の `dependencies` で宣言しており、`/plugin install aidd@aidd` 時に自動導入・有効化される (Claude Code v2.1.110+)。古いバージョンでは session-start hook が未導入を検知して警告する (ブロックはしない。検知はベストエフォート)
+- **superpowers (必須)**: `plugin.json` の `dependencies` で宣言しており、`/plugin install aidd@aidd` 時に自動導入・有効化される (Claude Code v2.1.110+)
 - **pr-review-toolkit (推奨)**: aidd:reviewer は成果物単体の検収用で、PR全体の多観点レビュー (スタイル・テストカバレッジ・サイレント障害・型設計など) は pr-review-toolkit の担当。無くても aidd は動くが、PRレビューの網羅性が下がる
 
 関連ツールとの棲み分け (aidd は重複資産を作らない):
@@ -32,8 +32,8 @@ aidd は設計・レビュー・ADR・運用強制 (hook) を担う。実装フ�
 
 ### 前提環境
 
-- OS: macOS / Linux (`tool-reminder.sh` が `fcntl` を使うため Windows 非対応)
-- 必須コマンド: `bash`, `python3`, `git`。`gh` は PR/issue 関連の hooks・skills が対象とする操作で使用
+- OS: macOS / Linux (Windows での hooks の動作は未確認)
+- 必須コマンド: `bash`, `python3`, `git`。`gh` は PR/issue 関連の skills が対象とする操作で使用
 - 利用側のディレクトリ規約 (`docs/design/`・`docs/adr/`・`.aidd/` など) は [利用側プロジェクトの設定](docs/guides/project-setup.md#ディレクトリ規約)
 
 ### 個人で使う
@@ -80,7 +80,7 @@ GitHub の ruleset・aidd の hook・雛形の `permissions.ask` の分担と、
 
 ### Skills (利用者が呼ぶ。モデルからは自動起動しない)
 
-フラグ・条件分岐・処理の詳細は各 SKILL.md にある。`test-perspectives`・`design-doc`・`design-review` は、モデルが許可なしで起動できる。`issue-implement` と hook の案内がこの3つを使うよう指示しており、非対話のホストでも動かす必要があるため (#196)。
+フラグ・条件分岐・処理の詳細は各 SKILL.md にある。`test-perspectives`・`design-doc`・`design-review` は、モデルが許可なしで起動できる。`issue-implement` がこの3つを使うよう指示しており、非対話のホストでも動かす必要があるため (#196)。
 
 | Skill | 用途 | 呼び方 |
 |---|---|---|
@@ -114,13 +114,12 @@ GitHub の ruleset・aidd の hook・雛形の `permissions.ask` の分担と、
 
 | スクリプト | 動作 |
 |---------|------|
-| [`session-start.sh`](hooks/scripts/session-start.sh) | SessionStart で資産の使いどころと不明点の確認指示を注入し、superpowers 未導入を知らせる |
-| [`tool-reminder.sh`](hooks/scripts/tool-reminder.sh) | Bash の git / gh を1本で判定し、作業を失う git 操作・指名しないステージ・既定ブランチへの force push と削除・重複検索なしの `gh issue create`・ホームディレクトリのパスを含むコミット・aidd が書く文書にローカルの一時パスを含むコミットなどを拒否し、テスト観点・日本語などを通知する |
+| [`tool-reminder.sh`](hooks/scripts/tool-reminder.sh) | Bash の git を1本で判定し、作業を失う git 操作・指名しないステージ・既定ブランチへの force push と削除・ホームディレクトリのパスを含むコミット・aidd が書く文書にローカルの一時パスを含むコミットを拒否する (拒否だけで、通知はしない) |
 | [`write-guard.sh`](hooks/scripts/write-guard.sh) | 新規ファイルのうち sandbox で読めなくなる名前を拒否する |
 
 #### Hooks の書き込み先と無効化
 
-書き込み先 (`~/.claude/aidd/` 配下のみ、外部送信なし)・状態ファイル・環境変数による無効化は [hooks-operations.md の同名の節](docs/guides/hooks-operations.md#hooks-の書き込み先と無効化) に移した。
+hooks はファイルに書き込まず、外部送信もしない。環境変数による無効化は [hooks-operations.md の同名の節](docs/guides/hooks-operations.md#hooks-の書き込み先と無効化) に移した。
 
 ### Templates (設定雛形)
 
@@ -151,7 +150,7 @@ GitHub の ruleset・aidd の hook・雛形の `permissions.ask` の分担と、
 
 ## 依存プラグインの互換方針
 
-- **superpowers (必須)**: `plugin.json` の `dependencies` で `superpowers@superpowers-marketplace` を宣言しており、インストール・有効化時に自動解決される (Claude Code v2.1.110+)。古いバージョン向けのフォールバックとして `session-start.sh` が `~/.claude/plugins/installed_plugins.json` の `superpowers@` エントリで導入有無を検知する (ベストエフォート、非ブロック)。`docs/tips/superpowers-usage.md` が superpowers のスキル名を参照するため、superpowers 側の破壊的変更 (スキル改名・削除) で連携が壊れても aidd 自体の commands / agents / hooks は動作する
+- **superpowers (必須)**: `plugin.json` の `dependencies` で `superpowers@superpowers-marketplace` を宣言しており、インストール・有効化時に自動解決される (Claude Code v2.1.110+)。`docs/tips/superpowers-usage.md` が superpowers のスキル名を参照するため、superpowers 側の破壊的変更 (スキル改名・削除) で連携が壊れても aidd 自体の commands / agents / hooks は動作する
 - **pr-review-toolkit (推奨)**: 連携点は `/aidd:issue-implement` の条件付きレビュー (silent-failure-hunter) だけで、未導入なら `aidd:reviewer` のエラーハンドリング観点で代える。未導入でも aidd の全機能が動作し、PRレビューの網羅性だけが下がる
 
 ## 運用ルール

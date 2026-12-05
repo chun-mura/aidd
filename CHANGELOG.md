@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.141.0 (2026-12-05)
+
+- hook は拒否だけにした (#339)。`session-start.sh` (と SessionStart の配線)、`tool-reminder.sh` の助言 (test-perspectives・日本語・push 後の PR 同期・主ツリーの共有) と PostToolUse の配線、`gh issue create` 前の検索ゲート、必須ラベルのゲート (`AIDD_REQUIRED_LABEL_PREFIX`)、状態ファイル (`~/.claude/aidd/main-tree.json`・`issue-search.json`) と関係する環境変数を削除した。残した拒否の条件と結果は変えていない。`hooks.json` のエントリが変わるので `/hooks` で信頼し直す
+- 作業を捨てる操作と既定ブランチへの force push の拒否文に、確認できる相手がいない実行ではその操作をせずに続け、拒否を報告する指示を足した (#307)
+
 ## 0.140.0 (2026-12-05)
 
 - `docs/guides/project-setup.md` に、Issue のラベルから claude-code-action で `/aidd:issue-implement` を動かす workflow の例と制約を足した。aidd-autopilot はこれに置き換えて退役した (#344)

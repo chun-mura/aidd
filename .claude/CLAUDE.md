@@ -22,11 +22,10 @@ npm install -g @anthropic-ai/claude-code       # install the claude CLI
 claude plugin validate . --strict              # validates .claude-plugin/marketplace.json + plugin.json
 ```
 
-The separate `contract-tests` job runs all five scripts below on both `ubuntu-latest` and `macos-latest`
-with Python 3.12. Its OS × script matrix reports 10 independent results, has a 10-minute limit per job,
+The separate `contract-tests` job runs all four scripts below on both `ubuntu-latest` and `macos-latest`
+with Python 3.12. Its OS × script matrix reports 8 independent results, has a 10-minute limit per job,
 and uses `fail-fast: false` so a failed test does not cancel the other combinations. A script's nonzero
-exit fails its job. Each job uses a fresh temporary root for HOME, TMPDIR, CLAUDE_CONFIG_DIR and
-AIDD_TEST_STATE_DIR, unsets CLAUDE_PROJECT_DIR, ignores global/system Git configuration, and removes
+exit fails its job. Each job uses a fresh temporary root for HOME, TMPDIR and CLAUDE_CONFIG_DIR, unsets CLAUDE_PROJECT_DIR, ignores global/system Git configuration, and removes
 only its own root on exit. Tests need Bash, Python, Git and standard Unix tools; they use fake hook
 events, throwaway repositories/settings and their own child processes, without invoking a
 model CLI or writing to GitHub.
@@ -39,22 +38,21 @@ bash tests/command-contract-test.sh      # grep-asserts exact phrases exist in s
 bash tests/hook-contract-test.sh         # feeds fake hook-event JSON into hooks/scripts/*.sh via stdin, asserts output
 bash tests/redundancy-contract-test.sh   # asserts removed assets stay removed and de-duplication boundaries hold
 bash tests/consumer-path-leak-test.sh   # throwaway consumer repo: files under .aidd/ and aidd docs with a local path are denied by tool-reminder.sh; <USER>/~ pass; templates/check-local-paths.sh catches a committed one
-bash tests/session-start-test.sh         # asserts session-start.sh injects its short nudges and honors the opt-out
 ```
 
-For local runs, isolate HOME, CLAUDE_CONFIG_DIR and AIDD_TEST_STATE_DIR as CI does; unset
+For local runs, isolate HOME, TMPDIR and CLAUDE_CONFIG_DIR as CI does; unset
 CLAUDE_PROJECT_DIR and ignore global/system Git configuration. Never point tests at another session's
 state. On macOS, bare `mktemp -d` may ignore TMPDIR and use `/var/folders`; if the sandbox disallows that
 directory, use an allowed execution environment rather than treating the sandbox restriction as a test failure.
 
 These are **not** a general-purpose test framework — some grep for literal strings that must appear in specific
-prompt files; `hook-contract`, `consumer-path-leak` and `session-start` execute the scripts. If you edit
+prompt files; `hook-contract` and `consumer-path-leak` execute the scripts. If you edit
 `skills/design-review/SKILL.md`, `agents/reviewer.md`, `agents/refuter.md`, `skills/adr/SKILL.md`,
 `skills/issue-implement/SKILL.md`, `skills/design-doc/SKILL.md`, `skills/test-perspectives/SKILL.md`, `skills/issue-split/SKILL.md`,
 `templates/design-perspectives.md.template`,
 `templates/CLAUDE.md.template`, `templates/check-local-paths.sh` (also run by `consumer-path-leak-test.sh`), `hooks/hooks.json`, `hooks/scripts/*.sh`,
 or any command/skill/agent frontmatter, run the matching test script — a wording
-change can silently break the contract. CI runs these five scripts automatically; still run the matching
+change can silently break the contract. CI runs these four scripts automatically; still run the matching
 tests locally before committing. When adding a test script, update the workflow matrix and this list together.
 
 `claude plugin validate . --strict` requires the `claude` CLI on PATH (`npm install -g @anthropic-ai/claude-code`
@@ -72,8 +70,7 @@ the skill's `name:` frontmatter.
 - Auto-trigger skills (`adr-recall` and the others) keep auto-start; do not give them
   `disable-model-invocation`.
 - One exception: `test-perspectives`, `design-doc` and `design-review` have no
-  `disable-model-invocation` and no gate. `issue-implement` and the
-  `session-start.sh` / `tool-reminder.sh` nudges tell the model to run them, and a gate's `ask`
+  `disable-model-invocation` and no gate. `issue-implement` tells the model to run them, and a gate's `ask`
   acts as a deny under `claude -p`, so a gate would keep non-interactive hosts stuck (#196). They only
   create new files (design-review writes nothing), so the reason other skills stay user-only — not
   letting the model start edits to existing canonical text on its own — does not apply. Their
@@ -94,32 +91,21 @@ the skill's `name:` frontmatter.
   frontmatter matching the situation. They hold *reusable* judgment logic that would otherwise be
   duplicated across commands.
 - **Hooks** (`hooks/hooks.json` + `hooks/scripts/*.sh`) are the only assets with actual enforcement power —
-  everything else is advisory text a model can ignore. `hooks.json` wires 4 entries across 3 events to 3 scripts:
-  - `session-start.sh` (SessionStart): injects a one-time short nudge and detects missing `superpowers` plugin
-  - `tool-reminder.sh` (PreToolUse + PostToolUse, matcher `Bash`): the single Bash dispatcher.
-    It splits the command (quotes, `&&`/`;`, comments, control keywords, `cd`, `git -C`, wrappers incl. `xargs`,
-    `sh -c`/`bash -c`/`eval` strings, git aliases), collects every
-    matching check, and emits one JSON: the original nudges (test-perspectives, Japanese PR/issue text, post-push
-    PR sync; the Japanese nudge stays quiet only when every given `--title`/`--body`/`--body-file`/heredoc body
-    holds kana or kanji, and it reads a body file — a regular file, the first 64 KiB, at most 3, 1 s in all —
-    only when the run has no denial, so a hanging read cannot drop a denial), denial of work-losing git operations and unnamed
-    staging, denial of a force push to / remote delete of the default branch (the remote's `HEAD` if it
-    exists, plus `main`/`master` always; a destination with `$`/backquote is denied; work-branch force pushes pass), main-tree sharing warning, search-before-`gh issue create` gate, optional required-label gate, one listing of the files a commit can take
-    (`git commit`, the `--continue` of cherry-pick/revert/merge/rebase/am, `git am <patch>`; staged files and those the
-    same command's `git add`/`git commit -a`/paths will stage, read in full, links by their target text, submodules
-    skipped) feeding a deny of the hook user's own home path in any file (`$HOME`, its
-    realpath, or Claude Code's temp dir form with `/` and `.` as `-`; skipped when HOME is `/` or one level deep) and of
-    local temp paths / any `/Users/<name>` in the files aidd writes (`.aidd/`, `docs/design|adr|test-perspectives|requirements/`);
-    reasons give file:line only; fails closed, with a reason naming the cause, on a directory or path it cannot expand
-    (`$`, backquote, `~user`, braces), a separately named repository/index (`--git-dir`, `GIT_DIR` and the like set for
-    the command), arguments it cannot see (`xargs`, `git am` from stdin), interactive staging, a git failure or 20 s). A denial of a command that joins more
-    than one operation ends with a note that none of them ran (reflux #219). Commands without a `git`/`gh` word exit
-    before python starts. Don't split it back out without checking `docs/superpowers/specs/2026-07-18-token-optimization-design.md`
-  - `write-guard.sh` (PreToolUse, matcher `Write|Edit|NotebookEdit`): acts only on files that don't exist yet —
+  everything else is advisory text a model can ignore. They only deny; they inject no context and write no
+  files. `hooks.json` wires 2 PreToolUse entries to 2 scripts:
+  - `tool-reminder.sh` (matcher `Bash`): the single Bash dispatcher. It splits the command (quotes, `&&`/`;`,
+    comments, control keywords, `cd`, `git -C`, wrappers incl. `xargs`, `sh -c`/`bash -c`/`eval` strings, git
+    aliases) and emits one JSON with every denial: work-losing git operations and unnamed staging; a force push to /
+    remote delete of the default branch (the remote's `HEAD` if it exists, plus `main`/`master` always; a destination
+    with `$`/backquote is denied; work-branch force pushes pass); and a `git commit` (incl. the `--continue` of
+    cherry-pick/revert/merge/rebase/am and `git am <patch>`) whose files hold the hook user's own home path, or local
+    temp paths / any `/Users/<name>` in the files aidd writes (`.aidd/`, `docs/design|adr|test-perspectives|requirements/`).
+    The commit check fails closed on anything it cannot list or expand. A denial of a command that joins more than one
+    operation ends with a note that none of them ran (reflux #219). Commands without a `git` word exit before python starts.
+  - `write-guard.sh` (matcher `Write|Edit|NotebookEdit`): acts only on files that don't exist yet —
     denies names the sandbox usually can't read back
-  `tool-reminder.sh` and `write-guard.sh` resolve paths from the hook input's `cwd`, not `CLAUDE_PROJECT_DIR` (which
-  stays on the main checkout inside a worktree); `session-start.sh` uses `${CLAUDE_PROJECT_DIR:-$PWD}`.
-  All hook writes are confined to `~/.claude/aidd/` — no network calls, no writes elsewhere.
+  Both resolve paths from the hook input's `cwd`, not `CLAUDE_PROJECT_DIR` (which stays on the main checkout
+  inside a worktree).
 - **Templates** (`templates/*.template`) are copied into a *consumer* project (e.g.
   `.aidd/design-perspectives.md.template` → consumer's `.aidd/design-perspectives.md`), not used in this repo
   directly, except that `tests/redundancy-contract-test.sh` asserts invariants about their content (e.g. no
@@ -161,9 +147,7 @@ This is the most structurally complex asset — read the file itself before modi
 on `/plugin install aidd@aidd`, requires Claude Code v2.1.110+). The split of responsibility (see
 `docs/tips/superpowers-usage.md` and README's scope-boundary bullets) is: **aidd owns design/review/ADR/process
 enforcement; superpowers owns implementation-phase skills** (brainstorming, TDD, debugging, plan-writing). Do not
-duplicate superpowers skills here — if a superpowers skill is renamed/removed upstream, `session-start.sh`'s
-best-effort detection (checking `~/.claude/plugins/installed_plugins.json` for a `superpowers@` entry, non-blocking)
-is the only fallback.
+duplicate superpowers skills here.
 
 ## Design docs
 
