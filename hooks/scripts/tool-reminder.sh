@@ -15,7 +15,7 @@ if [[ $input =~ $command_pattern ]]; then
   [[ ${BASH_REMATCH[1]} =~ $word_pattern ]] || exit 0
 fi
 
-# The payload stays on stdin (a command can exceed ARG_MAX, see usage-log.sh).
+# The payload stays on stdin (a command can exceed ARG_MAX).
 PY_CODE=$(cat <<'PYEOF'
 import fcntl, fnmatch, glob, json, os, re, shlex, stat, subprocess, sys, time
 
@@ -35,7 +35,6 @@ command = re.sub("[\ud800-\udfff]", "\ufffd", command)
 if isinstance(base_dir, str):
     base_dir = re.sub("[\ud800-\udfff]", "\ufffd", base_dir)
 env = os.environ
-LEARNINGS_SCRIPT = sys.argv[1] if len(sys.argv) > 1 else ""
 
 denials = []
 contexts = []
@@ -971,18 +970,17 @@ def require_label(args):
             f"--label {prefix}... を付けて起票すること (最上位はユーザーに確認してから付ける)。")
 
 
-# --- files a commit takes: the learnings ledger, home paths and local temp paths -------------
-# One listing of every file a commit in this command can take feeds every check: the ledger
-# (docs/superpowers/specs/2026-11-22-learnings-ledger-design.md), this machine's home path in any
-# file (#254), and in the files aidd writes, local temp paths and any user's home (#255).
+# --- files a commit takes: home paths and local temp paths --------------------------------------
+# One listing of every file a commit in this command can take feeds every check: this machine's
+# home path in any file (#254), and in the files aidd writes, local temp paths and any user's
+# home (#255).
 # Whatever cannot be listed or read in time is denied, never passed.
 #
 # Commits are made by git commit, by the --continue of cherry-pick / revert / merge / rebase / am
 # (they commit the index), and by git am from patch files. Starting cherry-pick / revert / merge /
 # rebase is not judged: git refuses a dirty index, and the commits they replay were checked when
 # they were made. A git alias is expanded first, and sh -c / eval strings are parsed as commands.
-LEDGER_DIR = ".aidd/learnings"
-COMMIT_CHECKS = "コミットに入るファイルの検査 (ホームディレクトリやローカルの一時ディレクトリのパス・知見の台帳)"
+COMMIT_CHECKS = "コミットに入るファイルの検査 (ホームディレクトリやローカルの一時ディレクトリのパス)"
 # #260: the hook reads the command without running it, so a directory built from $VAR, $(...),
 # backquotes, ~user, globs or braces is not the one git will use; listing it would fail with a
 # reason that hides the cause. Fail-closed is kept: passing only these would open git -C "$HOME/..".
@@ -1013,20 +1011,12 @@ COMMIT_UNLISTED = ("aidd: コミットに入るファイルを git で列挙で�
                    "git status で git が動くか、git add / git commit に渡したパスが正しいかを確かめること。")
 COMMIT_FAILED = ("aidd: " + COMMIT_CHECKS + "が途中で失敗したか時間内に終わらなかったため git commit を拒否した (検査せずに通さない)。"
                  "git diff --cached で、コミットに入るファイルを確かめ、コミットを小さく分けること。")
-LEDGER_DENY = ("aidd: 知見の台帳 (.aidd/learnings/) のファイルが検査 (scripts/learnings.py) に通らないため git commit を拒否した。"
-               "伏せ字にせず該当する記述を書き直してステージし直すか、git restore --staged <file> で外すこと。")
-LEDGER_UNCHECKED = ("aidd: 知見の台帳 (.aidd/learnings/) のファイルを含むコミットだが、検査スクリプト scripts/learnings.py を"
-                    "読み込めないため拒否した (検査せずに通さない)。aidd の導入を /aidd:doctor で確かめること。")
-LEDGER_FAILED = ("aidd: 知見の台帳 (.aidd/learnings/) の検査が途中で失敗したため git commit を拒否した (検査せずに通さない)。"
-                 "git diff --cached --name-only -- .aidd/learnings/ で対象を確かめ、python3 -I <aidd>/scripts/learnings.py check <file> を実行すること。")
-LEDGER_PATCH = ("aidd: git am のパッチが知見の台帳 (.aidd/learnings/) のファイルを変えるため拒否した (パッチの中の台帳は検査できない)。"
-                "台帳のファイルはパッチを使わずに書いてステージし、git commit すること。")
 HOME_DENY = ("aidd: コミットに入るファイルに、このマシンのホームディレクトリのパス (ユーザー名を含む) があるため git commit を拒否した。"
              "公開リポジトリではユーザー名が公開される。該当する行を ~・<USER>・リポジトリからの相対パスに書き換えてステージし直すこと。")
 # #255: aidd writes these into consumer repositories (design-doc, adr, test-perspectives, reqd's
 # requirements, run records). A local path there tells nothing to a reader and publishes the
-# machine's layout and user names. Not learnings.py's absolute-path rule: design docs cite routes
-# (/api/v1/users) and system paths (/usr/bin/env) that it rejects.
+# machine's layout and user names. Only local paths count: design docs cite routes (/api/v1/users)
+# and system paths (/usr/bin/env).
 LOCAL_TARGETS = (".aidd/", "docs/design/", "docs/adr/", "docs/test-perspectives/", "docs/requirements/")
 # macOS temp dirs, Claude Code's temp dir, and any user's macOS / Windows home (also with a JSON
 # escaped backslash). A name character must follow Users, so <USER>, $USER and ~ pass; case matters
@@ -1098,25 +1088,12 @@ def commit_call(argv, parsed):
 
 
 def git_bytes(directory, *args, timeout=10):
-    """git output as bytes, untouched (no strip, no decoding): ledger files are checked byte for byte."""
+    """git output as bytes, untouched (no strip, no decoding): files are checked byte for byte."""
     try:
         result = subprocess.run(["git", "-C", directory, *args], capture_output=True, timeout=timeout)
     except Exception:
         return None
     return result.stdout if result.returncode == 0 else None
-
-
-def load_learnings():
-    try:
-        import importlib.util
-        sys.dont_write_bytecode = True  # no __pycache__ in the plugin: hooks write only under ~/.claude/aidd/
-        spec = importlib.util.spec_from_file_location("aidd_learnings", LEARNINGS_SCRIPT)
-        module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(module)
-        needed = ("check_document", "display_name")
-        return module if all(callable(getattr(module, n, None)) for n in needed) else None
-    except Exception:
-        return None
 
 
 def home_pattern():
@@ -1298,46 +1275,6 @@ def deny_hits(reason, hits):
         add(denials, reason + "\n" + "\n".join(hits[:LIST_LIMIT]) + more)
 
 
-LEDGER_MODULE = []  # loaded once, on the first ledger file
-
-
-def check_ledger(top, entries, blobs, deadline):
-    """The staged version and the working-tree version of a ledger file are both checked: either
-    may be what the commit takes."""
-    documents = []
-    for name, where in entries:
-        if not name.startswith(LEDGER_DIR + "/"):
-            continue
-        if where == "staged":
-            documents.append((name, where, staged_bytes(top, name, blobs, deadline)))
-            continue
-        path = os.path.join(top, name)
-        if os.path.isdir(path):
-            continue
-        try:
-            with open(path, "rb") as f:
-                documents.append((name, where, f.read(8192)))
-        except FileNotFoundError:
-            continue  # staging a deletion leaks nothing
-        except OSError:
-            documents.append((name, where, None))
-    if not documents:
-        return
-    if not LEDGER_MODULE:
-        LEDGER_MODULE.append(load_learnings())
-    module = LEDGER_MODULE[0]
-    if not module:
-        add(denials, LEDGER_UNCHECKED)
-        return
-    problems = []
-    for name, where, raw in documents:
-        errors = module.check_document(name, raw) if raw is not None else ["could not read the file"]
-        if errors:
-            problems.append(f"{module.display_name(name)} ({where}): " + "; ".join(errors))
-    if problems:
-        add(denials, LEDGER_DENY + "\n" + "\n".join(problems))
-
-
 def check_paths(top, entries, blobs, deadline):
     """Every file the commit can take is read in full. A symbolic link is checked by its target
     text, which is what git stores; submodules and directories are skipped. Reasons name
@@ -1384,8 +1321,6 @@ def check_patches(call, deadline):
             continue  # git am fails on it and commits nothing
         except OSError:
             raise CommitCheckFailed("unreadable patch")
-        if re.search(rb"^(?:\+\+\+|---) (?:[ab]/)?" + re.escape(LEDGER_DIR.encode()) + rb"/", data, re.M):
-            add(denials, LEDGER_PATCH)
         found = path_pattern(home, re.search(rb"^\+\+\+ (?:b/)?(?:" + targets + rb")", data, re.M))
         if found:
             for kind, lines in matching_lines(found[0], found[1], [data], deadline).items():
@@ -1421,10 +1356,6 @@ def check_commit_files(calls):
             continue
         in_time(deadline)
         blobs = staged_blobs(top, [n for n, where in entries if where == "staged" and "\n" not in n], deadline)
-        try:
-            check_ledger(top, entries, blobs, deadline)
-        except Exception:  # RecursionError and anything else: deny, and keep the other verdicts
-            add(denials, LEDGER_FAILED)
         check_paths(top, entries, blobs, deadline)
         for call in group:
             if call["sub"] == "am":
@@ -1682,10 +1613,8 @@ if denials or contexts:
 PYEOF
 )
 
-# The ledger check (scripts/learnings.py) sits two levels up, beside the other plugin scripts.
-learnings_script="$(cd "$(dirname "$0")/../.." 2>/dev/null && pwd)/scripts/learnings.py"
 # -X utf8: harnesses speak UTF-8. Under a non-UTF-8 locale, python would decode this code and
 # its input by the locale and fail to print a Japanese verdict, losing it (#184).
-printf '%s' "$input" | python3 -I -X utf8 -c "$PY_CODE" "$learnings_script" 2>/dev/null
+printf '%s' "$input" | python3 -I -X utf8 -c "$PY_CODE" 2>/dev/null
 
 exit 0
