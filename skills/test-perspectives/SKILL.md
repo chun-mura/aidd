@@ -1,6 +1,6 @@
 ---
 name: test-perspectives
-description: "Use before implementing a non-trivial change, once a design doc or an issue fixes what to build, to list test perspectives with priorities. Not when perspectives were already produced for this change, for docs-only or trivial changes, or after implementation is complete; not for deriving concrete cases (stdd) or judging an existing suite."
+description: "Use before implementing a non-trivial change, once a design doc or an issue fixes what to build, to list test perspectives with priorities, with a derivation table for each must perspective flagged BVA/ECP. Not when perspectives were already produced for this change, for docs-only or trivial changes, or after implementation is complete; not for judging an existing suite."
 argument-hint: [対象ファイル/機能の説明。省略時は git diff を対象とする]
 ---
 
@@ -9,7 +9,7 @@ argument-hint: [対象ファイル/機能の説明。省略時は git diff を�
 対象コードを読み、テスト観点を以下の分類で洗い出してください。テストコードはまだ書かない。
 
 1. **正常系**: 代表的な入力と期待値
-2. **境界値**: 空・0・最大長・境界前後。入力が数値範囲・長さ・日付など順序を持つ値なら「BVA適用」、有効/無効の条件でクラス分けできるなら「ECP適用」のフラグを観点に付ける (フラグ判断のみ。導出手順・出典は stdd が担当)
+2. **境界値**: 空・0・最大長・境界前後。入力が数値範囲・長さ・日付など順序を持つ値なら「BVA適用」、有効/無効の条件でクラス分けできるなら「ECP適用」のフラグを観点に付ける
 3. **異常系**: 不正入力、依存先の失敗、タイムアウト。失敗の分岐では、送出される型だけでなく、その後に起きるべきこと (ロックの解放、残りの要素の処理の続行、部分失敗の後の再実行での回復) を観点にする。コメントや docstring が「再実行で回復する」「呼び出し元が再試行する」などと主張していれば、その主張そのものを観点にする
 4. **状態遷移**: 順序依存・冪等性・並行実行
 5. **回帰**: この変更が壊しうる既存挙動。項目・挙動を消す・改名する変更では、それを参照する既存テスト (既定の実行から外れた E2E なども含む) と、消すテストが守っていた性質を観点にする
@@ -22,7 +22,7 @@ argument-hint: [対象ファイル/機能の説明。省略時は git diff を�
 既存テストでカバー済みの観点は「カバー済み」と明示して除外してください。
 
 これから実装する場合は、must 観点を superpowers:test-driven-development の最初のテストケース候補としてそのまま使ってください。
-観点から具体テストケースへの導出 (BVA/ECP 等の手法適用) は stdd プラグインの `/stdd:test-design` に委ねる (導入済みの場合。保存した出力ファイルがそのまま入力になる)。
+must で「BVA適用」「ECP適用」の印を付けた観点だけ、この SKILL.md の隣の `references/derivation-table.md` に従って導出表を書き、出力の末尾に `## 導出表` の節として置く。should・could と、印の無い must には書かない。
 
 **保存**: 出力を `docs/test-perspectives/YYYY-MM-DD-<slug>.md` に保存する (日付は `date +%F`、slug は対象の英語ケバブケース要約)。ディレクトリがなければ作成する。保存後、パスを報告する。
 

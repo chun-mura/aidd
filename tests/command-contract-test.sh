@@ -114,6 +114,17 @@ has "$issue_implement" '**書き足す前に既存を探す**' '**依頼の外�
 has "$test_perspectives" 'その後に起きるべきこと' 'その主張そのものを観点にする' '消すテストが守っていた性質' \
   '同じ形の既存のエンドポイント' '保存先の権限' 'must を最低1本含める'
 
+# test-perspectives: method choice and derivation-table rules moved in from the retired test-design
+# plugin (#364), written only for must perspectives flagged BVA/ECP; issue-implement runs a mutation
+# tool only when the consumer has one and points at trailofbits' skill for the analysis.
+has "$test_perspectives" '`references/derivation-table.md`' '## 導出表' '印の無い must には書かない'
+has "$repo_root/skills/test-perspectives/references/derivation-table.md" '代表値 / 期待結果' '複数の無効クラスを1行に混ぜない' \
+  '仕様の分解能を off-point' 'ありえない行は理由を書いて除く' '例外か無視かを決めて' '無効な遷移を省かない'
+has "$issue_implement" '観点の出力に導出表があれば' '**mutation testing**' '生き残った mutant' '`mutation-testing` skill' 'ツールを足さない'
+for file in "$issue_implement" "$test_perspectives"; do
+  lacks "$file" ':test-design' 'mutation-check'
+done
+
 # User-invoked skills keep disable-model-invocation: true, so the model does not start them on its own.
 for name in adr issue-implement issue-split; do
   frontmatter=$(awk '{ sub(/\r$/, "") } NR == 1 && $0 == "---" { inside = 1; next } inside && $0 == "---" { exit } inside { print }' "$repo_root/skills/$name/SKILL.md")

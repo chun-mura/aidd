@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.146.0 (2026-12-05)
+
+- 退役する stdd から、テスト設計の手法の選び方と導出表の形・規則を `test-perspectives` の `references/derivation-table.md` に移し、BVA・ECP の印を付けた must の観点だけ導出表まで書くようにした。`issue-implement` から `/stdd:test-design`・`/stdd:mutation-check` を外し、利用側に mutation のツールがあれば変更範囲で回して生き残った mutant を報告する段を 5 に足した。README・運用ルール4からも stdd を外した (#364)
+
 ## 0.145.0 (2026-12-05)
 
 - 退役する reqd から、曖昧さの観点表と severity の定義を `issue-implement` の `references/ambiguity-severity.md` に移し、「2. 曖昧さの3分類」から読むようにした。high は3つ目 (仕様の選択が残る) として扱う。原要件の出典から reqd の要件定義書を外し、`tool-reminder.sh` のローカルパス検査の対象から `docs/requirements/` を外した。README の他プラグインの表と運用ルール4からも reqd を外した (#363)
