@@ -129,9 +129,9 @@ done
 # runs the consumer's own VRT / a11y / Storybook tests; test-perspectives grades UI perspectives
 # against WCAG 2.2 values, only for UI changes.
 has "$issue_implement" 'UI のコンポーネントを足す・変える差分では' 'スクリーンショットで確かめる' 'VRT・a11y・Storybook のテスト' \
-  'テストを足さない' '`/verify`' 'Claude in Chrome' 'Playwright MCP'
+  'テストを足さない' '基準の画像の更新' '`/verify`' 'Claude in Chrome' 'Playwright MCP'
 has "$test_perspectives" '**UI (条件付き)**' 'UI のコンポーネント (表示・操作・スタイル)' 'WCAG 2.2' '4.5:1' 'は 3:1 以上' '24×24 CSS px' '320 CSS px' \
-  '1.4.1' '2.4.7' '3.3.1 / 3.3.2'
+  '(1.4.1)' '(2.4.7)' '(3.3.1 / 3.3.2)'
 lacks "$issue_implement" '見た目の確認 (VRT) は'
 
 # User-invoked skills keep disable-model-invocation: true, so the model does not start them on its own.

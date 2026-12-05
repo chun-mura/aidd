@@ -278,6 +278,6 @@ PR に Claude の公式のレビューを付けるときに読む。aidd はレ�
 | `/verify`・`/run` | アプリを起動して変更箇所を動かす | Claude Code に同梱。起動に DB や env が要るなら `/run-skill-generator` で手順を記録する ([公式](https://code.claude.com/docs/en/skills#run-and-verify-your-app)) |
 | Claude in Chrome | 手元の Chrome で画面を操作し、スクリーンショット・コンソールを見る | 拡張を入れて `claude --chrome` か `/chrome`。`/login` での認証が要り、API キーや `claude setup-token` のトークンでは使えない (Actions の実行では使えない) ([公式](https://code.claude.com/docs/en/chrome)) |
 | Playwright MCP | ブラウザを操作する MCP。拡張の無い環境でも使える | `claude mcp add playwright npx @playwright/mcp@latest` か、公式 marketplace の `playwright` plugin ([公式](https://github.com/microsoft/playwright-mcp)) |
-| Storybook の AI 向け skills / MCP | コンポーネントの story を書く・テストする・見せる | `npx storybook automigrate skills` で `.claude/skills/` に入る。MCP サーバーも選べる ([公式](https://storybook.js.org/docs/ai)) |
+| Storybook の AI 向け skills / MCP | コンポーネントの story を書く・テストする・見せる | `npx storybook automigrate skills` で `.claude/skills/` に入る。MCP サーバーも選べる ([公式](https://storybook.js.org/docs/ai/connect)) |
 | `frontend-design` | 画面を新しく作るときの見た目の質 | 公式 marketplace の `frontend-design` plugin |
 | Figma の公式 plugin | Figma のデザインから実装する | 公式 marketplace の `figma` plugin (Figma が保守) |
