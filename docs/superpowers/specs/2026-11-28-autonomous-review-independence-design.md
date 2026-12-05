@@ -2,7 +2,6 @@
 
 - 日付: 2026-11-28
 - 対象: `skills/autonomous-review/SKILL.md`、`tests/autonomous-review-contract-test.sh`、README
-- 計画上の名前: `docs/superpowers/specs/2026-11-22-harness-improvements-design.md` の T06。先行する評価は T10 (#131)
 
 ## 問題
 

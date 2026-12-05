@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.130.0 (2026-12-04)
+
+- `eval`: 測り終えた `compare`・`branch`・`develop` の3モードと、その素材 (`tests/eval/branch/`・`tests/eval/develop/`) を削除した。結果の記録 (`tests/eval/results/2026-11-28-{compare,branch,develop}*.md`) は残す。impl の凍結はこれらのブロックを含まないので、凍結し直しは要らない
+- 実装済みの plans・過去の test-perspectives・LT の下書き・ADR 0001 と、生きた資産から参照されていない spec を削除した (経緯は git の履歴とこの CHANGELOG に残る)
+
 ## 0.129.0 (2026-12-04)
 
 - `autonomous-review`: 同種・系列不明の独立レビューで適格にできる「評価した範囲」に、eval impl 版 4 の結果 (`tests/eval/results/2026-12-04-impl.md`) の提案どおり `claude-opus-5-5` × Java (`.java`)・C# (`.cs`)・C++ (`.cpp`・`.hpp`)・Go (`.go`) × 7種類の28組を足した (#315、設計 `docs/superpowers/specs/2026-12-04-autonomous-review-opus-v4-languages-design.md`)。所有者の決定 (2026-12-04) による。版 4 では opus がこの4言語の欠陥ありの全84試行でシードを検出して深刻度が一致し、対照をすべて通し、誤検出と契約違反が0件だった。PHP は opus の契約違反1試行で候補にならなかった。`claude-fable-5-2` は java・csharp・php・go で候補になったが所有者の決定で足さず、`codex exec` (モデル不明)・`code-review-high` (未測定) も足さない。拡張子は rubric 版 4 の言語と拡張子の表に従い、`.h`・`.cc`・`.cxx` は範囲の外。評価表を評価記録 (rubric の版と結果ファイル) ごとの行にし、「評価した言語」の列を足した (v3 の行は中身を変えていない)。複数の言語にまたがる差分は、どの言語も表にあれば範囲に入る (所有者の決定。混在は測っていない)。`report.md` に言語ごとに当たった行の評価記録を書き、`within` が `true` の run では依った行ごとに `residual_risks` に1項目を書く (ロールバックのときに v4 に依った run を `state.json` から引けるように)。天井効果、組ごとに欠陥ありケース1件 × 3試行だけであること、「明示」のケースでしか測っていない11組、言語の混在、`.txt` のビルドファイル (`CMakeLists.txt`)、`cc-plugin-easel` の揺れは残存リスクに書く。`state.json` の版は 9 のまま (キーと値の集合を変えていない)

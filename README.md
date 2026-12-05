@@ -114,7 +114,7 @@ Claude Code に入れた aidd と、この Cursor 用プラグインは併用し
 | Skill | 用途 | Claude Code | Codex | Cursor |
 |---|---|---|---|---|
 | [`design-review/`](skills/design-review/SKILL.md) | 設計や実装方針を多観点レビューする (深さ・差分再レビュー・外部情報源検証・STRIDE のフラグあり)。設計書に「検討した案」の節があれば、候補が同じ案の言い換えでないか・採らなかった理由が比べた軸と合うかも見る | `/aidd:design-review` | `$aidd:design-review` | `/design-review` |
-| [`eval/`](skills/eval/SKILL.md) | design-review パイプラインの精度をゴールデンセットで測り、`impl <set>` で実装レビューの同種 (`tests/eval/impl/methods.md` のモデルごと)・異種を言語ごとのセット (`tests/eval/impl/sets/`) と共通の対照で (`--method` で方式を選んで)、`compare` で design-review の構成と単体モデルを比べ、`branch` で design-review の条件付きの agent (プロジェクト固有観点・外部情報の検証・セキュリティ) の起動と判定を未見ケースで測り、`develop` で issue-implement を使い捨てのリポジトリで動かして実行後の状態で採点する (aidd リポジトリ自身で実行) | `/aidd:eval` | `$aidd:eval` | `/eval` |
+| [`eval/`](skills/eval/SKILL.md) | design-review パイプラインの精度をゴールデンセットで測り、`impl <set>` で実装レビューの同種 (`tests/eval/impl/methods.md` のモデルごと)・異種を言語ごとのセット (`tests/eval/impl/sets/`) と共通の対照で (`--method` で方式を選んで) 比べる (aidd リポジトリ自身で実行) | `/aidd:eval` | `$aidd:eval` | `/eval` |
 | [`autonomous-review/`](skills/autonomous-review/SKILL.md) | 差分を新しい文脈の独立レビュー (`codex exec` か新しい `claude -p`)・観点別レビュー・品質ゲート・リスク判定で検査し、自動マージ可否だけを判定する (push・PR作成・マージはしない) | `/aidd:autonomous-review` | `$aidd:autonomous-review` | `/autonomous-review` |
 | [`issue-split/`](skills/issue-split/SKILL.md) | 設計を独立マージ可能なPR単位に分割し、承認後に GitHub issue 化する | `/aidd:issue-split` | `$aidd:issue-split` | `/issue-split` |
 | [`issue-select/`](skills/issue-select/SKILL.md) | open issue から今着手できる分を選び、提案で止める | `/aidd:issue-select` | `$aidd:issue-select` | `/issue-select` |
@@ -225,9 +225,3 @@ Claude Code に入れた aidd と、この Cursor 用プラグインは併用し
 5. **受動ドキュメント禁止**: セッション中に効かせたい知見は docs でなく skills (自動トリガ) か hooks (強制) にする
 6. **パイプライン変更時の評価**: `skills/design-review/SKILL.md`・`agents/refuter.md`・`agents/design-arbiter.md`・`agents/security-reviewer.md`・`agents/reviewer.md` のプロンプトを変更するリリースは、リリース前に `/aidd:eval` を実行し結果を `tests/eval/results/` に残す (退行の検知はこの記録の比較でのみ可能)
 7. **ローカルの絶対パスを書かない**: コミットするファイルにローカルの絶対パス (`/Users/<名前>/` など) を書かない。公開リポジトリで開発者のユーザー名が公開されるため。CI が `templates/check-local-paths.sh` (利用側に配る雛形と同じファイル) で検査する (手元でも `bash templates/check-local-paths.sh` で実行できる)。実行の記録のように、ローカルのパスやユーザー名が混ざる出力をコミットするときは、`python3 scripts/redact-local-paths.py <ファイル>` で伏せ、`--check` で残っていないことを確かめる (`/aidd:eval` は抽出と凍結の前にこれを使う)
-
-## 設計ドキュメント
-
-詳細な設計・運用ガイドは以下を参照:
-
-- `docs/superpowers/specs/2026-07-08-aidd-knowledge-base-design.md` — 全体設計、ディレクトリ構成、スコープの棲み分け
