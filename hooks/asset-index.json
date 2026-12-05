@@ -33,11 +33,6 @@
     },
     {
       "kind": "skill",
-      "name": "eval",
-      "description": "design-review パイプラインをゴールデンセットで評価し、検出率・誤棄却率を測定する。impl を付けると、実装レビューを同種 (claude -p) と異種 (codex exec) で同じ欠陥セットに対して比べる"
-    },
-    {
-      "kind": "skill",
       "name": "incident-retro",
       "description": "セッションで起きた事故を棚卸しし、再発防止の置き場 (コード・hook・CLAUDE.md・memory・コマンド・ADR・issue) を決めて定着させる。aidd や共通の道具の知見は、固有情報を伏せた還流の issue 草案にする"
     },
