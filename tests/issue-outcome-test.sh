@@ -376,8 +376,7 @@ per_section = {
     "4": {("blocked", "required_check_not_run")},
     "2": {("needs_input", "spec_choice")},
     "3": {("blocked", "review_unconverged"), ("blocked", "split_proposed")},
-    "5": {("blocked", "review_unconverged"), ("blocked", "audit_session_launched"),
-          ("blocked", "required_check_not_run")},
+    "5": {("blocked", "review_unconverged"), ("blocked", "required_check_not_run")},
     "6": {("needs_input", "approval"), ("blocked", "verification_failed")},
     "7": {("done", ""), ("blocked", "undecided_rows"), ("blocked", "incomplete")},
 }

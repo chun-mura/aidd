@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.131.0 (2026-12-04)
+
+- `autonomous-review`: `/security-review` を新しい `claude -p` で動かすブロックと、その照合・ハッシュ・分離の限界・実測の記述を削除した。監査した範囲を確かめられず、走っても常に `review_incomplete` で判定に寄与しなかったため。セキュリティ観点が該当する差分は、今までどおり `human_required` (`review_incomplete`) にし、人が `/security-review` を実行するよう `report.md` に書く
+- `issue-implement`: 「監査の新しいセッションを起動した run のあと」の停止点と `audit_session_launched` を削除した (`scripts/issue-outcome.py` の reason からも)。autonomous-review を使った差分で `/security-review` が要る場合は、実行し直さず `blocked/required_check_not_run` で止める
+
 ## 0.130.0 (2026-12-04)
 
 - `eval`: 測り終えた `compare`・`branch`・`develop` の3モードと、その素材 (`tests/eval/branch/`・`tests/eval/develop/`) を削除した。結果の記録 (`tests/eval/results/2026-11-28-{compare,branch,develop}*.md`) は残す。impl の凍結はこれらのブロックを含まないので、凍結し直しは要らない
