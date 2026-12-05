@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.147.0 (2026-12-05)
+
+- 退役する uidd に代えて、`issue-implement` の起動確認に UI の検証 (画面を操作してスクリーンショットで確かめ、利用側の VRT・a11y・Storybook のテストがあれば実行する) を足し、`test-perspectives` に UI を変える差分のときだけ出す分類 (WCAG 2.2 の6項目の値を合否にする) を足した。`docs/guides/project-setup.md` に UI の検証に使う公式の手段の節を足し、README と運用ルール4から uidd を外した (#365)
+
 ## 0.146.0 (2026-12-05)
 
 - 退役する stdd から、テスト設計の手法の選び方と導出表の形・規則を `test-perspectives` の `references/derivation-table.md` に移し、BVA・ECP の印を付けた must の観点だけ導出表まで書くようにした。`issue-implement` から `/stdd:test-design`・`/stdd:mutation-check` を外し、利用側に mutation のツールがあれば変更範囲で回して生き残った mutant を報告する段を 5 に足した。README・運用ルール4からも stdd を外した (#364)

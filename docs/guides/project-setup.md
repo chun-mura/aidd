@@ -4,7 +4,7 @@
 
 ## いつ使うか
 
-aidd を入れたプロジェクトで、skill と hook が前提にするディレクトリの置き場を確かめるとき、PR に公式のレビューを付けるとき、または Issue のラベルから GitHub Actions で `/aidd:issue-implement` を動かすとき。
+aidd を入れたプロジェクトで、skill と hook が前提にするディレクトリの置き場を確かめるとき、PR に公式のレビューを付けるとき、Issue のラベルから GitHub Actions で `/aidd:issue-implement` を動かすとき、または UI の変更を確かめる手段を入れるとき。
 
 ## ディレクトリ規約
 
@@ -268,3 +268,16 @@ PR に Claude の公式のレビューを付けるときに読む。aidd はレ�
 - **fork からの PR**: 秘密が渡らないので job は失敗する (想定内)。
 - **生成物は更新が届く**: `@v1` やプラグインは次の実行で最新になる。固定したいときは action をコミット SHA で固定する。
 - **Approvals で判定するとき (Team / Enterprise)**: 人の承認を残すかはポリシーの `seats` で決まる。公式の starter は、レビューが通っても1人の承認を求める。人を外すと、誘導されたレビューの結果だけでマージに至りうる。
+
+## UI の変更を確かめる手段
+
+`/aidd:issue-implement` の UI の検証 (画面を操作してスクリーンショットで確かめ、利用側の VRT・a11y・Storybook のテストを実行する) と、`/aidd:test-perspectives` の UI の分類 (WCAG 2.2 の値) で使う手段を選ぶときに読む。aidd は雛形を配らず、公式の手段をそのまま使う。
+
+| 手段 | 使いどころ | 入れ方 |
+|---|---|---|
+| `/verify`・`/run` | アプリを起動して変更箇所を動かす | Claude Code に同梱。起動に DB や env が要るなら `/run-skill-generator` で手順を記録する ([公式](https://code.claude.com/docs/en/skills#run-and-verify-your-app)) |
+| Claude in Chrome | 手元の Chrome で画面を操作し、スクリーンショット・コンソールを見る | 拡張を入れて `claude --chrome` か `/chrome`。`/login` での認証が要り、API キーや `claude setup-token` のトークンでは使えない (Actions の実行では使えない) ([公式](https://code.claude.com/docs/en/chrome)) |
+| Playwright MCP | ブラウザを操作する MCP。拡張の無い環境でも使える | `claude mcp add playwright npx @playwright/mcp@latest` か、公式 marketplace の `playwright` plugin ([公式](https://github.com/microsoft/playwright-mcp)) |
+| Storybook の AI 向け skills / MCP | コンポーネントの story を書く・テストする・見せる | `npx storybook automigrate skills` で `.claude/skills/` に入る。MCP サーバーも選べる ([公式](https://storybook.js.org/docs/ai/connect)) |
+| `frontend-design` | 画面を新しく作るときの見た目の質 | 公式 marketplace の `frontend-design` plugin |
+| Figma の公式 plugin | Figma のデザインから実装する | 公式 marketplace の `figma` plugin (Figma が保守) |
