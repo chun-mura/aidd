@@ -78,28 +78,11 @@ git -C "$repo" add docs
 git -C "$repo" commit -qm 'docs: x'
 git -C "$repo" switch -q main
 
-# #19: the PR's branch is --head, not the cwd's HEAD (cwd is on main, which has no diff).
+# gh pr create gets the Japanese-language nudge only: no warning, no denial, one JSON reply.
 out=$(hook PreToolUse "$repo" 'gh pr create --base main --head feat --title t --body b')
-printf '%s\n' "$out" | grep -F '/aidd:autonomous-review --base main --head feat'
-printf '%s\n' "$out" | grep -F 'src/a.sh, src/b.sh'
-# A refusal leaves no evidence, so the warning itself must stop the warn → invoke → ask loop.
-printf '%s\n' "$out" | grep -F 'ユーザーが実行を断った場合は'
-# It warns without denying, and shares one JSON reply with the Japanese-language nudge.
 [ "$(printf '%s\n' "$out" | json_count)" = 1 ]
 [ "$(printf '%s\n' "$out" | decision_of)" = none ]
 printf '%s\n' "$out" | grep -F 'タイトルと本文は日本語'
-# Without --head, the checked-out branch is the PR's branch; wrappers and cd are seen through.
-git -C "$repo" switch -q feat
-hook PreToolUse "$tmp_dir" "cd $repo && rtk gh pr create --title t" | grep -F -- '--head feat'
-git -C "$repo" switch -q main
-# Docs-only branches stay quiet apart from the language nudge.
-out=$(hook PreToolUse "$repo" 'gh pr create --head docs-only')
-if printf '%s\n' "$out" | grep -Fq 'autonomous-review'; then exit 1; fi
-# The file list is capped.
-AIDD_REVIEW_LIST_LIMIT=1 hook PreToolUse "$repo" 'gh pr create --head=feat' | grep -F 'src/a.sh ほか 1 件'
-# Opt-out.
-out=$(AIDD_DISABLE_REVIEW_BEFORE_PR=1 hook PreToolUse "$repo" 'gh pr create --head feat')
-if printf '%s\n' "$out" | grep -Fq 'autonomous-review'; then exit 1; fi
 # A command that only mentions gh pr create in a quoted string is not an invocation.
 [ -z "$(hook PreToolUse "$repo" 'echo "gh pr create --head feat"')" ]
 
@@ -189,242 +172,12 @@ for body in ja en; do
 done
 rm -rf "$repo/notes"
 
-# #122: only finished evidence (schema_version >= 5) for the PR's current base and head silences
-# the warning. Its own repository, because the cases below move main and the branch.
 ev="$tmp_dir/ev-repo"
 git init -q --template= -b main "$ev"
 echo base > "$ev/app.sh"
 git -C "$ev" add app.sh
 git -C "$ev" commit -qm 'chore: base'
-git -C "$ev" switch -qc feat
-echo code > "$ev/a.sh"
-git -C "$ev" add a.sh
-git -C "$ev" commit -qm 'feat: code'
-ev_base=$(git -C "$ev" rev-parse main)
-ev_head=$(git -C "$ev" rev-parse feat)
-# write_state DIR [KEY=JSON | -KEY ...]: a finished auto_merge_eligible run for main...feat, with
-# overrides; -KEY drops the key.
-write_state() {
-  local dir=$1
-  shift
-  mkdir -p "$dir"
-  python3 - "$dir/state.json" "$ev_base" "$ev_head" "$@" <<'PYEOF'
-import json, sys
-path, base_sha, head_sha, *overrides = sys.argv[1:]
-state = {"schema_version": 5, "run_id": "run1", "status": "auto_merge_eligible", "target": "t",
-         "base": "main", "head": "feat", "base_sha": base_sha, "head_sha": head_sha,
-         "head_sha_after_fixes": None, "final_decision": "auto_merge_eligible",
-         "human_required_reason": None, "local_diff": None}
-for item in overrides:
-    if item.startswith("-"):
-        del state[item[1:]]
-        continue
-    key, value = item.split("=", 1)
-    state[key] = json.loads(value)
-with open(path, "w") as f:
-    json.dump(state, f)
-PYEOF
-}
-run_dir="$ev/.aidd/autonomous-review/run1"
-# Both expectations also require the Japanese-language nudge, so a hook that crashed (and printed
-# nothing) fails them instead of passing for "no warning".
-pr_out() {
-  local out
-  out=$(hook PreToolUse "${2:-$ev}" "gh pr create --base main --head ${1:-feat}")
-  printf '%s\n' "$out" | grep -Fq 'タイトルと本文は日本語' || { echo "hook did not finish: $(cat "$run_dir/state.json")" >&2; exit 1; }
-  printf '%s\n' "$out"
-}
-expect_warn() {
-  local out
-  out=$(pr_out "$@") || exit 1
-  printf '%s\n' "$out" | grep -Fq '/aidd:autonomous-review --base main' || { echo "no warning: $(cat "$run_dir/state.json")" >&2; exit 1; }
-}
-expect_quiet() {
-  local out
-  out=$(pr_out "$@") || exit 1
-  if printf '%s\n' "$out" | grep -Fq '/aidd:autonomous-review --base main'; then echo "warned: $(cat "$run_dir/state.json")" >&2; exit 1; fi
-}
-expect_warn
-# The warning says which evidence counts.
-hook PreToolUse "$ev" 'gh pr create --base main --head feat' | grep -F 'レビューを完了した証跡'
-write_state "$run_dir"
-expect_quiet
-# The branch name does not matter: a renamed branch with the same commits is the same diff.
-write_state "$run_dir" head='"renamed"'
-expect_quiet
-# head_sha_after_fixes is optional: a run without it is read as "no fixes".
-write_state "$run_dir" -head_sha_after_fixes
-expect_quiet
-# Review done, human judgment needed (high risk, self-review): the review itself counts.
-write_state "$run_dir" status='"human_required"' final_decision='"human_required"' human_required_reason='"human_judgment"'
-expect_quiet
-# Unfinished, failed, review not done, old schema, wrong types: none of them count.
-# shellcheck disable=SC2086,SC2089,SC2090 # the quotes are JSON, split into KEY=JSON words on purpose
-for override in \
-  'status="started" final_decision=null' \
-  'status="reviewing" final_decision=null' \
-  'status="gating" final_decision=null' \
-  'status="failed" final_decision="failed"' \
-  'status="human_required" final_decision="human_required" human_required_reason="review_incomplete"' \
-  'status="human_required" final_decision="human_required" human_required_reason=null' \
-  'status="auto_merge_eligible" final_decision="human_required"' \
-  'schema_version=4' 'schema_version="5"' 'schema_version=true' 'schema_version=null' \
-  'head_sha=123' 'base_sha=null' 'head_sha="feat"' 'head_sha_after_fixes=1' \
-  'status=1' 'human_required_reason="human_judgment"' -human_required_reason -status -base_sha -head_sha \
-  -schema_version '-status -final_decision'; do
-  write_state "$run_dir" $override
-  expect_warn
-done
-printf '{"head":"feat","head_sha":"%s"}' "$ev_head" > "$run_dir/state.json"
-expect_warn
-# A value longer than a full SHA does not count.
-write_state "$run_dir" head_sha='"'"${ev_head}0"'"'
-expect_warn
-printf '[]' > "$run_dir/state.json"
-expect_warn
-# A run over the working tree's uncommitted diff (no base/head) is not a review of the branch.
-write_state "$run_dir" base=null head=null base_sha=null head_sha=null \
-  local_diff='{"head_commit":"'"$ev_head"'","staged_diff_hash":"a","unstaged_diff_hash":"b"}'
-expect_warn
-# The head moved on after the review: stale, unless the fixes' final commit is recorded.
-write_state "$run_dir"
-echo more > "$ev/b.sh"
-git -C "$ev" add b.sh
-git -C "$ev" commit -qm 'feat: more'
-expect_warn
-write_state "$run_dir" head_sha='"'"$(git -C "$ev" rev-parse feat~1)"'"' head_sha_after_fixes='"'"$(git -C "$ev" rev-parse feat)"'"'
-expect_quiet
-# Commits after the reviewed one that touch only .aidd/ (the ledger, the evidence) keep it valid.
-ev_head=$(git -C "$ev" rev-parse feat)
-write_state "$run_dir"
-mkdir -p "$ev/.aidd/learnings"
-echo '{}' > "$ev/.aidd/learnings/x.json"
-git -C "$ev" add .aidd/learnings/x.json
-git -C "$ev" commit -qm 'chore: ledger'
-expect_quiet
-echo code2 > "$ev/c.sh"
-git -C "$ev" add c.sh
-git -C "$ev" commit -qm 'feat: after review'
-expect_warn
-ev_head=$(git -C "$ev" rev-parse feat)
-write_state "$run_dir"
-expect_quiet
-# A file moved into the evidence directory is a deletion outside it, not a change inside it only.
-mkdir -p "$ev/.aidd/autonomous-review/run0"
-git -C "$ev" mv c.sh .aidd/autonomous-review/run0/c.sh
-git -C "$ev" commit -qm 'chore: move into .aidd'
-expect_warn
-git -C "$ev" reset -q --hard "$ev_head"
-expect_quiet
-# Only the evidence and the ledger may follow the review; anything else under .aidd/ is a change.
-mkdir -p "$ev/.aidd/autonomous-review/run0"
-echo '{}' > "$ev/.aidd/autonomous-review/run0/report.md"
-git -C "$ev" add .aidd/autonomous-review/run0/report.md
-git -C "$ev" commit -qm 'chore: evidence'
-expect_quiet
-# git quotes a non-ASCII path unless -z: the quoted name must not hide that it is evidence.
-echo x > "$ev/.aidd/autonomous-review/run0/報告.txt"
-git -C "$ev" add .aidd/autonomous-review/run0/報告.txt
-git -C "$ev" commit -qm 'chore: evidence with a non-ASCII name'
-expect_quiet
-echo '{}' > "$ev/.aidd/design-perspectives.md"
-git -C "$ev" add .aidd/design-perspectives.md
-git -C "$ev" commit -qm 'chore: perspectives'
-expect_warn
-git -C "$ev" reset -q --hard "$ev_head"
-# A mode-only change is a change.
-chmod +x "$ev/c.sh"
-git -C "$ev" add c.sh
-git -C "$ev" commit -qm 'chore: executable'
-expect_warn
-git -C "$ev" reset -q --hard "$ev_head"
-# diff.relative from a subdirectory must not hide a change elsewhere, neither after the review
-# nor in the branch's changed files (which decide whether to warn at all).
-echo changed > "$ev/c.sh"
-git -C "$ev" commit -qam 'feat: change after review'
-git -C "$ev" config diff.relative true
-mkdir -p "$ev/subdir"
-expect_warn feat "$ev/subdir"
-git -C "$ev" config --unset diff.relative
-rmdir "$ev/subdir"
-git -C "$ev" reset -q --hard "$ev_head"
-# A submodule pointer that .gitmodules hides (ignore = all) is still a change.
-printf '[submodule "sub"]\n\tpath = sub\n\turl = ./sub\n\tignore = all\n' > "$ev/.gitmodules"
-git -C "$ev" add .gitmodules
-git -C "$ev" update-index --add --cacheinfo "160000,$ev_base,sub"
-git -C "$ev" commit -qm 'chore: submodule'
-ev_head=$(git -C "$ev" rev-parse feat)
-write_state "$run_dir"
-expect_quiet
-git -C "$ev" update-index --cacheinfo "160000,$(git -C "$ev" rev-parse feat~1),sub"
-git -C "$ev" commit -qm 'chore: bump submodule'
-expect_warn
-git -C "$ev" reset -q --hard "$ev_head"
-git -C "$ev" rm -q --cached sub .gitmodules
-rm -f "$ev/.gitmodules"
-git -C "$ev" commit -qm 'chore: drop submodule'
-ev_head=$(git -C "$ev" rev-parse feat)
-write_state "$run_dir"
-expect_quiet
-# If judging the evidence fails (here a worktree path with a NUL byte makes glob raise), the hook
-# says the evidence went unchecked, and still returns the other verdicts of the same command (the
-# denial of git reset --hard, the language nudge).
-nul_bin="$tmp_dir/nul-worktree-git"
-mkdir -p "$nul_bin"
-real_git=$(command -v git)
-cat > "$nul_bin/git" <<SH
-#!/bin/bash
-"$real_git" "\$@" || exit
-case " \$* " in *" worktree list "*) printf 'worktree /x\\0y\\n' ;; esac
-SH
-chmod +x "$nul_bin/git"
-rm "$run_dir/state.json"  # finished evidence in the first root would answer before the bad one
-out=$(PATH="$nul_bin:$PATH" hook PreToolUse "$ev" 'git reset --hard HEAD && gh pr create --base main --head feat')
-[ "$(printf '%s\n' "$out" | decision_of)" = deny ]
-printf '%s\n' "$out" | grep -F 'タイトルと本文は日本語'
-printf '%s\n' "$out" | grep -F '証跡を確認できなかった'
-printf '%s\n' "$out" | grep -F '/aidd:autonomous-review --base main --head feat'
-write_state "$run_dir"
-# The base moved on after the review: stale. A remote-tracking base that the local one lags
-# behind (or the other way round) still matches the side the review resolved.
-git -C "$ev" switch -q main
-echo next > "$ev/main.sh"
-git -C "$ev" add main.sh
-git -C "$ev" commit -qm 'chore: main moves'
-git -C "$ev" switch -q feat
-expect_warn
-git -C "$ev" update-ref refs/remotes/origin/main "$(git -C "$ev" rev-parse main)"
-git -C "$ev" branch -qf main "$ev_base"
-expect_quiet
-# A local base with commits not on origin (unpushed) is not the PR's base: only origin's tip counts.
-# Without an origin/<base> ref the local tip is the only base there is, and it counts (above).
-git -C "$ev" switch -q main
-echo unpushed > "$ev/local.sh"
-git -C "$ev" add local.sh
-git -C "$ev" commit -qm 'chore: not pushed'
-git -C "$ev" switch -q feat
-git -C "$ev" update-ref refs/remotes/origin/main "$ev_base"
-write_state "$run_dir" base_sha='"'"$(git -C "$ev" rev-parse main)"'"'
-expect_warn
-write_state "$run_dir"
-expect_quiet
-git -C "$ev" branch -qf main "$ev_base"
-git -C "$ev" update-ref -d refs/remotes/origin/main
-# Evidence written in any worktree counts, whichever worktree (or the main tree) opens the PR.
-rm -rf "$ev/.aidd/autonomous-review"
-git -C "$ev" switch -q main
-git -C "$ev" worktree add -q "$tmp_dir/wt-[a]" feat
-git -C "$ev" worktree add -q --detach "$tmp_dir/wt-b" main
-run_dir="$tmp_dir/wt-[a]/.aidd/autonomous-review/run1"
-expect_warn feat "$tmp_dir/wt-b"
-write_state "$run_dir"
-for cwd in "$ev" "$tmp_dir/wt-[a]" "$tmp_dir/wt-b"; do
-  expect_quiet feat "$cwd"
-done
-# A file named like the compared revisions does not make the diff ambiguous.
-touch "$ev/main...feat"
-expect_quiet feat "$ev"
-rm "$ev/main...feat"
+git -C "$ev" worktree add -q -b feat "$tmp_dir/wt-[a]"
 # Recent test perspectives in a worktree whose path has glob characters still silence the nudge.
 mkdir -p "$tmp_dir/wt-[a]/docs/test-perspectives"
 echo x > "$tmp_dir/wt-[a]/docs/test-perspectives/p.md"
@@ -433,36 +186,15 @@ if hook PreToolUse "$tmp_dir/wt-[a]" 'git commit -m x' | grep -Fq '/aidd:test-pe
 touch -t 200001010000 "$tmp_dir/wt-[a]/docs/test-perspectives/p.md"
 hook PreToolUse "$tmp_dir/wt-[a]" 'git commit -m x' | grep -F '/aidd:test-perspectives'
 git -C "$ev" worktree remove --force "$tmp_dir/wt-[a]"
-git -C "$ev" worktree remove --force "$tmp_dir/wt-b"
-# A branch moved into docs/ is not docs-only: the move deletes the code where it was.
+# A move into docs/ is not docs-only: the move deletes the code where it was.
 git -C "$ev" switch -qc moved main
 mkdir -p "$ev/docs"
 git -C "$ev" mv app.sh docs/app.md
-# The same holds for the staged files that decide the test-perspectives nudge.
 hook PreToolUse "$ev" 'git commit -m x' | grep -F '/aidd:test-perspectives'
-git -C "$ev" commit -qm 'docs: move'
-expect_warn moved
-# Without a merge base the diff cannot be taken: it says so instead of staying silent.
-git -C "$ev" switch -q --orphan lone
-echo lone > "$ev/lone.sh"
-git -C "$ev" add lone.sh
-git -C "$ev" commit -qm 'feat: unrelated history'
-pr_out lone | grep -F '差分を取得できない'
-git -C "$ev" switch -q feat
-
-# Without --base, origin/HEAD or AIDD_REVIEW_BASE, main then master is the base.
-master_repo="$tmp_dir/master-repo"
-git init -q --template= -b master "$master_repo"
-echo base > "$master_repo/app.sh"
-git -C "$master_repo" add app.sh
-git -C "$master_repo" commit -qm 'chore: base'
-git -C "$master_repo" switch -qc feat
-echo code > "$master_repo/app.sh"
-git -C "$master_repo" commit -qam 'feat: code'
-hook PreToolUse "$master_repo" 'gh pr create --head feat' | grep -F -- '--base master --head feat'
-# When no base resolves, it says so instead of staying silent.
-git -C "$master_repo" branch -qm master trunk
-hook PreToolUse "$master_repo" 'gh pr create --head feat' | grep -F '基点ブランチ (main / master) を解決できない'
+# diff.relative from docs/ must not hide the staged code outside it (the nudge reads the whole index).
+git -C "$ev" config diff.relative true
+hook PreToolUse "$ev/docs" 'git commit -m x' | grep -F '/aidd:test-perspectives'
+git -C "$ev" config --unset diff.relative
 
 # Comments and compound statements: a word-initial # starts a comment that ends at the newline
 # (the next line is still a command); a # inside a word or quotes does not; commands after
@@ -1092,13 +824,13 @@ done
 
 # Free text that merely mentions a command is not an invocation. Counting it made one run
 # register four times (parent prompt, Agent dispatch, subagent Skill call, task notification).
-printf '%s' '{"hook_event_name":"PreToolUse","tool_name":"Agent","tool_input":{"prompt":"run aidd:autonomous-review on the branch"}}' | \
+printf '%s' '{"hook_event_name":"PreToolUse","tool_name":"Agent","tool_input":{"prompt":"run aidd:issue-split on the doc"}}' | \
   AIDD_TEST_STATE_DIR="$tmp_dir/aidd" bash "$usage_log"
 printf '%s' '{"prompt":"aidd:design-doc をあとで使うか検討する"}' | AIDD_TEST_STATE_DIR="$tmp_dir/aidd" bash "$usage_log"
 python3 - "$tmp_dir/aidd/usage.json" <<'PYEOF'
 import json, sys
 data = json.load(open(sys.argv[1]))
-assert "autonomous-review" not in data["command_counts"], data["command_counts"]
+assert "issue-split" not in data["command_counts"], data["command_counts"]
 assert "design-doc" not in data["command_counts"], data["command_counts"]
 PYEOF
 
@@ -1789,7 +1521,7 @@ for entry in pre[:-1]:
     assert "harness-adapter.sh" not in entry["hooks"][0]["command"], entry
 PYEOF
 
-# Cursor wiring: Shell → tool-reminder, Write → write-guard, Read → skill-gate.
+# Cursor wiring: Shell → tool-reminder, Write → write-guard.
 # Edit has no separate tool_name; file edits arrive as Write.
 python3 - "$repo_root/hooks/hooks-cursor.json" <<'PYEOF'
 import json, sys
@@ -1799,10 +1531,9 @@ hooks = doc["hooks"]
 assert set(hooks) == {"preToolUse", "postToolUse", "sessionStart"}, hooks
 adapter = "./hooks/scripts/harness-adapter.sh"
 pre = hooks["preToolUse"]
-assert [e["matcher"] for e in pre] == ["Shell", "Write", "Read"], pre
+assert [e["matcher"] for e in pre] == ["Shell", "Write"], pre
 assert pre[0]["command"] == adapter + " tool-reminder.sh", pre[0]
 assert pre[1]["command"] == adapter + " write-guard.sh", pre[1]
-assert pre[2]["command"] == adapter + " skill-gate.sh", pre[2]
 for event in ("postToolUse",):
     entries = hooks[event]
     assert len(entries) == 1, event
@@ -2189,7 +1920,6 @@ reset = {"hook_event_name": "PreToolUse", "session_id": "s184", "tool_name": "Ba
 cursor = {"hook_event_name": "preToolUse", "cursor_version": "1.7.0"}
 patch = {"hook_event_name": "PreToolUse", "tool_name": "apply_patch", "cwd": str(project),
          "tool_input": {"command": "*** Begin Patch\n*** Add File: .claude/skills/doctor/SKILL.md\n+x\n*** End Patch\n"}}
-gate = {"hook_event_name": "PreToolUse", "tool_name": "Skill", "tool_input": {"skill": "aidd:autonomous-review"}}
 session = {"hook_event_name": "SessionStart", "cwd": str(project)}
 
 cases = (
@@ -2206,11 +1936,6 @@ for case, argv, event, expected in cases:
     reason = deny_reason(run(argv, event, state))
     assert (expected in reason) if expected else is_japanese(reason), (case, reason)
     assert not (state / "adapter-skips.json").exists(), case
-# skill-gate answers from python, not from the shell's fail-closed fallback.
-state = root / "gate"
-s = json.loads(run(["bash", str(scripts / "skill-gate.sh")], gate, state))["hookSpecificOutput"]
-assert s["permissionDecision"] == "ask" and is_japanese(s["permissionDecisionReason"]), s
-assert json.loads((state / "skill-gate.json").read_text())["counts"] == {"ask": 1}
 # A text reply the adapter passes on as text (Codex shape) keeps its Japanese.
 state = root / "codex-text"
 out = run(adapter + ["session-start.sh"], session, state)
@@ -2271,297 +1996,6 @@ assert o["permission"] == "deny", o
 assert "gh issue create" in o["user_message"], o
 assert "日本語" in o["agent_message"], o
 '
-
-# --- skill-gate.sh: the model may start autonomous-review only after the user approves ----------
-skill_gate="$repo_root/hooks/scripts/skill-gate.sh"
-gate_dir="$tmp_dir/gate"
-gate() {  # PAYLOAD: run skill-gate with its own state dir
-  printf '%s' "$1" | AIDD_TEST_STATE_DIR="$gate_dir" bash "$skill_gate"
-}
-expect_gate() {  # DECISION: the reply on stdin carries this permissionDecision
-  python3 -c '
-import json, sys
-o = json.load(sys.stdin)["hookSpecificOutput"]
-assert o["hookEventName"] == "PreToolUse", o
-assert o["permissionDecision"] == sys.argv[1], o
-assert o["permissionDecisionReason"], o
-' "$1"
-}
-skill_payload() { printf '{"hook_event_name":"PreToolUse","tool_name":"Skill","tool_input":{"skill":"%s"}}' "$1"; }
-
-# Every spelling the Skill tool may carry is gated (R9: the bare name reaches the hook).
-for name in 'aidd:autonomous-review' 'autonomous-review' '/aidd:autonomous-review' ' AIDD:Autonomous-Review '; do
-  gate "$(skill_payload "$name")" | expect_gate ask
-done
-gate "$(skill_payload aidd:autonomous-review)" | python3 -c '
-import json, sys
-reason = json.load(sys.stdin)["hookSpecificOutput"]["permissionDecisionReason"]
-assert "許可" in reason and "Codex" in reason, reason
-# headless returns this to the model as the refusal (R2), so it must not announce a run.
-assert not reason.startswith("autonomous-review を実行します"), reason
-'
-# Other skills pass untouched, even when their arguments mention the gated one.
-[ -z "$(gate "$(skill_payload aidd:design-review)")" ]
-[ -z "$(gate '{"hook_event_name":"PreToolUse","tool_name":"Skill","tool_input":{"skill":"aidd:retro","args":"after autonomous-review"}}')" ]
-# Fail-closed: input that cannot be judged but names the skill (any case) still asks.
-gate '{"tool_name":"Skill","tool_input":{"skill":"Autonomous-Review"' | expect_gate ask
-gate '{"hook_event_name":"PreToolUse","tool_name":"Skill","tool_input":{"skill":["aidd:autonomous-review"]}}' | expect_gate ask
-gate '{"hook_event_name":"PreToolUse","tool_name":"Skill","note":"autonomous-review"}' | expect_gate ask
-[ -z "$(gate '{"tool_name":"Skill","tool_input":{"skill":"aidd:adr"')" ]
-# Without python3 the gate still asks for the named skill.
-out=$(skill_payload aidd:autonomous-review | PATH="$nopy_bin" AIDD_TEST_STATE_DIR="$gate_dir" "$nopy_bin/bash" "$skill_gate")
-printf '%s' "$out" | expect_gate ask
-[ -z "$(skill_payload aidd:adr | PATH="$nopy_bin" AIDD_TEST_STATE_DIR="$gate_dir" "$nopy_bin/bash" "$skill_gate")" ]
-# A state dir that cannot be written must not cost the decision or the exit code.
-skill_payload aidd:autonomous-review | AIDD_TEST_STATE_DIR=/dev/null/aidd bash "$skill_gate" | expect_gate ask
-# Counts per decision kind, nothing else.
-python3 - "$gate_dir/skill-gate.json" <<'PYEOF'
-import json, sys
-data = json.load(open(sys.argv[1]))
-counts = data["counts"]
-assert counts["ask"] >= 5, counts
-assert counts["ask_failclosed"] >= 3, counts
-assert set(counts) <= {"ask", "ask_failclosed", "deny_cursor_read"}, counts
-assert set(data) == {"counts", "last_seen"}, data
-assert "aidd:" not in json.dumps(data), data
-PYEOF
-# The usage-log opt-out also stops the gate's counting, never its decision.
-optout_dir="$tmp_dir/gate-optout"
-skill_payload aidd:autonomous-review | AIDD_DISABLE_USAGE_LOG=1 AIDD_TEST_STATE_DIR="$optout_dir" bash "$skill_gate" | expect_gate ask
-[ ! -e "$optout_dir/skill-gate.json" ]
-
-# Cursor loads a skill by reading its SKILL.md (R11). Only this plugin's copy is refused.
-read_payload() { printf '{"hook_event_name":"PreToolUse","tool_name":"Read","tool_input":{"file_path":"%s"}}' "$1"; }
-gate "$(read_payload "$repo_root/skills/autonomous-review/SKILL.md")" | expect_gate deny
-gate "$(read_payload "$repo_root/skills/autonomous-review/../autonomous-review/SKILL.md")" | expect_gate deny
-mkdir -p "$tmp_dir/copy/skills/autonomous-review"
-: > "$tmp_dir/copy/skills/autonomous-review/SKILL.md"
-[ -z "$(gate "$(read_payload "$tmp_dir/copy/skills/autonomous-review/SKILL.md")")" ]
-[ -z "$(gate "$(read_payload "$repo_root/skills/design-review/SKILL.md")")" ]
-[ -z "$(gate '{"hook_event_name":"PreToolUse","tool_name":"Read","tool_input":{}}')" ]
-python3 - "$gate_dir/skill-gate.json" <<'PYEOF'
-import json, sys
-assert json.load(open(sys.argv[1]))["counts"]["deny_cursor_read"] >= 2
-PYEOF
-
-# hooks.json: the gate sits beside usage-log in the existing Skill entry (matchers unchanged above).
-python3 - "$repo_root/hooks/hooks.json" <<'PYEOF'
-import json, sys
-pre = json.load(open(sys.argv[1]))["hooks"]["PreToolUse"]
-skill = [e for e in pre if e["matcher"] == "^Skill$"]
-assert len(skill) == 1, skill
-commands = [h["command"] for h in skill[0]["hooks"]]
-assert any("usage-log.sh" in c for c in commands), commands
-assert any("skill-gate.sh" in c for c in commands), commands
-PYEOF
-
-# Through the Cursor adapter: this plugin's SKILL.md read becomes a Cursor deny.
-python3 - "$fixtures/cursor/preToolUse.read-before-edit.json" "$adapter_in" "$repo_root/skills/autonomous-review/SKILL.md" <<'PY'
-import json, sys
-p = json.load(open(sys.argv[1]))
-p["tool_input"]["file_path"] = sys.argv[3]
-json.dump(p, open(sys.argv[2], "w"))
-PY
-out=$(AIDD_TEST_STATE_DIR="$gate_dir" bash "$adapter" skill-gate.sh < "$adapter_in")
-printf '%s' "$out" | python3 -c '
-import json, sys
-o = json.load(sys.stdin)
-assert o["permission"] == "deny", o
-assert "/autonomous-review" in o["user_message"], o
-'
-# (A missing file such as this fixture's goes to python; existing unrelated files are checked below.)
-[ -z "$(AIDD_TEST_STATE_DIR="$gate_dir" bash "$adapter" skill-gate.sh < "$fixtures/cursor/preToolUse.read-before-edit.json")" ]
-
-# Issue #120: the adapter decides by file identity, not by the spelling of the input, so another
-# name for this plugin's SKILL.md (a link, a relative path, other case, JSON escapes) is still denied.
-cursor_read() {  # FILE_PATH [CWD] [escape|indent]: write a Cursor Read event; "escape" spells it with \/ and \u
-  python3 - "$fixtures/cursor/preToolUse.read-before-edit.json" "$adapter_in" "$@" <<'PY'
-import json, sys
-p = json.load(open(sys.argv[1]))
-p["tool_input"]["file_path"] = sys.argv[3]
-if len(sys.argv) > 4 and sys.argv[4]:
-    p["workspace_roots"] = [sys.argv[4]]
-mode = sys.argv[5] if len(sys.argv) > 5 else ""
-text = json.dumps(p, indent=2 if mode == "indent" else None)
-if mode == "escape":
-    text = text.replace("/", "\\/").replace("autonomous-review", "\\u0061utonomous\\u002dreview")
-    text = text.replace("alias", "\\u0061lias")
-open(sys.argv[2], "w").write(text.replace("<lone>", "\\ud800"))  # a lone surrogate, as JSON.stringify writes it
-PY
-}
-adapter_gate() { AIDD_TEST_STATE_DIR="$gate_dir" bash "$adapter" skill-gate.sh < "$adapter_in"; }
-expect_adapter_pass() {  # the Read goes through: no output, and no new skip record (an adapter failure)
-  local before after
-  before=$(cat "$gate_dir/adapter-skips.json" 2>/dev/null || true)
-  [ -z "$(adapter_gate)" ]
-  after=$(cat "$gate_dir/adapter-skips.json" 2>/dev/null || true)
-  [ "$before" = "$after" ]
-}
-expect_cursor_deny() {
-  python3 -c '
-import json, sys
-o = json.load(sys.stdin)
-assert o["permission"] == "deny", o
-assert "/autonomous-review" in o["user_message"], o
-'
-}
-alias_dir="$tmp_dir/cursor-alias"
-mkdir -p "$alias_dir"
-ln -s "$repo_root/skills/autonomous-review/SKILL.md" "$alias_dir/alias.md"
-ln -s "$repo_root/skills/design-review/SKILL.md" "$alias_dir/other.md"
-cursor_read "$alias_dir/alias.md"; adapter_gate | expect_cursor_deny
-cursor_read alias.md "$alias_dir"; adapter_gate | expect_cursor_deny
-cursor_read autonomous-review/SKILL.md "$repo_root/skills"; adapter_gate | expect_cursor_deny
-cursor_read "$repo_root/skills/autonomous-review/SKILL.md" "" escape; adapter_gate | expect_cursor_deny
-cursor_read "$alias_dir/alias.md" "" escape; adapter_gate | expect_cursor_deny
-if [ -e "$alias_dir/ALIAS.MD" ] && [ -e "$repo_root/skills/AUTONOMOUS-REVIEW/skill.md" ]; then
-  cursor_read "$alias_dir/ALIAS.MD"; adapter_gate | expect_cursor_deny
-  cursor_read "$repo_root/skills/AUTONOMOUS-REVIEW/skill.md"; adapter_gate | expect_cursor_deny
-else
-  echo "skip: case-variant Cursor reads (case-sensitive filesystem)"
-fi
-# ~ is the reader's home directory.
-home_alias="$tmp_dir/home-alias"
-mkdir -p "$home_alias"
-ln -s "$repo_root/skills/autonomous-review/SKILL.md" "$home_alias/alias.md"
-cursor_read '~/alias.md'
-HOME="$home_alias" adapter_gate | expect_cursor_deny
-# A chain of links, and JSON with spaces and line breaks.
-ln -s "$alias_dir/alias.md" "$alias_dir/alias2.md"
-cursor_read "$alias_dir/alias2.md"; adapter_gate | expect_cursor_deny
-cursor_read "$alias_dir/alias.md" "" indent; adapter_gate | expect_cursor_deny
-# A file_path in another object does not hide the one in tool_input, and is not read itself.
-nested_read() {  # META_PATH TOOL_PATH: a Cursor Read with a second file_path outside tool_input
-  python3 -c '
-import json, sys
-json.dump({"hook_event_name": "preToolUse", "cursor_version": "x", "workspace_roots": ["/work/repo"],
-           "meta": {"file_path": sys.argv[2]}, "tool_name": "Read",
-           "tool_input": {"file_path": sys.argv[3]}}, open(sys.argv[1], "w"))
-' "$adapter_in" "$1" "$2"
-}
-nested_read /work/repo/new.txt "$alias_dir/alias.md"; adapter_gate | expect_cursor_deny
-nested_read "$alias_dir/alias.md" /work/repo/new.txt; expect_adapter_pass
-# A path the OS cannot resolve but that names the SKILL.md once normalized as text (a missing
-# directory before .., or longer than PATH_MAX) is still denied; unrelated .. paths still pass.
-cursor_read "$alias_dir/nonexist/../alias.md"; adapter_gate | expect_cursor_deny
-cursor_read "$repo_root/skills/nonexist/../autonomous-review/SKILL.md"; adapter_gate | expect_cursor_deny
-cursor_read "$alias_dir$(printf '/.%.0s' $(seq 2100))/alias.md"; adapter_gate | expect_cursor_deny
-# A NUL in the path is no file at all, not input the gate cannot judge.
-[ -z "$(gate '{"hook_event_name":"PreToolUse","tool_name":"Read","tool_input":{"file_path":"/x\u0000/autonomous-review/SKILL.md"}}')" ]
-for tail in /. / // /./.; do
-  cursor_read "$alias_dir/alias.md$tail"; adapter_gate | expect_cursor_deny
-done
-# Cursor opens a file:// URI as the percent-decoded path it names.
-cursor_read "file://$repo_root/skills/autonomous-review/SKILL.md"; adapter_gate | expect_cursor_deny
-cursor_read "file://$alias_dir/alias.md"; adapter_gate | expect_cursor_deny
-cursor_read "file://localhost$repo_root/skills/autonomous%2Dreview/SKILL.md"; adapter_gate | expect_cursor_deny
-cursor_read "file://%6cocalhost$alias_dir/alias.md?x#y "; adapter_gate | expect_cursor_deny
-cursor_read "file://$repo_root\\skills\\x\\%2e%2e\\autonomous-review\\SKILL.md"; adapter_gate | expect_cursor_deny
-cursor_read "file://$alias_dir/other.md"; expect_adapter_pass
-cursor_read "file://[bad/autonomous-review/SKILL.md"; expect_adapter_pass
-# When fileURLToPath throws, Cursor resolves the raw text, whose .. may climb back to the SKILL.md.
-up=$(printf '/..%.0s' $(seq 40))
-for bad in '/%2f?' 'evil/?' '/%ff#'; do
-  cursor_read "file://$bad$up$repo_root/skills/autonomous-review/SKILL.md" /work; adapter_gate | expect_cursor_deny
-done
-# Cursor's base for that raw text is unknown (a GUI app's cwd is usually /): just enough .. to reach /, or
-# an ancestor of the event cwd, from the raw text's own components still names the SKILL.md.
-cursor_read "file:///%2f?/../..$repo_root/skills/autonomous-review/SKILL.md" /work; adapter_gate | expect_cursor_deny
-cursor_read "file://evil/?/../../..$repo_root/skills/autonomous-review/SKILL.md" /work; adapter_gate | expect_cursor_deny
-cursor_read "file:///%2f?/../../../autonomous-review/SKILL.md" "$repo_root/skills/design-review"; adapter_gate | expect_cursor_deny
-cursor_read "file:///%2f?/../..$alias_dir/other.md" /work; expect_adapter_pass
-# Issue #173 S2: Cursor resolves a relative Read from its workspace (one root: the hook's cwd), the roots'
-# common parent (several roots), or its own process cwd (no root, a GUI app's is usually /). The Read
-# event carries no cwd, so a relative path naming the SKILL.md from / or any ancestor of cwd is denied.
-cursor_read autonomous-review/SKILL.md "$repo_root/skills/design-review"; adapter_gate | expect_cursor_deny
-cursor_read "${repo_root#/}/skills/autonomous-review/SKILL.md" /work; adapter_gate | expect_cursor_deny
-cursor_read "../../..$repo_root/skills/autonomous-review/SKILL.md" /work; adapter_gate | expect_cursor_deny
-cursor_read design-review/SKILL.md "$repo_root/skills/design-review"; expect_adapter_pass
-cursor_read "${repo_root#/}/skills/design-review/SKILL.md" /work; expect_adapter_pass
-# S2-2: a lone surrogate reaches the gate, which reads it as Node does (U+FFFD); unrelated Reads still pass.
-cursor_read "$repo_root/skills/x<lone>/../autonomous-review/SKILL.md"; adapter_gate | expect_cursor_deny
-ln -s "$repo_root/skills/autonomous-review/SKILL.md" "$alias_dir/alias"$'\xef\xbf\xbd'".md"
-cursor_read "$alias_dir/alias<lone>.md"; adapter_gate | expect_cursor_deny
-cursor_read "$repo_root/skills/autonomous-review/SKILL.md<lone>"; expect_adapter_pass
-cursor_read "$alias_dir/other<lone>.md"; expect_adapter_pass
-# The root (the gate's cwd) may carry one too: Node opens it as U+FFFD, so the gate bases a relative path there.
-mkdir "$alias_dir/root"$'\xef\xbf\xbd'
-ln -s "$repo_root/skills/autonomous-review/SKILL.md" "$alias_dir/root"$'\xef\xbf\xbd'"/linked.md"
-cursor_read linked.md "$alias_dir/root<lone>"; adapter_gate | expect_cursor_deny
-cursor_read other.md "$alias_dir/root<lone>"; expect_adapter_pass
-# Cursor expands only ~ alone or before / (not ~user): ~root/.. stays relative and is judged from every base.
-cursor_read '~root/../autonomous-review/SKILL.md' "$repo_root/skills/design-review"; adapter_gate | expect_cursor_deny
-# No workspace root and no CURSOR_PROJECT_DIR: the gate still runs (from /), other scripts keep no_cwd.
-rootless_read() {  # FILE_PATH: a Cursor Read with workspace_roots []
-  python3 - "$fixtures/cursor/preToolUse.read-before-edit.json" "$adapter_in" "$1" <<'PY'
-import json, sys
-p = json.load(open(sys.argv[1]))
-p["workspace_roots"] = []
-p["tool_input"]["file_path"] = sys.argv[3]
-json.dump(p, open(sys.argv[2], "w"))
-PY
-}
-rootless_gate() { env -u CURSOR_PROJECT_DIR AIDD_TEST_STATE_DIR="$gate_dir" bash "$adapter" skill-gate.sh < "$adapter_in"; }
-rootless_read "$repo_root/skills/autonomous-review/SKILL.md"; rootless_gate | expect_cursor_deny
-rootless_read "${repo_root#/}/skills/autonomous-review/SKILL.md"; rootless_gate | expect_cursor_deny
-rootless_read /work/repo/new.txt
-before=$(cat "$gate_dir/adapter-skips.json" 2>/dev/null || true)
-[ -z "$(rootless_gate)" ]
-[ "$before" = "$(cat "$gate_dir/adapter-skips.json" 2>/dev/null || true)" ]
-cursor_read "$alias_dir/nonexist/../other.md"; expect_adapter_pass
-cursor_read "$alias_dir/nonexist.md"; expect_adapter_pass
-cursor_read "$repo_root/skills/design-review/../design-review/SKILL.md"; expect_adapter_pass
-# JSON keeps the last of duplicate keys, so the cheap check must not judge by the first one.
-printf '{"hook_event_name":"preToolUse","cursor_version":"x","workspace_roots":["/work/repo"],"tool_name":"Read","tool_input":{"file_path":"/work/repo/new.txt","file_path":"%s"}}' "$alias_dir/alias.md" > "$adapter_in"
-adapter_gate | expect_cursor_deny
-# Same-name files outside this plugin and links to other files still pass.
-cursor_read "$alias_dir/other.md"; expect_adapter_pass
-cursor_read "$tmp_dir/copy/skills/autonomous-review/SKILL.md"; expect_adapter_pass
-cursor_read "$tmp_dir/copy/skills/autonomous-review/SKILL.md" "" escape; expect_adapter_pass
-cursor_read autonomous-review/SKILL.md "$tmp_dir/copy/skills"; expect_adapter_pass
-cursor_read "$repo_root/README.md" "" indent; expect_adapter_pass
-# Reading an existing unrelated file by absolute path never starts python (no skip record without it).
-nopy_read_state="$tmp_dir/adapter-nopy-read"
-cursor_read "$repo_root/README.md" "" indent
-[ -z "$(PATH="$nopy_bin" AIDD_TEST_STATE_DIR="$nopy_read_state" "$nopy_bin/bash" "$adapter" skill-gate.sh < "$adapter_in")" ]
-[ ! -e "$nopy_read_state/adapter-skips.json" ]
-# Known limit kept: without python3 a link to the SKILL.md reaches the python check and is only counted.
-nopy_alias_state="$tmp_dir/adapter-nopy-alias"
-cursor_read "$alias_dir/alias.md"
-[ -z "$(PATH="$nopy_bin" AIDD_TEST_STATE_DIR="$nopy_alias_state" "$nopy_bin/bash" "$adapter" skill-gate.sh < "$adapter_in")" ]
-grep -q no_python3 "$nopy_alias_state/adapter-skips.json"
-
-# autonomous-review run 20261117T071154Z-5bf017 findings.
-# S1: on a case-insensitive filesystem (macOS default) a differently cased path opens the same SKILL.md.
-case_variant="$repo_root/skills/Autonomous-Review/skill.md"
-if [ -e "$case_variant" ]; then
-  gate "$(read_payload "$case_variant")" | expect_gate deny
-fi
-# Another name for the same file is still this plugin's SKILL.md.
-ln -s "$repo_root/skills/autonomous-review/SKILL.md" "$tmp_dir/autonomous-review-alias.md"
-gate "$(read_payload "$tmp_dir/autonomous-review-alias.md")" | expect_gate deny
-# E3: when python cannot judge a Cursor Read of the skill, fail closed with deny (Cursor ignores ask).
-out=$(read_payload "$repo_root/skills/autonomous-review/SKILL.md" | PATH="$nopy_bin" AIDD_TEST_STATE_DIR="$gate_dir" "$nopy_bin/bash" "$skill_gate")
-printf '%s' "$out" | expect_gate deny
-# E1: a held counter lock must not hold up the hook after the decision is printed.
-lock_dir="$tmp_dir/gate-locked"
-mkdir -p "$lock_dir"
-python3 -c '
-import fcntl, sys, time
-f = open(sys.argv[1], "w")
-fcntl.flock(f, fcntl.LOCK_EX)
-open(sys.argv[2], "w").close()
-time.sleep(6)
-' "$lock_dir/skill-gate.json.lock" "$lock_dir/locked" &
-locker=$!
-until [ -e "$lock_dir/locked" ]; do :; done
-start=$(date +%s)
-skill_payload aidd:autonomous-review | AIDD_TEST_STATE_DIR="$lock_dir" bash "$skill_gate" | expect_gate ask
-[ $(( $(date +%s) - start )) -lt 3 ]
-wait "$locker"
-# R2-1: the fail-closed Read check must not depend on line breaks inside valid JSON.
-gate '{"tool_name"
-: "Read", "tool_input": null, "note": "autonomous-review"}' | expect_gate deny
 
 # --- Learnings ledger: git commit is denied when a staged or named .aidd/learnings/ file fails
 # scripts/learnings.py (docs/superpowers/specs/2026-11-22-learnings-ledger-design.md) ----------
@@ -2843,7 +2277,7 @@ out=$(HOME="$fake_home" failing_hook diff "$home_repo" 'git commit -m x')
 [ "$(printf '%s\n' "$out" | decision_of)" = deny ]
 printf '%s\n' "$out" | grep -F 'git で列挙できなかった'
 
-# Review round 1 (autonomous-review): what the commit can take is all read.
+# Review round 1: what the commit can take is all read.
 home_reset
 # A file staged clean and changed afterwards: the same command's git add / commit -a takes the
 # working tree, so both versions are read.
@@ -2899,7 +2333,7 @@ rm "$home_repo/kind"
 printf 'see %s\n' "$fake_home/x" > "$home_repo/kind"
 home_denied PreToolUse "$home_repo" 'git add kind && git commit -m x' || { echo "a type change was not read" >&2; exit 1; }
 
-# Review round 2 (autonomous-review).
+# Review round 2.
 home_reset
 # git commit -p stages interactively: it cannot be listed, so it is denied.
 home_hook PreToolUse "$home_repo" 'git commit -p -m x' | grep -Fq 'hook から列挙できず' || { echo "git commit -p passed" >&2; exit 1; }
@@ -2931,7 +2365,7 @@ HOME="$wide_home" hook PreToolUse "$home_repo" 'git commit -m x -- new.md' | gre
   || { echo "a non-ASCII home across a chunk boundary was missed" >&2; exit 1; }
 home_reset
 
-# Review round 3 (autonomous-review).
+# Review round 3.
 home_reset
 # A repository or index named apart from the directory cannot be checked here: denied.
 for command in 'git --git-dir=.git --work-tree=. commit -m x' 'GIT_INDEX_FILE=alt git commit -m x'; do
@@ -3084,7 +2518,7 @@ for leak in '/private/tmp/claude-501/x' '/private/var/folders/ab/T/x' '/var/fold
   '/Users/example/work' 'C:\Users\example\x' '"C:\\Users\\example\\x"' 'C:/Users/example/x' 'file:///private/tmp/x' '(/private/tmp/x)'; do
   gap_local_denied docs/design/d.md "$leak"
 done
-for target in docs/adr/0001-x.md docs/test-perspectives/t.md docs/requirements/r.md .aidd/autonomous-review/r/state.json \
+for target in docs/adr/0001-x.md docs/test-perspectives/t.md docs/requirements/r.md .aidd/issue-implement/r/outcome.json \
   .aidd/review-dismissed.md; do
   gap_local_denied "$target" '/private/tmp/claude-501/x'
 done

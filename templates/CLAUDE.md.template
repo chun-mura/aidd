@@ -41,4 +41,4 @@
 - Issue を使わない開発:
   - 設計: `/aidd:issue-implement` の「レーン判定」で設計レーンに当たる変更だけ `/aidd:design-doc` → `/aidd:design-review`。当たらない変更は設計書なしで進める
   - 実装前: `/aidd:test-perspectives <設計書のパス、または変更内容の説明>` で観点を1回出し、must を最初のテストにする
-- `.aidd/` のコミット: 実行の記録 (`.aidd/autonomous-review/`・`.aidd/issue-implement/`) は `.gitignore` に入れてコミットしない。`.aidd/review-dismissed.md`・`.aidd/learnings/` などの設定と判断はコミットする (`/aidd:doctor` が確かめる)
+- `.aidd/` のコミット: 実行の記録 (`.aidd/issue-implement/`) は `.gitignore` に入れてコミットしない。`.aidd/review-dismissed.md`・`.aidd/learnings/` などの設定と判断はコミットする (`/aidd:doctor` が確かめる)

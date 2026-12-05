@@ -1,6 +1,6 @@
 ---
 name: design-review
-description: "Use to review a design document written by design-doc before implementing it (the issue-implement design lane), or when the user asks for a multi-agent design review. Starts several reviewer agents: not for code diffs (autonomous-review, requesting-code-review), specs from superpowers:brainstorming unless asked, questions about a document, or inside a subagent dispatched to review."
+description: "Use to review a design document written by design-doc before implementing it (the issue-implement design lane), or when the user asks for a multi-agent design review. Starts several reviewer agents: not for code diffs (/code-review, requesting-code-review), specs from superpowers:brainstorming unless asked, questions about a document, or inside a subagent dispatched to review."
 argument-hint: "[設計ファイルのパス or 設計の要約] [--depth=standard|deep] [--review-delta=<前回レビュー後の変更範囲>] [--verify-sources] [--security | --no-security]"
 ---
 

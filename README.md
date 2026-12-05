@@ -72,7 +72,7 @@ codex plugin marketplace add chun-mura/aidd
 codex plugin add aidd@aidd
 ```
 
-導入後に `/hooks` で aidd の hook を信頼する。信頼していない hook は何も表示されずに実行されない。`hooks.json` のエントリが変わるリリースでは、そのエントリを `/hooks` で信頼し直す (スクリプト本体だけの修正では不要)。0.53.0 は Claude Code 用の `^Skill$` エントリに `skill-gate.sh` を足したので、信頼し直しが要る (しないと `usage-log.sh` の記録が止まる。Codex の skill の起動は変わらない)。0.108.0 は PreToolUse の `Bash` エントリに `skill-gate.sh` を足したので、**更新後に `/hooks` を開き、このエントリの hook (`tool-reminder.sh` と `skill-gate.sh`) がどちらも信頼済みで有効になっていることを確かめ、未信頼なら信頼し直す**。0.53.0 の例と同じく、エントリに hook を足すと既存の `tool-reminder.sh` の信頼も外れる可能性があり (確かめていない)、外れると `git add -A`・既定ブランチへの force push などの拒否も黙って止まる。信頼しないと、モデルが `autonomous-review` の SKILL.md をシェルで読むのも止められない。`/hooks` 画面では aidd 以外の hook の有効・無効を変えないこと (信頼の操作のあとに、無効にしていた別の hook が有効に戻った実測がある)。
+導入後に `/hooks` で aidd の hook を信頼する。信頼していない hook は何も表示されずに実行されない。`hooks.json` のエントリが変わるリリースでは、そのエントリを `/hooks` で信頼し直す (スクリプト本体だけの修正では不要)。0.136.0 は PreToolUse の `Bash` と `^Skill$` のエントリから hook を1つずつ外したので、**更新後に `/hooks` を開き、`tool-reminder.sh` と `usage-log.sh` が信頼済みで有効になっていることを確かめ、未信頼なら信頼し直す** (`tool-reminder.sh` の信頼が外れると、`git add -A`・既定ブランチへの force push などの拒否も黙って止まる)。`/hooks` 画面では aidd 以外の hook の有効・無効を変えないこと (信頼の操作のあとに、無効にしていた別の hook が有効に戻った実測がある)。
 
 利用者が呼ぶ skill は `$aidd:<name>` で起動する ([一覧](#skills-利用者が呼ぶモデルからは自動起動しない))。`commands/` は無い。custom agents はプラグイン導入だけでは届かない (Codex が読むのは `~/.codex/agents/` か今のリポの `.codex/agents/` だけ)。プラグインのディレクトリで次を実行する:
 
@@ -91,7 +91,7 @@ cursor-agent --trust --plugin-dir <aidd を clone したパス>
 
 利用者が呼ぶ skill は `/<name>` で起動する (名前空間は付かない。[一覧](#skills-利用者が呼ぶモデルからは自動起動しない))。`commands/` は無い。
 
-Claude Code に入れた aidd と、この Cursor 用プラグインは併用しない。併用すると usage.json の二重加算や案内文の重複が起きうる。Cursor は Claude Code に入っているプラグインの skill も読むので、Claude 側だけ入れてある場合は自動 skill は見える。Cursor の編集は `preToolUse` では `tool_name` `Write` として届くので、Write 配線で足りる。専用の Edit matcher は無い。Cursor のモデルは skill を SKILL.md の `Read` で読み込むので、`Read` 配線で `/autonomous-review` のモデル起動を拒否し、手で打つよう案内する (Cursor の `preToolUse` は `ask` を無視するため。手で打った起動は `Read` を通らないので止まらない)。
+Claude Code に入れた aidd と、この Cursor 用プラグインは併用しない。併用すると usage.json の二重加算や案内文の重複が起きうる。Cursor は Claude Code に入っているプラグインの skill も読むので、Claude 側だけ入れてある場合は自動 skill は見える。Cursor の編集は `preToolUse` では `tool_name` `Write` として届くので、Write 配線で足りる。専用の Edit matcher は無い。
 
 ## 前提環境と利用側プロジェクトの規約
 
@@ -109,13 +109,12 @@ Claude Code に入れた aidd と、この Cursor 用プラグインは併用し
 
 ### Skills (利用者が呼ぶ。モデルからは自動起動しない)
 
-フラグ・条件分岐・処理の詳細は各 SKILL.md にある。例外として `autonomous-review` は Claude Code ではモデルも起動できるが、起動の前に `skill-gate.sh` が必ずユーザーに許可を求める (Cursor はモデルの起動を拒否する)。Codex の `allow_implicit_invocation: false` は、依頼の内容から skill を選んで暗黙に起動することを止めるだけで、モデルが SKILL.md をシェルで読んで従うことは止めない (codex-cli 0.163.0 で、`adr` を頼まれずに読んで従い、`gh pr create` の後の hook の案内から `autonomous-review` の SKILL.md を読んだ。#225)。そのため Codex では、`autonomous-review` の SKILL.md をシェルで読むコマンドを `skill-gate.sh` が拒否する (Codex は `ask` を扱えない)。手で打った `$aidd:autonomous-review` は Codex が本文を渡すので止まらない。拒否はコマンドの語がこの plugin の `skills/autonomous-review/SKILL.md` そのもの (glob・リンク・`~`・hook が知る環境変数・`cwd` と `workdir` からの相対パスを解決し、ファイルとして同じかで比べる) を指す場合だけで、同じディレクトリのほかのファイルやディレクトリ自体は通す (手で起動した run が使う)。`cd` の後の相対パス、実行時に組み立てるパス、引用符の連結・バックスラッシュ・ブレース展開、`grep -r` などによる中身の出力、Codex のキャッシュに残った古い版の SKILL.md は止めない。ほかの利用者起動の skill (`adr` など) は Codex ではモデルが読んで始めうる。Claude Code でも Bash でこの SKILL.md を読むと拒否される (Skill ツールの起動は従来どおり許可を求める)。`test-perspectives`・`design-doc`・`design-review` も、Claude Code と Cursor ではモデルが許可なしで起動できる。`issue-implement` と hook の案内がこの3つを使うよう指示しており、非対話のホストでも動かす必要があるため (#196)。Codex では `allow_implicit_invocation: false` のままなので、依頼の内容からこの3つを選んで起動する対象には入らない。ただし `$aidd:issue-implement` の手順がこの3つを指すと、モデルが SKILL.md を読んで従う (codex-cli 0.163.0 で実測、#205)。`knowledge-proposal` も、Claude Code と Cursor ではモデルが許可なしで起動できる。aidd-autopilot の headless の run のプロンプトが起動するため。質問をせず、ファイルを変えず、JSON を返すだけである。
+フラグ・条件分岐・処理の詳細は各 SKILL.md にある。Codex の `allow_implicit_invocation: false` は、依頼の内容から skill を選んで暗黙に起動することを止めるだけで、モデルが SKILL.md をシェルで読んで従うことは止めない (codex-cli 0.163.0 で、`adr` を頼まれずに読んで従った。#225)。ほかの利用者起動の skill (`adr` など) は Codex ではモデルが読んで始めうる。`test-perspectives`・`design-doc`・`design-review` も、Claude Code と Cursor ではモデルが許可なしで起動できる。`issue-implement` と hook の案内がこの3つを使うよう指示しており、非対話のホストでも動かす必要があるため (#196)。Codex では `allow_implicit_invocation: false` のままなので、依頼の内容からこの3つを選んで起動する対象には入らない。ただし `$aidd:issue-implement` の手順がこの3つを指すと、モデルが SKILL.md を読んで従う (codex-cli 0.163.0 で実測、#205)。`knowledge-proposal` も、Claude Code と Cursor ではモデルが許可なしで起動できる。aidd-autopilot の headless の run のプロンプトが起動するため。質問をせず、ファイルを変えず、JSON を返すだけである。
 
 | Skill | 用途 | Claude Code | Codex | Cursor |
 |---|---|---|---|---|
 | [`design-review/`](skills/design-review/SKILL.md) | 設計や実装方針を多観点レビューする (深さ・差分再レビュー・外部情報源検証・STRIDE のフラグあり)。設計書に「検討した案」の節があれば、候補が同じ案の言い換えでないか・採らなかった理由が比べた軸と合うかも見る | `/aidd:design-review` | `$aidd:design-review` | `/design-review` |
 | [`eval/`](skills/eval/SKILL.md) | design-review パイプラインの精度をゴールデンセットで測り、`impl <set>` で実装レビューの同種 (`tests/eval/impl/methods.md` のモデルごと)・異種を言語ごとのセット (`tests/eval/impl/sets/`) と共通の対照で (`--method` で方式を選んで) 比べる (aidd リポジトリ自身で実行) | `/aidd:eval` | `$aidd:eval` | `/eval` |
-| [`autonomous-review/`](skills/autonomous-review/SKILL.md) | 差分を新しい文脈の独立レビュー (`codex exec` か新しい `claude -p`)・観点別レビュー・品質ゲート・リスク判定で検査し、自動マージ可否だけを判定する (push・PR作成・マージはしない) | `/aidd:autonomous-review` | `$aidd:autonomous-review` | `/autonomous-review` |
 | [`issue-split/`](skills/issue-split/SKILL.md) | 設計を独立マージ可能なPR単位に分割し、承認後に GitHub issue 化する | `/aidd:issue-split` | `$aidd:issue-split` | `/issue-split` |
 | [`issue-select/`](skills/issue-select/SKILL.md) | open issue から今着手できる分を選び、提案で止める | `/aidd:issue-select` | `$aidd:issue-select` | `/issue-select` |
 | [`retro/`](skills/retro/SKILL.md) | aidd 自身の資産を棚卸しし、利用側から還流した issue を集計して選ばれたものを反映する | `/aidd:retro` | `$aidd:retro` | `/retro` |
@@ -156,8 +155,7 @@ Claude Code に入れた aidd と、この Cursor 用プラグインは併用し
 |---------|------|
 | [`session-start.sh`](hooks/scripts/session-start.sh) | SessionStart で資産の使いどころと不明点の確認指示を注入し、棚卸しの期限切れと superpowers 未導入を知らせる |
 | [`usage-log.sh`](hooks/scripts/usage-log.sh) | `/aidd:*` の起動回数と最終利用時刻を `~/.claude/aidd/usage.json` に記録する。モデルが Skill ツールで起動した回数は `model_counts` にも分けて記録する (プロンプト本文は記録しない) |
-| [`tool-reminder.sh`](hooks/scripts/tool-reminder.sh) | Bash の git / gh を1本で判定し、作業を失う git 操作・指名しないステージ・既定ブランチへの force push と削除・重複検索なしの `gh issue create`・ホームディレクトリのパスを含むコミット・aidd が書く文書にローカルの一時パスを含むコミットなどを拒否し、テスト観点・日本語・レビュー証跡などを通知する |
-| [`skill-gate.sh`](hooks/scripts/skill-gate.sh) | モデルが `autonomous-review` を起動する前にユーザーの許可を求める (Cursor では SKILL.md の `Read` を、Codex と Claude Code では SKILL.md をシェルで読むコマンドを拒否する) |
+| [`tool-reminder.sh`](hooks/scripts/tool-reminder.sh) | Bash の git / gh を1本で判定し、作業を失う git 操作・指名しないステージ・既定ブランチへの force push と削除・重複検索なしの `gh issue create`・ホームディレクトリのパスを含むコミット・aidd が書く文書にローカルの一時パスを含むコミットなどを拒否し、テスト観点・日本語などを通知する |
 | [`write-guard.sh`](hooks/scripts/write-guard.sh) | 新規ファイルのうち sandbox で読めなくなる名前を拒否し、`.claude/` への新規資産には重なる aidd 資産を案内する (同名は拒否) |
 | [`harness-adapter.sh`](hooks/scripts/harness-adapter.sh) | Codex・Cursor の入力を既存スクリプトの形に揃えて呼び、返事を各ハーネスの形に戻す (判定ロジックは持たない) |
 
@@ -196,7 +194,7 @@ Claude Code に入れた aidd と、この Cursor 用プラグインは併用し
 | ガイド | 読む場面 |
 |---|---|
 | [ローカルで権限を絞って使う](docs/guides/local-permissions.md) | skill を自動で動かす前の sandbox・PAT・ruleset の設定、破壊的な操作の防止と限界 |
-| [利用側プロジェクトの設定](docs/guides/project-setup.md) | ディレクトリ規約、知見の台帳 (任意) の有効化・項目・CI・機密情報の扱い、公式のレビューを PR に付ける手順 (任意) |
+| [利用側プロジェクトの設定](docs/guides/project-setup.md) | ディレクトリ規約、知見の台帳 (任意) の有効化・項目・CI・機密情報の扱い、公式のレビューを PR に付ける手順 |
 | [hooks の運用と調査](docs/guides/hooks-operations.md) | 各 hook の判定の詳細、状態ファイル・環境変数・無効化、`aidd-hook-log.sh` の導入 |
 | [保証条件と責任分担](docs/assurance/contract.md) | 安全性・成果物の正しさを主張ごとに説明するとき。主張ID (`AC-PROC-*` 手順遵守・`AC-PRIV-*` 権限制限・`AC-SPEC-*` 仕様適合)、状態と期限付き例外、責任分担、明示選択の保証構成の採用条件。通常の利用は対象外 |
 
