@@ -101,7 +101,7 @@ jobs:
           fi
 ```
 
-この形にした理由 (2026-12-05 に private の検証用リポジトリで、部分ごとに別の実行で確かめた。marketplace を2つ入れた実行で `/aidd:issue-implement` が最後まで動き、別の実行で workflow の step による push と Issue へのコメント、リンクから作った PR で CI が動くことを確かめた。この2つを合わせた最終形を1回で通した実行はしていない):
+この形にした理由 (2026-12-05 に private の検証用リポジトリで確かめた。最終形を1回で通し、ラベルから `/aidd:issue-implement` が test-perspectives を含めて動き、push・Issue へのリンク・リンクから作った PR で CI が動いた。下の理由はそれまでの部分ごとの実行で分かったこと):
 
 - `prompt` で `/aidd:issue-implement` を渡す。この skill はモデルからは起動できない (`disable-model-invocation`) ので、`prompt` を持たない tag モードでは使われない
 - `github_token` を渡すと、Claude の GitHub App を入れなくても動く。渡さず App も入っていないと、`Claude Code is not installed on this repository` で止まる
