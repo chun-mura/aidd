@@ -57,8 +57,8 @@ jobs:
       vars.CLAUDE_RUN_ENABLED == 'true' &&
       github.event.label.name == 'claude:run' &&
       github.event.sender.login == github.repository_owner
-    # Not ubuntu-latest: on Ubuntu 26.04 the sandbox refused every command
-    # ("nested userns is capability-restricted") even with the restriction lifted.
+    # Not ubuntu-latest (Ubuntu 26.04): there the sandbox refused every command with only an
+    # AppArmor profile for bwrap, and with the sysctl below the run still changed nothing.
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     # One run per issue: labeling the issue again cancels the run in progress.
@@ -77,9 +77,9 @@ jobs:
         with:
           fetch-depth: 0
       # Claude Code's sandbox needs bubblewrap and socat on Linux. Ubuntu 24.04 and later
-      # restrict unprivileged user namespaces with AppArmor. An AppArmor profile for bwrap
-      # alone is not enough: the sandbox's seccomp helper fails inside bwrap with
-      # "nested userns is capability-restricted". The runner VM is thrown away after the job.
+      # restrict unprivileged user namespaces with AppArmor, so lift the restriction for this
+      # job; the runner VM is thrown away afterwards. (On 26.04 an AppArmor profile for bwrap
+      # alone left the sandbox's seccomp helper failing: "nested userns is capability-restricted".)
       - name: Install the sandbox's dependencies
         run: |
           sudo apt-get update -qq
@@ -97,7 +97,7 @@ jobs:
             aidd@aidd
             superpowers@superpowers-marketplace
           # Bash and the processes it starts run in the sandbox and reach only these hosts.
-          # The workflow pushes the branch after Claude finishes, so git needs no network here.
+          # The workflow pushes the branch after Claude finishes; github.com is here for git fetch.
           settings: |
             {
               "sandbox": {
@@ -142,22 +142,22 @@ jobs:
 - superpowers の marketplace も足す。aidd だけを入れると依存が解決できず aidd が読み込まれず、モデルは `/aidd:issue-implement` を使わずに実装して成功で終わる (失敗にならないので、報告を読まないと気づけない)
 - push は workflow の step で行う。Claude 自身の `git push` は action の中の権限の分類器に拒否された。ただし分類器は保証ではない (Bash を許し、checkout が書き込みできる token を残すので、書き方を変えた push は通りうる)。既定ブランチは [ruleset](local-permissions.md) で守る。sandbox の許可に `github.com` があるので、sandbox もこの push を止めない
 - PR は人がリンクから作る。workflow の `GITHUB_TOKEN` で作った PR では、ほかの workflow (CI やレビュー) が動かない
-- sandbox の設定は `settings` 入力で渡す。action はこれをユーザー設定 (`~/.claude/settings.json`) に書くので、リポジトリの設定ファイルでは効かない `strictAllowlist` も効く。`failIfUnavailable` と `allowUnsandboxedCommands: false` で、sandbox が動かないときは Bash が sandbox の外で動くのではなく拒否される (`ubuntu-latest` = Ubuntu 26.04 では実際に全部の Bash が拒否され、Claude は何もせずに報告して終わった。job は成功になるので、報告を読まないと気づけない)
+- sandbox の設定は `settings` 入力で渡す。action はこれをユーザー設定 (`~/.claude/settings.json`) に書くので、リポジトリの設定ファイルでは効かない `strictAllowlist` も効く。`failIfUnavailable` と `allowUnsandboxedCommands: false` で、sandbox が動かないときは Bash が sandbox の外で動くのではなく拒否される (`ubuntu-latest` = Ubuntu 26.04 で bwrap の AppArmor プロファイルだけを置いたときは、実際に全部の Bash が拒否され、Claude は何もせずに報告して終わった。job は成功になるので、報告を読まないと気づけない。26.04 では下の `sysctl` にしても何も変更せずに終わり、原因は確かめていないので、`runs-on` は `ubuntu-24.04` に固定する)
 - `allowedDomains` は、Bash から使うものだけにする。Claude Code 自身の API 通信は sandbox の外なので、`api.anthropic.com` は入れない (入れると、sandbox の中のコードが別の API キーでデータを送れる)。利用側で必要なもの (pip なら `pypi.org` と `files.pythonhosted.org` など) を足す。`github.com` のような広いドメインは、ドメインフロンティングなどで抜けうると公式 docs が書いている
-- Ubuntu 24.04 以降は AppArmor が非特権の user namespace を制限していて、sandbox (bubblewrap) が動かない。公式 docs には bwrap 用の AppArmor プロファイルと `sysctl` の2つの方法があるが、プロファイルだけでは sandbox の中の seccomp の補助プログラムが失敗した (`nested userns is capability-restricted`)。claude-code-action 自身も、外部の人に使わせるときは同じ `sysctl` を使っている。runner は job ごとに捨てられるので、制限を外したままにはならない
+- Ubuntu 24.04 以降は AppArmor が非特権の user namespace を制限していて、sandbox (bubblewrap) が動かない。公式 docs には bwrap 用の AppArmor プロファイルと `sysctl` の2つの方法があるが、Ubuntu 26.04 でプロファイルだけを置いたときは、sandbox の中の seccomp の補助プログラムが失敗した (`nested userns is capability-restricted`。24.04 でプロファイルだけの形は試していない)。上の `sysctl` の形が 24.04 で最後まで動いた。claude-code-action 自身も、外部の人に使わせるときは同じ `sysctl` を使っている。runner は job ごとに捨てられるので、制限を外したままにはならない
 - `--max-budget-usd` は、サブスクリプションのトークン (`CLAUDE_CODE_OAUTH_TOKEN`) でも効いた。上限を $0.05 にすると、1ターン目のあと推定 $0.078 で `error_max_budget_usd` になり、job は失敗した。判定は Claude Code の推定額で、1ターン分を超えてから止まる。サブスクリプションでは請求額ではなくプランの使用量を使う
 - 費用の目安: 小さな Issue で12〜19ターン・API 換算で約 $0.23〜0.32 (`/code-review` を含む)。実行の記録は job の summary にある (`display_report`)。中身を詳しく見たいときだけ `show_full_output: "true"` を一時的に足す (ログにツールの入出力がすべて出る)
 
 注意:
 
-- action が失敗したり `--max-turns`・`--max-budget-usd` で打ち切られたりしても、コミットが1つでもあれば push してリンクをコメントする。PR を作る前に、リンクの横の実行の記録で最後まで進んだかを確かめる
+- action が失敗したり `--max-turns`・`--max-budget-usd` で打ち切られたり、run が取り消されたりしても (push の step は `if: always()`)、コミットが1つでもあれば push してリンクをコメントする。PR を作る前に、リンクの横の実行の記録で最後まで進んだかを確かめる
 - 同じ Issue で動かし直すと、リモートに既にある `claude/issue-<番号>` と食い違って push が失敗する。動かし直す前に、そのブランチを消すか PR にしておく
 - `concurrency` は job の単位に置く。workflow の単位に置くと、同じ Issue に別のラベルを付けただけで、実行中の run が取り消される
 
 ### 止めるとき
 
 - これから先の起動を止める: `gh variable set CLAUDE_RUN_ENABLED --body false` (キルスイッチ。実行中の run は止まらない)
-- 実行中の run を止める: `gh run list --workflow claude.yml` で番号を見て `gh run cancel <run の番号>`
+- 実行中の run を止める: `gh run list --workflow claude.yml` で番号を見て `gh run cancel <run の番号>`。取り消しても push の step は動くので、それまでのコミットがあれば `claude/issue-<番号>` に push される。要らなければそのブランチを消す (同じ Issue のラベルの付け直しで `concurrency` が前の run を取り消したときも同じ)
 - workflow ごと止める: `gh workflow disable claude.yml` (戻すときは `gh workflow enable claude.yml`)
 
 ### GitHub の egress firewall (任意)
@@ -202,10 +202,10 @@ sandbox とは重ねて使う。firewall は step の全部と Claude Code 自�
 
 レビューコメントや CI の失敗への対応は、aidd では持たず、公式の機能を使う。
 
-- **個人プラン (Pro・Max)**: cloud の [Auto-fix](https://code.claude.com/docs/en/claude-code-on-the-web#auto-fix-pull-requests)。PR のブランチで `/autofix-pr` を実行すると、cloud のセッションが PR を見張り、CI の失敗とレビューコメントに対応して push する。Claude の GitHub App が要る。自分のプランの使用量を使い、コメントへの返信は自分の GitHub アカウントから出る (`issue_comment` で動く workflow があると、それが動く)。base ブランチが進んでできた衝突には自分では反応しない
+- **個人プラン (Pro・Max・Ultra)**: cloud の [Auto-fix](https://code.claude.com/docs/en/claude-code-on-the-web#auto-fix-pull-requests)。PR のブランチで `/autofix-pr` を実行すると、cloud のセッションが PR を見張り、CI の失敗とレビューコメントに対応して push する。Claude の GitHub App が要る。自分のプランの使用量を使い、コメントへの返信は自分の GitHub アカウントから出る (`issue_comment` で動く workflow があると、それが動く。下の tag モードの例は所有者のコメントを通すので、返信に `@claude` が入ると動きうる)。base ブランチが進んでできた衝突には自分では反応しない
 - **Team・Enterprise**: [PR Steward](https://code.claude.com/docs/en/pr-steward) (public beta)。組織の Owner が有効にすると、開いた PR の失敗した check・衝突・レビューコメントに対応する。approve とマージはしない。費用は組織の usage credits に token 単位でかかり、Owner が上限を設定するまで上限は無い
 
-`@claude` のメンションで動かしたいときは、次の tag モードの最小例を足す。**この例は検証していない** (公式の例に、上で確かめたキルスイッチ・所有者の確認・予算を足したもの)。`prompt` が無いので tag モードになり、`github_token` を渡さないので Claude の GitHub App が要る (App の push では CI が動く)。action は bot が起動した run を既定で拒否する (`allowed_bots`)。sandbox を使うときは、上の例の `runs-on`・依存の導入の step・`settings` を同じように足す。
+`@claude` のメンションで動かしたいときは、次の tag モードの最小例を足す。**この例は検証していない** (公式の例に、上で確かめたキルスイッチ・所有者の確認・予算を足したもの)。`prompt` が無いので tag モードになり、`github_token` を渡さないので Claude の GitHub App が要る (App の push では CI が動く)。action は bot が起動した run を既定で拒否する (`allowed_bots`)。sandbox を使うときは、上の例の `runs-on`・依存の導入の step・`settings` を同じように足す。`concurrency` は同じ Issue・PR の実行を1つずつにする。GitHub は待ちを1件しか持たないので、実行中に続けてメンションすると、間のものは取り消される。
 
 ```yaml
 name: claude-mention
