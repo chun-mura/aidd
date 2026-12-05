@@ -133,7 +133,7 @@
 
 ## 0.119.0 (2026-11-30)
 
-- `tool-reminder.sh`: git add / git commit を実行するディレクトリ (`git -C` の値か `cd` の先) に変数・コマンド置換・`~名前`・ワイルドカード・ブレース展開があるとき、および渡したパスに変数・コマンド置換があるときは、原因を名指しした理由で拒否するようにした (#260)。理由は、パスを書き下すか、別のコマンドで先に `cd` してから変数を使わずに git commit することを案内する
+- `tool-reminder.sh`: git add / git commit を実行するディレクトリ (`git -C` の値か `cd` の先) に変数・コマンド置換・`~名前`・ワイルドカード・ブレース展開があるとき、および git add / git commit / git am に渡したパスに変数・コマンド置換があるときは、原因を名指しした理由で拒否するようにした (#260)。理由は、パスを書き下すか、別のコマンドで先に `cd` してから変数を使わずに git commit することを案内する
 - `tool-reminder.sh`: コミットを作るほかの経路を git commit と同じに検査するようにした (#254)。`sh -c`・`bash -c`・`eval` などに渡した文字列、git のエイリアス、`cherry-pick`・`revert`・`merge`・`rebase`・`am` の `--continue`、`git am <パッチ>`、`xargs` の後ろのコマンドを検査し、既存の拒否も文字列の中に効く。
   中身が見えないもの (標準入力からのパッチ・`xargs git add`・`--pathspec-from-file`・対話のステージなど) は原因を名指しして拒否し、列挙できない理由ごとに文言を分けた。`env -u <名前>` で後ろの git の検査が外れていた不具合も直した
 - `tool-reminder.sh`: aidd が利用側のリポジトリに書く文書と記録 (`.aidd/`・`docs/design/`・`docs/adr/`・`docs/test-perspectives/`・`docs/requirements/`) がコミットに入るときは、本人のホームディレクトリに加えて、ローカルの一時ディレクトリと、だれのものでも macOS / Windows のホームの絶対パスがあれば拒否するようにした (#255 の 3)。伏せ字とほかの絶対パスは通す。理由にはファイル名と行番号だけを出す
@@ -151,7 +151,7 @@
 
 ## 0.115.0 (2026-11-30)
 
-- `autonomous-review`: 同種・系列不明の独立レビューで適格にできる範囲を、`claude-opus-5-5` について「境界」「例外の扱い」から、改名・リファクタ・入力検証・リソースの扱いを加えた6種類に広げた (#238)。`evaluated_scope.change_kinds` に `rename`・`refactor`・`input_validation`・`resource_handling` を足し、変わったコードのファイルがすべて `.py`・`.ts`・`.tsx` であることも `within` の条件にした。異種 (`codex exec`) の run の適格条件は変えていない。`state.json` は `schema_version` 7 のまま
+- `autonomous-review`: 同種・系列不明の独立レビューで適格にできる範囲を、`claude-opus-5-5` について「境界」「例外の扱い」から、改名・リファクタ・入力検証・リソースの扱いを加えた6種類に広げた (#238)。`evaluated_scope.change_kinds` に `rename`・`refactor`・`input_validation`・`resource_handling` を足し、変わったコードのファイルがすべて `.py`・`.ts`・`.tsx` であること (`.md`・`.json`・`.yaml` などの文書・設定・データは数えない) も `within` の条件にした。異種 (`codex exec`) の run の適格条件は変えていない。`state.json` は `schema_version` 7 のまま
 
 ## 0.114.0 (2026-11-29)
 
@@ -164,7 +164,7 @@
 
 ## 0.112.0 (2026-11-29)
 
-- `autonomous-review`: `--reviewer claude` を、同じセッションの自己レビューから、新しい `claude -p` のプロセスによる独立レビューに変えた (#237)。ラウンドごとのスナップショットで Read・Grep・Glob だけに制限した `claude -p` を起動し、stream-json を検査して通れば本文を `reviewer-round<N>.txt` に書く。確かめられない run は `review_incomplete` で、自己レビューへのフォールバックは無い。`state.json` は `schema_version` 7 (キーは同じ)。`/security-review` のブロックにも `--max-budget-usd 2` を足した
+- `autonomous-review`: `--reviewer claude` を、同じセッションの自己レビューから、新しい `claude -p` のプロセスによる独立レビューに変えた (#237)。ラウンドごとのスナップショットで Read・Grep・Glob だけに制限した `claude -p` を起動し、stream-json を検査して通れば本文を `reviewer-round<N>.txt` に書く。確かめられない run は `review_incomplete` で、自己レビューへのフォールバックは無い。適格になりうるのは `claude-opus-5-5` で「境界」「例外の扱い」だけの差分のときで、範囲の外は `human_judgment`。`/security-review` のブロックにも `--max-budget-usd 2` を足した
 
 ## 0.111.0 (2026-11-29)
 
@@ -172,7 +172,7 @@
 
 ## 0.110.0 (2026-11-29)
 
-- `issue-implement`: 7 の「変更の性質が求める検証」に起動確認を足した (#236)。差分が画面・ルート・エントリポイント・依存の組み立てを足す・変えるときだけ、アプリを起動して変更箇所を1回動かし、実施 (コマンドと結果)・不要と判断した理由・未実施 (理由) のどれかを表の後に書く。記録だけを求め、`outcome.json` の `completion` には含めない (`scripts/issue-outcome.py` とスキーマは変えていない)
+- `issue-implement`: 7 の「変更の性質が求める検証」に起動確認を足した (#236)。差分が画面・ルート・エントリポイント・依存の組み立てを足す・変えるときだけ、アプリを起動して変更箇所を1回動かし、実施 (コマンドと結果)・不要と判断した理由・未実施 (理由) のどれかを表の後に書く。記録だけを求め、6 の完了条件と `outcome.json` の `completion` には含めない (`scripts/issue-outcome.py` とスキーマは変えていない)
 
 ## 0.109.0 (2026-11-29)
 
@@ -185,7 +185,7 @@
 
 ## 0.107.0 (2026-11-28)
 
-- `issue-implement`: テスト観点 (`aidd:test-perspectives`) とコードレビュー (`superpowers:requesting-code-review` か `/aidd:autonomous-review`) を省いた実行が `done` にならないようにした (#222)。この2つはレーンや表示された予算に関わらず省かず、実行できなければ `blocked/required_check_not_run` で止める。`outcome.json` を `schema_version` 3 にし、`done` の `completion` に `test_perspectives` と `code_review` を足し、`artifacts.test_perspectives` の無い `done` を拒否する
+- `issue-implement`: テスト観点 (`aidd:test-perspectives`) とコードレビュー (`superpowers:requesting-code-review` か `/aidd:autonomous-review`) を省いた実行が `done` にならないようにした (#222)。この2つはレーンや表示された予算に関わらず省かず、実行できなければ `blocked/required_check_not_run` で止める。`outcome.json` を `schema_version` 3 にし、`done` の `completion` に `test_perspectives` と `code_review` (どちらも `ran` だけ) を足し、`artifacts.test_perspectives` の無い `done` を拒否する
 
 ## 0.106.0 (2026-11-28)
 
@@ -255,7 +255,7 @@
 - 0.67.0 (2026-11-23): `asset-audit` が auto memory を棚卸しの対象に加え、索引に無い memory・正典との重複・台帳で昇格済みの memory を判定するようにした (#106)
 - 0.66.0 (2026-11-23): `incident-retro` が、知見の台帳が有効なとき auto memory の feedback を読んで台帳の観測の候補にするようにし、`tests/incident-retro-memory-test.sh` を足した (#105)
 - 0.65.0 (2026-11-22): 利用側リポジトリに知見の台帳 (`.aidd/learnings/`) と `scripts/learnings.py` を足し、`incident-retro` での照合と `tool-reminder.sh` でのコミット時の検査を足した。既定で無効で、clone ごとに `git config aidd.learnings true` で有効にし、有効にする前に台帳の全ファイルに `learnings.py check` をかける CI の手順を入れる (#104)
-- 0.64.0 (2026-11-22): `sandbox-settings.json.template` で `gh` を sandbox の中に戻し、`env` に `SSL_CERT_FILE`・`GH_CONFIG_DIR`・`PIP_USE_DEPRECATED` を足して不要になった `gh` の deny を外し、`doctor` の項目9を合わせた。`SSL_CERT_FILE` には Go 1.27 以上でビルドした `gh` が要り、起動後に `gh auth status` で確かめる (#115)
+- 0.64.0 (2026-11-22): `sandbox-settings.json.template` で `gh` を sandbox の中に戻し、`env` に `SSL_CERT_FILE`・`GH_CONFIG_DIR`・`PIP_USE_DEPRECATED` を足して不要になった `gh` の deny を外し、`doctor` の項目9を合わせた。`SSL_CERT_FILE` には Go 1.27 以上でビルドした `gh` が要り、起動後に `gh auth status` で確かめる。Linux では `SSL_CERT_FILE` を外す (#115)
 - 0.63.0 (2026-11-22): `doctor` に項目9「利用側の sandbox 設定」を足し、`sandbox.enabled` が true でないときや、`excludedCommands` に `gh` があるのに `GH_TOKEN`・`GITHUB_TOKEN` が無いときに WARN するようにした (#96)
 - 0.62.0 (2026-11-22): `tool-reminder.sh` が既定ブランチ (push 先のリモートの `HEAD` と `main`/`master`) への force push とリモート削除を拒否するようにし、`sandbox-settings.json.template` に破壊的操作の確認と危険な `gh` のサブコマンド・認証情報の deny を足した。README に GitHub の ruleset を有効にする手順を足した (#97, #98)
 - 0.61.0 (2026-11-22): `design-review` の Agent 2 のデータフローの観点に並行性を足し (`design-doc` のデータフローの節にも同時に読み書きされる状態の対策を書かせる)、Agent 6 の起動条件に機微情報をファイル・ログ・キャッシュに保存する設計を足した (#3)
