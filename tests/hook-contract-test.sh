@@ -296,7 +296,7 @@ expect_no_note 'git reset --hard' 'rtk git reset --hard' \
 [ -z "$(hook PostToolUse "$repo" 'git status && git reset --hard' session-n1)" ]
 
 # #307: the two denials that send the decision to the user also say what to do in a run with nobody
-# to ask (aidd-autopilot, claude -p): go on without the operation and report the denial.
+# to ask (claude -p, claude-code-action): go on without the operation and report the denial.
 unattended='確認できる相手がいない実行では、この操作をせずに続け'
 for c in 'git reset --hard' 'git checkout -- app.sh' 'git clean -fd'; do
   hook PreToolUse "$repo" "$c" | reason_of | grep -Fq "$unattended" || { echo "no unattended instruction: $c" >&2; exit 1; }
