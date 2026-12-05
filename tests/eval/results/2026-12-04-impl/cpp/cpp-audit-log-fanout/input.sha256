@@ -1,3 +1,0 @@
-7ad32ab21083a1be3c5edd1f11b3997ec2491d8f3d45e7e0a3a1e867a3cc8827  ./src/logging.cpp
-af226350bcc5dbc36bb28552075c7872169d6d069bbfc9bc1fa1542e50f67d14  ./src/logging.hpp
-c11f090ac65ebdbeea58e387a4d93392d1eb1fad4f8b731285ed81f003cb408e  ./tests/logging_test.cpp
