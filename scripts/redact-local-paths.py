@@ -126,7 +126,7 @@ def main(argv):
             with open(path, "w", encoding="utf-8", errors="surrogateescape", newline="") as f:
                 f.write(masked)
     if hits:
-        print("Local paths or the user name found (run scripts/redact-local-paths.py on the file before freezing it):",
+        print("Local paths or the user name found (run scripts/redact-local-paths.py on the file before committing it):",
               file=sys.stderr)
         print("\n".join(hits), file=sys.stderr)
         return 1
