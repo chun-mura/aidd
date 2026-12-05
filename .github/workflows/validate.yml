@@ -38,13 +38,6 @@ jobs:
       matrix:
         os: [ubuntu-latest, macos-latest]
         test:
-          - assurance/acceptance-test.sh
-          - assurance/boundary-suite.sh
-          - assurance/evidence-test.sh
-          - assurance/qualification-test.sh
-          - assurance/recovery-test.sh
-          - assurance/release-gate-test.sh
-          - assurance/runtime-record-test.sh
           - autonomous-review-contract-test.sh
           - code-review-findings-test.sh
           - codex-agents-contract-test.sh

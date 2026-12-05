@@ -1,8 +1,0 @@
-{
-  "status": "ahead",
-  "ahead_by": 1,
-  "behind_by": 0,
-  "merge_base_commit": {
-    "sha": "91c9b562674944024362795e33792d19a6d3e682"
-  }
-}

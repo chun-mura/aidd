@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.133.0 (2026-12-04)
+
+- 保証の PoC (明示選択の保証構成) を縮小した。`doctor` の `--assurance` (項目12) と `docs/assurance/` の contract.md 以外・`examples/assurance/`・`tests/assurance/`・形式検証の例・保証ロードマップの spec を削除し、`.aidd/` のコミット方針を項目12に繰り上げた。主張ID の表 `docs/assurance/contract.md` と雛形 `templates/assurance-claims.md.template` は残す
+- 隔離実行基盤の記録 (runtime-selection・runtime-spike・runtime-boundary・access-separation・boundary-results と ADR 0002) は aidd-autopilot の `docs/verification/2026-11-28-assurance-*.md` に移した
+- `tests/redundancy-contract-test.sh`: contract.md の主張ID (`AC-PROC-001`〜`004`・`AC-PRIV-001`〜`009`・`AC-SPEC-001`〜`002`) が残っていることを確かめる
+
 ## 0.132.0 (2026-12-04)
 
 - 利用の少ない skill `infra-audit`・`four-kinds-check`・`design-sync`・`model-selection` と、`design-sync` だけが使う agent `scout` (Codex の `aidd-scout.toml` を含む) を削除した
