@@ -36,7 +36,6 @@ jobs:
           - consumer-path-leak-test.sh
           - hook-contract-test.sh
           - redundancy-contract-test.sh
-          - session-start-test.sh
     steps:
       - uses: actions/checkout@v4
 
@@ -49,11 +48,10 @@ jobs:
         run: |
           test_root="$(mktemp -d "${RUNNER_TEMP}/aidd-contract.XXXXXX")"
           trap 'rm -rf "$test_root"' EXIT
-          mkdir -p "$test_root/home" "$test_root/tmp" "$test_root/config" "$test_root/state"
+          mkdir -p "$test_root/home" "$test_root/tmp" "$test_root/config"
           env -u CLAUDE_PROJECT_DIR \
             HOME="$test_root/home" \
             TMPDIR="$test_root/tmp/" \
             CLAUDE_CONFIG_DIR="$test_root/config" \
-            AIDD_TEST_STATE_DIR="$test_root/state" \
             GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 \
             bash "tests/${{ matrix.test }}"

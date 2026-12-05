@@ -14,7 +14,7 @@ commands / hooks は cwd 相対で以下を前提とする:
 |------|------|
 | `docs/design/` | `/aidd:design-doc` の出力先 |
 | `docs/adr/` | `/aidd:adr` の出力先、adr-recall スキルの参照先 |
-| `docs/test-perspectives/` | `/aidd:test-perspectives` の出力先。hook が6時間以内の更新有無を見る |
+| `docs/test-perspectives/` | `/aidd:test-perspectives` の出力先 |
 | `.aidd/design-perspectives.md` | `/aidd:design-review` のプロジェクト固有観点 (任意)。`cp templates/design-perspectives.md.template .aidd/design-perspectives.md` で可観測性・ドメイン固有の観点から始められる |
 | `.aidd/issue-priority.md` | issue-priority スキルの優先度ラベル名・段数 (並べた順で上位から下位)・追加の軸 (任意)。無ければ既定の `priority:P0`〜`P3` |
 | `.aidd/review-dismissed.md` | design-review が読む、利用者が承認した棄却の一覧 |
