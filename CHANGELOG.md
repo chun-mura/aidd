@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.140.0 (2026-12-05)
+
+- `docs/guides/project-setup.md` に、Issue のラベルから claude-code-action で `/aidd:issue-implement` を動かす workflow の例と制約を足した。aidd-autopilot はこれに置き換えて退役した (#344)
+
 ## 0.139.0 (2026-12-05)
 
 - 利用の少ない資産と superpowers と重なる資産を削除した (#347): `doctor`・`asset-audit`・`incident-retro`・`retro`・`issue-select`・`knowledge-proposal`・`parallel-coordinator`・`review-loop`、`usage-log.sh` (と `UserPromptSubmit`・`^Skill$` の配線)、資産一覧 (`asset-index.json`・その生成スクリプト・`write-guard.sh` の重複案内・prompt 型 hook の雛形)、知見の台帳 (`learnings.py` と `tool-reminder.sh` の検査)、`issue-outcome.py` (終了状態の記録は autopilot 向けだった)、`redact-local-paths.py` (実行の記録をコミットするものが無くなった)、`aidd-hook-log.sh`、`docs/assurance/contract.md` と雛形

@@ -60,7 +60,7 @@
 
 3. **対象リポジトリの既定ブランチに ruleset をかける**: 既定ブランチを実際に守るのは GitHub 側の branch protection / ruleset で、hook と雛形はミスを防ぐ層にとどまる。push 権限 (Contents: write) のある token なら、`gh api -X PATCH` / `-X DELETE` で `repos/<owner>/<repo>/git/refs/heads/<既定>` を直接書き換えたり消したりでき、hook も deny も文字列の書き方を変えれば外れる。リポジトリの Settings > Rules > Rulesets で New branch ruleset を作り、Enforcement status を Active、Target branches に既定ブランチを入れ、Branch protections の「Restrict deletions」「Block force pushes」「Require a pull request before merging」を有効にする。「Require a pull request before merging」の中で「Required approvals」を 1 以上にし、「Require approval of the most recent reviewable push」を有効にする (承認の後に積んだコミットを、別の人の承認なしにマージさせない)。承認を必須にすると、自分の PR を自分では承認できないので、1人で開発するリポジトリでは PR をマージできなくなる。その場合は承認を求めず、force push と削除の禁止だけをかける (このとき `gh pr merge` は ruleset では止まらない) (公式: GitHub Docs「Creating rulesets for a repository」「Available rules for rulesets」)。利用できるプランとリポジトリの種類は「About rulesets」で確かめる。ruleset を迂回できる bypass list に、エージェントに渡す token の持ち主を入れない
 
-4. **完全な隔離が必要なら aidd-autopilot を使う**: 上の設定は利用者のマシンとアカウントの上での制限にとどまる。コンテナ隔離・egress 許可リスト・fine-grained PAT で skill を動かすなら aidd-autopilot (issue のラベルを契機に、隔離した Docker コンテナで headless の Claude Code を動かす) を使う。
+4. **Issue のラベルから GitHub Actions で動かすとき**: 利用者のマシン側の設定 (`GH_TOKEN` の PAT・ユーザー設定・ここで足したシェルの環境) は Actions には効かない。Actions で動かす手順と制約 (コンテナの隔離と egress の制御は無いので、private で書き手を信頼できるリポジトリに限る) は [利用側プロジェクトの設定](project-setup.md#issue-のラベルから実装を動かす-任意) にある。
 
 ## 破壊的な操作をどこで止めるか
 
