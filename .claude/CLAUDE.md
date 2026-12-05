@@ -63,7 +63,7 @@ if missing) and validates both `.claude-plugin/marketplace.json` and `.claude-pl
 
 ## Adding a user-invoked skill
 
-There is no `commands/` directory. A user-invoked task goes in `skills/<name>/SKILL.md` (same as uidd).
+There is no `commands/` directory. A user-invoked task goes in `skills/<name>/SKILL.md`.
 Do not add a `commands/` file, not even a stub. Claude Code invokes it as `/aidd:<name>` through
 the skill's `name:` frontmatter.
 

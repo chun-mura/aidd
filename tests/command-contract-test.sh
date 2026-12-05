@@ -125,6 +125,15 @@ for file in "$issue_implement" "$test_perspectives"; do
   lacks "$file" ':test-design' 'mutation-check'
 done
 
+# UI checks moved in from the retired UI plugin (#365): issue-implement drives the changed screen and
+# runs the consumer's own VRT / a11y / Storybook tests; test-perspectives grades UI perspectives
+# against WCAG 2.2 values, only for UI changes.
+has "$issue_implement" 'UI のコンポーネントを足す・変える差分では' 'スクリーンショットで確かめる' 'VRT・a11y・Storybook のテスト' \
+  'テストを足さない' '`/verify`' 'Claude in Chrome' 'Playwright MCP'
+has "$test_perspectives" '**UI (条件付き)**' 'UI のコンポーネント (表示・操作・スタイル)' 'WCAG 2.2' '4.5:1' 'は 3:1 以上' '24×24 CSS px' '320 CSS px' \
+  '1.4.1' '2.4.7' '3.3.1 / 3.3.2'
+lacks "$issue_implement" '見た目の確認 (VRT) は'
+
 # User-invoked skills keep disable-model-invocation: true, so the model does not start them on its own.
 for name in adr issue-implement issue-split; do
   frontmatter=$(awk '{ sub(/\r$/, "") } NR == 1 && $0 == "---" { inside = 1; next } inside && $0 == "---" { exit } inside { print }' "$repo_root/skills/$name/SKILL.md")
