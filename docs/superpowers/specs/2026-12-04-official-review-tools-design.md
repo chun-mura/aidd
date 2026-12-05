@@ -80,7 +80,7 @@ status: draft
 - 導入 (aidd 自身): 所有者が aidd で `/install-github-app` を実行する (対話の操作で、秘密は所有者が選ぶ)。aidd は push できるのが所有者だけなので、サブスクリプションのトークンでよい (6章の条件を満たす)。生成された PR をマージする
 - 確かめること (生成物): 生成された PR に入っている workflow のファイルの一覧が、レビューの workflow だけであること
 - 確かめること (動作): workflow を足す PR そのものでは job が失敗しうる (未確認) ので、確認はマージ後の最初の PR で行う。job が成功し、インラインコメントか要約コメントが付くこと
-- 前提の確認: `/install-github-app` がレビューの workflow (code-review プラグインと `--comment`) を作ることは、公式の資料 (github-actions.md の Quick setup の記述) からの読み取りで、未確認。aidd 自身の導入で確かめ、作られなければ手順を、公式の github-actions.md の「Run a skill」の例を貼る形に直す (写しは aidd に置かず、公式のページを指す)
+- 前提の確認: `/install-github-app` がレビューの workflow (code-review プラグインと `--comment`) を作ることは、公式の資料 (github-actions.md の Quick setup の記述) からの読み取りで、未確認。aidd 自身の導入で確かめ、作られなければ手順を、公式の github-actions.md の「Run a skill」の例を貼る形に直す (写しは aidd に置かず、公式のページを指す)。結果 (2026-12-04、PR #332): `/install-github-app` はレビューの workflow (code-review プラグインと `--comment`) を作ることを確認した。取り寄せ先は `code-review@claude-code-plugins`。`claude.yml` も入ることがある
 - 版: skill・hook を変えないので、plugin の version は上げない (運用ルール3の対象外)。CHANGELOG にも載せない (docs だけの変更)
 - ロールバック: 生成された workflow を消し、GitHub App を外し、秘密を消す。aidd の判定には影響しない
 - 監視: aidd は置かない。レビューの成否は Actions と PR の画面で見る。コメントが付かない PR が続いたら、トークンの期限と使用量を確かめる
