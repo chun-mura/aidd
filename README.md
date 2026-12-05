@@ -58,7 +58,7 @@ aidd は設計・レビュー・ADR・運用強制 (hook) を担う。実装フ�
 1. sandbox を有効にする (`templates/sandbox-settings.json.template` をマージ)
 2. `gh` には対象リポジトリだけの fine-grained PAT を `GH_TOKEN` で渡す (`gh` を `excludedCommands` に入れない)
 3. 対象リポジトリの既定ブランチに ruleset をかける (hook と雛形はミスを防ぐ層にとどまる)
-4. Issue のラベルから GitHub Actions で動かすなら [利用側プロジェクトの設定](docs/guides/project-setup.md#issue-のラベルから実装を動かす-任意) の手順と制約を読む (コンテナの隔離と egress の制御は無い)
+4. Issue のラベルから GitHub Actions で動かすなら [利用側プロジェクトの設定](docs/guides/project-setup.md#issue-のラベルから実装を動かす-任意) の手順と制約を読む (コンテナの隔離は無い。egress は Claude Code の sandbox (Bash だけ) と、任意で GitHub の egress firewall で絞る)
 
 #### 破壊的な操作をどこで止めるか
 
