@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.137.0 (2026-12-05)
+
+- `eval` を削除した (#343)。`skills/eval/`・`tests/eval/` (ケース・キー・結果の記録)・eval 専用の設計書と契約テストを消し、README の運用ルール6 (パイプライン変更時の評価) をなくし、`retro` の昇格の手順から `/aidd:eval` の案内を除いた。design-review のプロンプトを変えても回帰は測らない (受け入れたリスク)。`scripts/redact-local-paths.py` は README の運用ルール「ローカルの絶対パスを書かない」(6 に繰り上げ) と `consumer-path-leak-test.sh` が使うので残す
+
 ## 0.136.0 (2026-12-05)
 
 - `autonomous-review` を削除した。`issue-implement` のレビューの段は、手元で公式の `/code-review` → PR では公式のレビュー (Actions・マネージドの Code Review) → マージは人、に置き換えた (#345)

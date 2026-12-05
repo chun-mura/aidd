@@ -114,7 +114,6 @@ Claude Code に入れた aidd と、この Cursor 用プラグインは併用し
 | Skill | 用途 | Claude Code | Codex | Cursor |
 |---|---|---|---|---|
 | [`design-review/`](skills/design-review/SKILL.md) | 設計や実装方針を多観点レビューする (深さ・差分再レビュー・外部情報源検証・STRIDE のフラグあり)。設計書に「検討した案」の節があれば、候補が同じ案の言い換えでないか・採らなかった理由が比べた軸と合うかも見る | `/aidd:design-review` | `$aidd:design-review` | `/design-review` |
-| [`eval/`](skills/eval/SKILL.md) | design-review パイプラインの精度をゴールデンセットで測り、`impl <set>` で実装レビューの同種 (`tests/eval/impl/methods.md` のモデルごと)・異種を言語ごとのセット (`tests/eval/impl/sets/`) と共通の対照で (`--method` で方式を選んで) 比べる (aidd リポジトリ自身で実行) | `/aidd:eval` | `$aidd:eval` | `/eval` |
 | [`issue-split/`](skills/issue-split/SKILL.md) | 設計を独立マージ可能なPR単位に分割し、承認後に GitHub issue 化する | `/aidd:issue-split` | `$aidd:issue-split` | `/issue-split` |
 | [`issue-select/`](skills/issue-select/SKILL.md) | open issue から今着手できる分を選び、提案で止める | `/aidd:issue-select` | `$aidd:issue-select` | `/issue-select` |
 | [`retro/`](skills/retro/SKILL.md) | aidd 自身の資産を棚卸しし、利用側から還流した issue を集計して選ばれたものを反映する | `/aidd:retro` | `$aidd:retro` | `/retro` |
@@ -210,5 +209,4 @@ Claude Code に入れた aidd と、この Cursor 用プラグインは併用し
 3. **README更新**: 資産追加時は本インデックスを更新し、`.claude-plugin` / `.codex-plugin` / `.cursor-plugin` の `version` を同じ値に上げて CHANGELOG に記録。command・skill・agent・hook の追加・削除・改名、frontmatter の `name`・`description` の変更、`hooks/hooks.json` の配線や hook スクリプトの shebang 直後のコメント行の変更、plugin.json の `commands`・`skills`・`agents`・`hooks` の宣言の変更をしたら `python3 scripts/generate-asset-index.py` で資産一覧を再生成する (CI の `python3 scripts/generate-asset-index.py --check` と `tests/hook-contract-test.sh` が不一致で落ちる)。`agents/*.md` の本文や frontmatter を変えたら `python3 scripts/generate-codex-agents.py` も同じコミットで回す (CI の `--check` が stale で落ちる)
 4. **重複禁止**: superpowers・reqd・estimate・uidd・stdd・グローバル資産と被る機能は作らず、ポインタのみ記載
 5. **受動ドキュメント禁止**: セッション中に効かせたい知見は docs でなく skills (自動トリガ) か hooks (強制) にする
-6. **パイプライン変更時の評価**: `skills/design-review/SKILL.md`・`agents/refuter.md`・`agents/design-arbiter.md`・`agents/security-reviewer.md`・`agents/reviewer.md` のプロンプトを変更するリリースは、リリース前に `/aidd:eval` を実行し結果を `tests/eval/results/` に残す (退行の検知はこの記録の比較でのみ可能)
-7. **ローカルの絶対パスを書かない**: コミットするファイルにローカルの絶対パス (`/Users/<名前>/` など) を書かない。公開リポジトリで開発者のユーザー名が公開されるため。CI が `templates/check-local-paths.sh` (利用側に配る雛形と同じファイル) で検査する (手元でも `bash templates/check-local-paths.sh` で実行できる)。実行の記録のように、ローカルのパスやユーザー名が混ざる出力をコミットするときは、`python3 scripts/redact-local-paths.py <ファイル>` で伏せ、`--check` で残っていないことを確かめる (`/aidd:eval` は抽出と凍結の前にこれを使う)
+6. **ローカルの絶対パスを書かない**: コミットするファイルにローカルの絶対パス (`/Users/<名前>/` など) を書かない。公開リポジトリで開発者のユーザー名が公開されるため。CI が `templates/check-local-paths.sh` (利用側に配る雛形と同じファイル) で検査する (手元でも `bash templates/check-local-paths.sh` で実行できる)。実行の記録のように、ローカルのパスやユーザー名が混ざる出力をコミットするときは、`python3 scripts/redact-local-paths.py <ファイル>` で伏せ、`--check` で残っていないことを確かめる

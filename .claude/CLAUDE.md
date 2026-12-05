@@ -45,7 +45,7 @@ There is no `package.json`/Makefile/test runner. The contract tests are plain ba
 in CI and locally:
 
 ```bash
-bash tests/command-contract-test.sh      # grep-asserts exact phrases exist in skills/design-review/SKILL.md, agents/reviewer.md, agents/refuter.md, skills/eval/SKILL.md, skills/review-loop/SKILL.md, skills/adr/SKILL.md, skills/incident-retro/SKILL.md, skills/asset-audit/SKILL.md, skills/issue-implement/SKILL.md, skills/design-doc/SKILL.md, skills/test-perspectives/SKILL.md, skills/doctor/SKILL.md, skills/knowledge-proposal/SKILL.md (incl. its JSON example against the autopilot contract)
+bash tests/command-contract-test.sh      # grep-asserts exact phrases exist in skills/design-review/SKILL.md, agents/reviewer.md, agents/refuter.md, skills/review-loop/SKILL.md, skills/adr/SKILL.md, skills/incident-retro/SKILL.md, skills/asset-audit/SKILL.md, skills/issue-implement/SKILL.md, skills/design-doc/SKILL.md, skills/test-perspectives/SKILL.md, skills/doctor/SKILL.md, skills/knowledge-proposal/SKILL.md (incl. its JSON example against the autopilot contract)
 bash tests/hook-contract-test.sh         # feeds fake hook-event JSON into hooks/scripts/*.sh via stdin, asserts output; also runs generate-asset-index.py --check
 bash tests/hook-log-test.sh              # exercises templates/aidd-hook-log.sh (pass-through, signals, per-hook markers)
 bash tests/redundancy-contract-test.sh   # asserts removed assets stay removed and de-duplication boundaries hold; docs/assurance/contract.md keeps the claim IDs aidd-autopilot cites
@@ -65,7 +65,7 @@ directory, use an allowed execution environment rather than treating the sandbox
 
 These are **not** a general-purpose test framework — some grep for literal strings that must appear in specific
 prompt files; `hook-contract`, `hook-log` and `session-start` execute the scripts. If you edit
-`skills/design-review/SKILL.md`, `agents/reviewer.md`, `agents/refuter.md`, `skills/eval/SKILL.md`, `skills/adr/SKILL.md`,
+`skills/design-review/SKILL.md`, `agents/reviewer.md`, `agents/refuter.md`, `skills/adr/SKILL.md`,
 `skills/incident-retro/SKILL.md`, `skills/issue-implement/SKILL.md`, `skills/design-doc/SKILL.md`, `skills/test-perspectives/SKILL.md`, `skills/doctor/SKILL.md`, `skills/asset-audit/SKILL.md` (also executed by
 `hook-log-test.sh`), `skills/review-loop/SKILL.md`, `templates/design-perspectives.md.template`,
 `templates/CLAUDE.md.template`, `templates/aidd-hook-log.sh`, `templates/check-local-paths.sh` (also run by `consumer-path-leak-test.sh`), `hooks/hooks.json`, `hooks/scripts/*.sh`,
@@ -109,8 +109,7 @@ the skill's `name:` frontmatter.
   letting the model start edits to existing canonical text on its own — does not apply. Their
   `description` says when not to use them. They keep `openai.yaml` with
   `allow_implicit_invocation: false`: Codex (codex-cli 0.163.0) still follows them from
-  `$aidd:issue-implement` by reading their SKILL.md (#205,
-  `tests/eval/results/2026-11-28-codex-design-skills.md`).
+  `$aidd:issue-implement` by reading their SKILL.md (#205).
   `tests/command-contract-test.sh` holds the allowlist; any other skill with `openai.yaml` must keep
   `disable-model-invocation: true`. Design: `docs/superpowers/specs/2026-11-28-model-invocable-design-skills-design.md`.
 - Second exception: `knowledge-proposal` has no `disable-model-invocation` and no gate. The
@@ -126,7 +125,7 @@ the skill's `name:` frontmatter.
   orchestrate **agents** (`agents/*.md`) via parallel `Task`/dispatch, one message per wave,
   passing only the target + assigned perspective (never the full agent/command definition
   text, to keep dispatch payloads small).
-- **User-invoked skills** (`skills/design-review/`, `skills/eval/`, `skills/issue-split/`, `skills/issue-select/`, `skills/retro/`, `skills/asset-audit/`, `skills/incident-retro/`, `skills/adr/`, `skills/design-doc/`, `skills/doctor/`, `skills/issue-implement/`, `skills/test-perspectives/`, `skills/knowledge-proposal/`) are the same kind of entry point,
+- **User-invoked skills** (`skills/design-review/`, `skills/issue-split/`, `skills/issue-select/`, `skills/retro/`, `skills/asset-audit/`, `skills/incident-retro/`, `skills/adr/`, `skills/design-doc/`, `skills/doctor/`, `skills/issue-implement/`, `skills/test-perspectives/`, `skills/knowledge-proposal/`) are the same kind of entry point,
   already moved so Codex (`$aidd:<name>`) and Cursor (`/<name>`) can run them. They carry
   `disable-model-invocation: true` and Codex `allow_implicit_invocation: false`, except
   `test-perspectives` / `design-doc` / `design-review` / `knowledge-proposal` (model-invocable), see above.
@@ -203,28 +202,6 @@ This is the most structurally complex asset — read the file itself before modi
    the main token-saving mechanism of `standard` vs `deep`.
 6. Findings needing a code-level security audit after implementation are pointed at `/security-review` (a
    *different*, code-diff-focused tool) — Agent 6 only covers the design document, not implementation.
-
-### Evaluation harness (`skills/eval/SKILL.md`, `tests/eval/`)
-
-`/aidd:eval` measures the design-review pipeline's own precision by running it (always at `--depth=deep`, no
-shortcuts) against seeded-defect design docs in `tests/eval/cases/*.md` and grading against
-`tests/eval/keys/*.md`. Contamination guard: each case and trial runs in a new executor session (`claude -p`)
-whose working directory is a staged temp `input/` holding only the case and a plugin copy — no keys, results, git
-history or planted file (planted rows are appended to the fixed prompt under neutral M IDs). The main loop freezes
-the raw output and the stream-json, records the printed hash of SHA256SUMS, and reads `tests/eval/keys/` only after
-verifying it. This separates input and context, not read permissions: absolute-path reads outside the working
-directory and arbitrary Bash commands are not blocked, and the files can be changed before the freeze. The metrics
-are defined in the table in `skills/eval/SKILL.md` (step 3); results are written to
-`tests/eval/results/YYYY-MM-DD.md`, with the raw output kept locally (git-ignored, not committed) under `tests/eval/results/<run-id>/`, and compared against the most recent prior result. `/aidd:eval impl` compares an implementation review by a fresh `claude -p` (Read/Grep/Glob only) and
-`codex exec --sandbox read-only` on the frozen cases in `tests/eval/impl/sets/<set>/` (one set per language plus
-`shared` common controls; seeded defects and defect-free controls, keys, `rubric.md`). One run measures one set and
-`shared` with the record names chosen by `--method`. The user approves and commits each set's
-`tests/eval/impl/sets/<set>/freeze.sha256` (that set's cases and keys, rubric, methods, fixed prompt and staging block)
-before any run; staging stops if it does not match. It reuses the #129 extract/freeze/verify, and
-its result is a proposal only. **Operating rule 6**: any release that changes `skills/design-review/SKILL.md`, `agents/refuter.md`,
-`agents/design-arbiter.md`, `agents/security-reviewer.md`, or `agents/reviewer.md` must run `/aidd:eval` before
-release and keep the result file — this is
-the only regression signal for pipeline prompt changes, since there's no automated scoring in CI.
 
 ## Dependency on `superpowers`
 
