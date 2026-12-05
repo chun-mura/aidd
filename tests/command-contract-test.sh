@@ -139,21 +139,15 @@ grep -F -- '当てなかった箇所を一覧にして 6 (完了条件) の defe
 grep -F -- '**テストや項目を消すとき**' "$issue_implement"
 grep -F -- '代わりのテスト (または不要とした理由) を完了報告に書く' "$issue_implement"
 grep -F -- '既定のテスト実行から外れたテスト' "$issue_implement"
-# issue-implement section 5 adds the sibling-coverage review that autonomous-review runs, and
-# must not stack it on top of autonomous-review, which already includes it.
+# issue-implement section 5: the local review is the official /code-review; the PR review and the
+# merge decision are left to the official PR review and a person (#345).
+grep -F -- '公式の `/code-review` をこのセッションで実行してレビューを受ける' "$issue_implement"
+grep -F -- 'マージするかは人が決める' "$issue_implement"
 grep -F -- '**横展開のレビュー**: 差分が守りの処理 (認可・所有の確認、入力の検証、ログに出す値の形、例外の扱い) を足す・直す・共通の関数に切り出す' "$issue_implement"
 grep -F -- '同じ形の呼び出し元と兄弟の処理 (同じ種類のエンドポイント・ハンドラ・action) に同じ処理が当たっているか' "$issue_implement"
-grep -F -- 'silent-failure-hunter・/security-review・横展開のレビューは重ねない' "$issue_implement"
-# autonomous-review does not run /security-review: a diff that needs it is handed to a person, it is
-# not re-run here, and the design-time security-reviewer must not stand in for it (#121).
-grep -F -- 'autonomous-review は `/security-review` を実行せず、該当する差分を `human_required` にして人に実行を渡す。このセッションでも実行し直さず' "$issue_implement"
+# The design-time security-reviewer must not stand in for /security-review (#121).
 grep -F -- '実装の差分ではないので、`/security-review` の実行済みに数えない' "$issue_implement"
-grep -F -- '(`/aidd:autonomous-review` の「委譲先が除外する種類」) は、実行しても監査されていないので、機微情報の保存に当たる差分ではその除外を完了報告の残存リスクに書く' "$issue_implement"
-grep -F -- '委譲先が除外する種類:' "$repo_root/skills/autonomous-review/SKILL.md"
-if grep -F -- '監査の新しいセッションを起動した' "$issue_implement"; then
-  echo "autonomous-review launches no audit session; drop the stop point for it" >&2
-  exit 1
-fi
+grep -F -- 'その除外を完了報告の残存リスクに書く' "$issue_implement"
 # test-perspectives carries the failure-path, removal and sibling-authz perspectives that
 # issue-implement 4-5 / 4-6 rely on (#92).
 grep -F -- '失敗の分岐では、送出される型だけでなく、その後に起きるべきこと (ロックの解放、残りの要素の処理の続行、部分失敗の後の再実行での回復) を観点にする' "$test_perspectives"
@@ -268,7 +262,6 @@ grep -F -- '伏せ字にせず、その情報を含まない書き方に直し�
 grep -F -- '**草案の全文をそのまま示してから、AskUserQuestion で承認を取る**' "$incident_retro"
 grep -F -- '**このコマンドは issue を作らない。送信は利用者が行う。**' "$incident_retro"
 grep -F -- '社内の情報管理の責任者に確認してから送る' "$incident_retro"
-grep -F -- '`source: autonomous-review` の観測は `scope: project` に限られ' "$incident_retro"
 # The user's decision D1: off unless enabled per clone; exit 1 or false is off, any other failure
 # is reported as undetermined.
 grep -F -- '**還流 (既定で無効)**: このリポジトリで `git config --local --bool --get aidd.reflux` が `true` を出したときだけ' "$incident_retro"
@@ -423,13 +416,12 @@ run_item10() {  # run_item10 <plugin root>; the caller's state and a dummy token
 }
 out=$(run_item10 "$repo_root")
 for want in 'claude PreToolUse Bash git add -A: OK deny' 'claude PreToolUse Bash git status: OK pass' \
-  'claude PreToolUse Write .env.local: OK deny' 'claude PreToolUse Skill aidd:autonomous-review: OK ask' \
+  'claude PreToolUse Write .env.local: OK deny' \
   'claude UserPromptSubmit /aidd:doctor: OK record usage.json' \
   'codex PreToolUse Bash git add -A: OK deny' 'codex PreToolUse apply_patch Add .env.local: OK deny' \
   'codex PreToolUse apply_patch Add new-notes.txt: OK pass' 'cursor preToolUse Shell git add -A: OK deny' \
-  'cursor preToolUse Write .env.local: OK deny' 'cursor preToolUse Read autonomous-review SKILL.md: OK deny' \
-  'cursor preToolUse Read notes.txt: OK pass' 'cursor preToolUse Read missing unrelated path: OK pass' \
-  'adapter missing child script: OK record adapter-skips.json' 'hooks replay: 14/14 OK' 'not the real wiring'; do
+  'cursor preToolUse Write .env.local: OK deny' \
+  'adapter missing child script: OK record adapter-skips.json' 'hooks replay: 10/10 OK' 'not the real wiring'; do
   grep -Fq -- "$want" <<<"$out" || { echo "doctor item 10 missing '$want': $out" >&2; exit 1; }
 done
 if grep -Eq -- 'FAIL|WARN|DUMMY_TOKEN_SENTINEL' <<<"$out"; then
@@ -450,7 +442,7 @@ ln -s "$repo_root/skills" "$fake_root/skills"
 ln -s "$repo_root/tests" "$fake_root/tests"
 out=$(run_item10 "$fake_root")
 for want in 'claude PreToolUse Bash git add -A: FAIL expected deny, got pass' \
-  'cursor preToolUse Shell git add -A: FAIL expected deny, got pass' 'hooks replay: FAIL 11/14 OK'; do
+  'cursor preToolUse Shell git add -A: FAIL expected deny, got pass' 'hooks replay: FAIL 7/10 OK'; do
   grep -Fq -- "$want" <<<"$out" || { echo "doctor item 10 missed a broken hook ('$want'): $out" >&2; exit 1; }
 done
 # Without the fixtures the replay is skipped with a WARN, never reported as OK.
@@ -1043,7 +1035,6 @@ chmod -R u+w "$eval_tmp"
 # eval impl (#131): the implementation review comparison reuses the #129 separation, keeps the
 # eligibility rules as they are, and runs both methods on the same frozen cases, keys and rubric.
 impl_rubric="$repo_root/tests/eval/impl/rubric.md"
-grep -F -- 'この評価は autonomous-review の適格条件を緩めない' "$eval_command"
 grep -F -- '試行は、各ケース・各記録名 (`methods.md`) で3試行以上。試行数を減らさない' "$eval_command"
 grep -F -- '本実行とは別のセッションで行う' "$eval_command"
 grep -F -- 'ユーザーが推定コストを見て承認してから始める' "$eval_command"
@@ -1051,7 +1042,6 @@ grep -F -- 'claude -p --output-format stream-json --verbose --tools Read,Grep,Gl
 grep -F -- 'codex exec --sandbox read-only --skip-git-repo-check --ephemeral --json -C' "$eval_command"
 grep -F -- '異種が同種より良かった結果と悪かった結果の両方' "$eval_command"
 grep -F -- '## 提案の作り方 (凍結の前に決めた規則)' "$impl_rubric"
-grep -F -- 'この評価は autonomous-review の適格条件を変えない' "$impl_rubric"
 grep -F -- '## そろえきれない条件 (結果に必ず書く)' "$impl_rubric"
 grep -F -- '平均だけにしない' "$impl_rubric"
 grep -F -- '一般化しない' "$impl_rubric"
@@ -1090,8 +1080,7 @@ fi
 # Since v4 (#278) the cases live in per-language sets, tests/eval/impl/sets/<set>/{cases,keys}. The set
 # directory is the source of truth for the language: a key's language must be the one the rubric's
 # language table gives that set, except in shared, which holds only the common controls of several
-# languages. Case names stay unique across all sets, the extensions come from the same table, and
-# autonomous-review's language rule shows the same extensions for the languages it accepts. v4 makes
+# languages. Case names stay unique across all sets and the extensions come from the same table. v4 makes
 # no freeze of its own: the v3 freeze.sha256 is gone and the sets are frozen together later (U4).
 impl_tmp="$doctor_tmp/eval-impl"
 mkdir -p "$impl_tmp"
@@ -1105,11 +1094,6 @@ sed -nE 's/^\| ([^|`]+) \| `([a-z0-9-]+)` \| (`\.[a-z]+`(・`\.[a-z]+`)*) \|$/\1
 for impl_set in python typescript javascript java csharp cpp go; do
   awk -F'\t' -v s="$impl_set" '$2 == s { f = 1 } END { exit !f }' "$impl_tmp/langs" || { echo "rubric.md has no language table row for the set $impl_set" >&2; exit 1; }
 done
-impl_ar_langs=$(for impl_lang in Python TypeScript JavaScript Java C# C++ Go; do
-  awk -F'\t' -v l="$impl_lang" '$1 == l { n = split($3, e, " "); s = ""; for (i = 1; i <= n; i++) s = s (i > 1 ? "・" : "") "`" e[i] "`"; print s " (" l ")" }' "$impl_tmp/langs"
-done | paste -sd '|' - | sed 's/|/・/g')
-grep -qF -- "差分で変わったコードのファイルがすべて $impl_ar_langs で、少なくとも1つある" "$repo_root/skills/autonomous-review/SKILL.md" \
-  || { echo "autonomous-review's evaluated languages differ from the rubric's language table: $impl_ar_langs" >&2; exit 1; }
 [ "$(cd "$impl_sets/shared/cases" && ls | tr '\n' ' ')" = 'js-format-control range-control validation-control ' ] \
   || { echo "sets/shared must hold exactly validation-control, range-control and js-format-control" >&2; exit 1; }
 controls=0 risky=0
@@ -1913,10 +1897,10 @@ grep -Fx 'listed 200 issue(s) (done)' "$retro_tmp/out"
 grep -F 'more than 200 labeled issues' "$retro_tmp/err"
 
 # User-invoked skills (those with agents/openai.yaml) stay out of the model's reach unless listed here.
-# autonomous-review is gated by skill-gate.sh; the other three are called from issue-implement, the
+# design-doc, design-review and test-perspectives are called from issue-implement, the
 # session-start and tool-reminder nudges, and non-interactive hosts, where an `ask` gate acts as a deny (#196).
 # knowledge-proposal is started by the aidd-autopilot knowledge phase prompt in a headless run.
-model_invocable="autonomous-review design-doc design-review test-perspectives knowledge-proposal"
+model_invocable="design-doc design-review test-perspectives knowledge-proposal"
 for yaml in "$repo_root"/skills/*/agents/openai.yaml; do
   skill_dir=$(dirname "$(dirname "$yaml")")
   name=$(basename "$skill_dir")
@@ -1997,18 +1981,16 @@ printf '%s\n' "$out" | grep -Fq 'aidd commit policy: skip (not a git repository)
   || { echo "doctor item 12 did not skip outside a repository: $out" >&2; exit 1; }
 git init -q "$doctor_tmp/policy"
 out=$(policy_run "$doctor_tmp/policy")
-for line in /.aidd/autonomous-review/ /.aidd/issue-implement/; do
-  printf '%s\n' "$out" | grep -Fq "aidd commit policy: WARN $line is not ignored; add this line to .gitignore: $line" \
-    || { echo "doctor item 12 did not ask to ignore $line: $out" >&2; exit 1; }
-done
+printf '%s\n' "$out" | grep -Fq "aidd commit policy: WARN /.aidd/issue-implement/ is not ignored; add this line to .gitignore: /.aidd/issue-implement/" \
+  || { echo "doctor item 12 did not ask to ignore /.aidd/issue-implement/: $out" >&2; exit 1; }
 if [ -e "$doctor_tmp/policy/.gitignore" ]; then echo "doctor item 12 wrote .gitignore" >&2; exit 1; fi
-printf '%s\n' '/.aidd/autonomous-review/' '/.aidd/issue-implement/' > "$doctor_tmp/policy/.gitignore"
+printf '%s\n' '/.aidd/issue-implement/' > "$doctor_tmp/policy/.gitignore"
 out=$(policy_run "$doctor_tmp/policy")
 if printf '%s\n' "$out" | grep -Fv ': OK ' | grep -q .; then
   echo "doctor item 12 warned with the recommended .gitignore: $out" >&2
   exit 1
 fi
-[ "$(printf '%s\n' "$out" | grep -c ': OK ')" = 4 ] || { echo "doctor item 12 did not report 4 OK lines: $out" >&2; exit 1; }
+[ "$(printf '%s\n' "$out" | grep -c ': OK ')" = 3 ] || { echo "doctor item 12 did not report 3 OK lines: $out" >&2; exit 1; }
 printf '%s\n' '.aidd/' > "$doctor_tmp/policy/.gitignore"
 out=$(policy_run "$doctor_tmp/policy")
 for line in /.aidd/review-dismissed.md /.aidd/learnings/; do

@@ -38,7 +38,6 @@ jobs:
       matrix:
         os: [ubuntu-latest, macos-latest]
         test:
-          - autonomous-review-contract-test.sh
           - codex-agents-contract-test.sh
           - command-contract-test.sh
           - consumer-path-leak-test.sh

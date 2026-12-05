@@ -32,8 +32,8 @@ after the shebang, and the `commands`/`skills`/`agents`/`hooks` declarations in 
 — including just editing an existing command's `description` — requires `python3 scripts/generate-asset-index.py`
 in the same commit, or CI fails.
 
-The separate `contract-tests` job runs all twelve scripts below on both `ubuntu-latest` and `macos-latest`
-with Python 3.12. Its OS × script matrix reports 24 independent results, has a 10-minute limit per job,
+The separate `contract-tests` job runs all eleven scripts below on both `ubuntu-latest` and `macos-latest`
+with Python 3.12. Its OS × script matrix reports 22 independent results, has a 10-minute limit per job,
 and uses `fail-fast: false` so a failed test does not cancel the other combinations. A script's nonzero
 exit fails its job. Each job uses a fresh temporary root for HOME, TMPDIR, CLAUDE_CONFIG_DIR and
 AIDD_TEST_STATE_DIR, unsets CLAUDE_PROJECT_DIR, ignores global/system Git configuration, and removes
@@ -45,14 +45,13 @@ There is no `package.json`/Makefile/test runner. The contract tests are plain ba
 in CI and locally:
 
 ```bash
-bash tests/autonomous-review-contract-test.sh  # grep-asserts required phrases in skills/autonomous-review/SKILL.md
 bash tests/command-contract-test.sh      # grep-asserts exact phrases exist in skills/design-review/SKILL.md, agents/reviewer.md, agents/refuter.md, skills/eval/SKILL.md, skills/review-loop/SKILL.md, skills/adr/SKILL.md, skills/incident-retro/SKILL.md, skills/asset-audit/SKILL.md, skills/issue-implement/SKILL.md, skills/design-doc/SKILL.md, skills/test-perspectives/SKILL.md, skills/doctor/SKILL.md, skills/knowledge-proposal/SKILL.md (incl. its JSON example against the autopilot contract)
 bash tests/hook-contract-test.sh         # feeds fake hook-event JSON into hooks/scripts/*.sh via stdin, asserts output; also runs generate-asset-index.py --check
 bash tests/hook-log-test.sh              # exercises templates/aidd-hook-log.sh (pass-through, signals, per-hook markers)
 bash tests/redundancy-contract-test.sh   # asserts removed assets stay removed and de-duplication boundaries hold; docs/assurance/contract.md keeps the claim IDs aidd-autopilot cites
-bash tests/consumer-path-leak-test.sh   # throwaway consumer repo: an autonomous-review-like run dir (temp-assets.json ignored, raw output redacted by scripts/redact-local-paths.py) commits with no local path; unredacted records and aidd docs with one are denied by tool-reminder.sh; <USER>/~ pass; templates/check-local-paths.sh catches a committed one
+bash tests/consumer-path-leak-test.sh   # throwaway consumer repo: run records under .aidd/ and aidd docs with a local path are denied by tool-reminder.sh; <USER>/~ pass; templates/check-local-paths.sh catches a committed one
 bash tests/session-start-test.sh         # asserts session-start.sh injects the short nudges only when due
-bash tests/codex-agents-contract-test.sh # Codex TOML stays generated from agents/*.md; installer copies and --check detects stale/missing; skill-gate.sh denies Codex-shaped Bash reads of autonomous-review's SKILL.md
+bash tests/codex-agents-contract-test.sh # Codex TOML stays generated from agents/*.md; installer copies and --check detects stale/missing
 bash tests/incident-retro-memory-test.sh # runs incident-retro's auto memory listing snippet on a fake memory dir and checks that candidates counts the imported observations only once merged
 bash tests/learnings-test.sh             # scripts/learnings.py: ledger check rejects/passes, add is off by default, candidates counting
 bash tests/redact-local-paths-test.sh     # scripts/redact-local-paths.py: what it masks in place (incl. the #254 mistyped scratchpad path), --check fails with file:line only
@@ -67,12 +66,12 @@ directory, use an allowed execution environment rather than treating the sandbox
 These are **not** a general-purpose test framework — some grep for literal strings that must appear in specific
 prompt files; `hook-contract`, `hook-log` and `session-start` execute the scripts. If you edit
 `skills/design-review/SKILL.md`, `agents/reviewer.md`, `agents/refuter.md`, `skills/eval/SKILL.md`, `skills/adr/SKILL.md`,
-`skills/incident-retro/SKILL.md`, `skills/autonomous-review/SKILL.md`, `skills/issue-implement/SKILL.md`, `skills/design-doc/SKILL.md`, `skills/test-perspectives/SKILL.md`, `skills/doctor/SKILL.md`, `skills/asset-audit/SKILL.md` (also executed by
+`skills/incident-retro/SKILL.md`, `skills/issue-implement/SKILL.md`, `skills/design-doc/SKILL.md`, `skills/test-perspectives/SKILL.md`, `skills/doctor/SKILL.md`, `skills/asset-audit/SKILL.md` (also executed by
 `hook-log-test.sh`), `skills/review-loop/SKILL.md`, `templates/design-perspectives.md.template`,
 `templates/CLAUDE.md.template`, `templates/aidd-hook-log.sh`, `templates/check-local-paths.sh` (also run by `consumer-path-leak-test.sh`), `hooks/hooks.json`, `hooks/scripts/*.sh`,
 `scripts/generate-asset-index.py`, `scripts/generate-codex-agents.py`, `scripts/install-codex-agents.sh`, `scripts/learnings.py`, `scripts/issue-outcome.py`, `scripts/redact-local-paths.py`,
 `.codex/agents/*.toml`, `docs/assurance/contract.md` (claim IDs, `redundancy-contract-test.sh`), or any command/skill/agent frontmatter, run the matching test script — a wording
-change can silently break the contract. CI runs these twelve scripts automatically; still run the matching
+change can silently break the contract. CI runs these eleven scripts automatically; still run the matching
 tests locally before committing. When adding a test script, update the workflow matrix and this list together.
 After editing `agents/*.md`, run `python3 scripts/generate-codex-agents.py`.
 
@@ -102,13 +101,8 @@ the skill's `name:` frontmatter.
 - Auto-trigger skills (`adr-recall` and the others) keep auto-start; do not give them
   `disable-model-invocation` or `openai.yaml`.
 - Run `python3 scripts/generate-asset-index.py` in the same commit.
-- One exception: `autonomous-review` has no `disable-model-invocation`, so the model can start it
-  in Claude Code, and `hooks/scripts/skill-gate.sh` asks the user before every model-started run
-  (Cursor: refuses the model's SKILL.md read). It keeps `openai.yaml`. Do not copy this to another
-  skill without measuring the gate for it; the measurements are in
-  `docs/superpowers/specs/2026-11-14-autonomous-review-auto-invocation-design.md`.
-- Second exception: `test-perspectives`, `design-doc` and `design-review` have no
-  `disable-model-invocation` and no gate. `issue-implement`, `autonomous-review`, and the
+- One exception: `test-perspectives`, `design-doc` and `design-review` have no
+  `disable-model-invocation` and no gate. `issue-implement` and the
   `session-start.sh` / `tool-reminder.sh` nudges tell the model to run them, and a gate's `ask`
   acts as a deny under `claude -p`, so a gate would keep non-interactive hosts stuck (#196). They only
   create new files (design-review writes nothing), so the reason other skills stay user-only — not
@@ -119,7 +113,7 @@ the skill's `name:` frontmatter.
   `tests/eval/results/2026-11-28-codex-design-skills.md`).
   `tests/command-contract-test.sh` holds the allowlist; any other skill with `openai.yaml` must keep
   `disable-model-invocation: true`. Design: `docs/superpowers/specs/2026-11-28-model-invocable-design-skills-design.md`.
-- Third exception: `knowledge-proposal` has no `disable-model-invocation` and no gate. The
+- Second exception: `knowledge-proposal` has no `disable-model-invocation` and no gate. The
   aidd-autopilot knowledge phase prompt starts it in a headless run, where nobody can answer. It never
   asks, edits no file, and only returns JSON whose shape is the contract in aidd-autopilot
   `docs/superpowers/specs/2026-11-30-knowledge-proposals-design.md` ("aidd に求める interface");
@@ -132,36 +126,27 @@ the skill's `name:` frontmatter.
   orchestrate **agents** (`agents/*.md`) via parallel `Task`/dispatch, one message per wave,
   passing only the target + assigned perspective (never the full agent/command definition
   text, to keep dispatch payloads small).
-- **User-invoked skills** (`skills/design-review/`, `skills/eval/`, `skills/autonomous-review/`, `skills/issue-split/`, `skills/issue-select/`, `skills/retro/`, `skills/asset-audit/`, `skills/incident-retro/`, `skills/adr/`, `skills/design-doc/`, `skills/doctor/`, `skills/issue-implement/`, `skills/test-perspectives/`, `skills/knowledge-proposal/`) are the same kind of entry point,
+- **User-invoked skills** (`skills/design-review/`, `skills/eval/`, `skills/issue-split/`, `skills/issue-select/`, `skills/retro/`, `skills/asset-audit/`, `skills/incident-retro/`, `skills/adr/`, `skills/design-doc/`, `skills/doctor/`, `skills/issue-implement/`, `skills/test-perspectives/`, `skills/knowledge-proposal/`) are the same kind of entry point,
   already moved so Codex (`$aidd:<name>`) and Cursor (`/<name>`) can run them. They carry
   `disable-model-invocation: true` and Codex `allow_implicit_invocation: false`, except
-  `autonomous-review` (model-invocable behind `skill-gate.sh`) and `test-perspectives` /
-  `design-doc` / `design-review` / `knowledge-proposal` (model-invocable without a gate), see above.
+  `test-perspectives` / `design-doc` / `design-review` / `knowledge-proposal` (model-invocable), see above.
 - **Auto-trigger skills** (`skills/adr-recall/` and the others) fire based on their `description`
   frontmatter matching the situation. They hold *reusable* judgment logic that would otherwise be
   duplicated across commands.
 - **Hooks** (`hooks/hooks.json` + `hooks/scripts/*.sh`) are the only assets with actual enforcement power —
-  everything else is advisory text a model can ignore. `hooks.json` wires 7 entries (the PreToolUse `Bash` and `^Skill$` entries hold two scripts each) across 4 events to 6 scripts
+  everything else is advisory text a model can ignore. `hooks.json` wires 7 entries across 4 events to 5 scripts
   (the 7th is Codex `apply_patch` → `harness-adapter.sh` → `write-guard.sh`; Cursor uses `hooks/hooks-cursor.json`):
   - `session-start.sh` (SessionStart): injects a one-time short nudge, an `/aidd:asset-audit` nudge only when the
     consumer's audit is overdue, and detects missing `superpowers` plugin
   - `usage-log.sh` (UserPromptSubmit + PreToolUse `^Skill$`): counts `/aidd:*` usage into `~/.claude/aidd/usage.json`
     (read by `/aidd:retro`); never logs prompt text
-  - `skill-gate.sh` (PreToolUse `^Skill$`, beside `usage-log.sh`; PreToolUse `Bash`, after `tool-reminder.sh`;
-    Cursor `Read` through the adapter): returns `ask` before the model starts `autonomous-review`, on Cursor
-    denies the read of this plugin's `skills/autonomous-review/SKILL.md`, and denies a Bash command whose words
-    name that same SKILL.md file; other files in the skill directory pass (Codex has no Skill tool and ignores
-    `ask`; its model reads SKILL.md with the shell, #225). A Bash event without `skill`/`autonomous`/a glob
-    character/`\u` exits before python. Prints the decision
-    before its best-effort count in `skill-gate.json`, always exits 0 (a hook that fails to start lets the Skill
-    through), and fails closed (ask; deny for Read and Bash) when it cannot parse input that names the skill
   - `tool-reminder.sh` (PreToolUse + PostToolUse, matcher `Bash`): the single Bash dispatcher.
     It splits the command (quotes, `&&`/`;`, comments, control keywords, `cd`, `git -C`, wrappers incl. `xargs`,
     `sh -c`/`bash -c`/`eval` strings, git aliases), collects every
     matching check, and emits one JSON: the original nudges (test-perspectives, Japanese PR/issue text, post-push
     PR sync; the Japanese nudge stays quiet only when every given `--title`/`--body`/`--body-file`/heredoc body
     holds kana or kanji, and it reads a body file — a regular file, the first 64 KiB, at most 3, 1 s in all —
-    only when the run has no denial, so a hanging read cannot drop a denial), review-evidence warning before `gh pr create`, denial of work-losing git operations and unnamed
+    only when the run has no denial, so a hanging read cannot drop a denial), denial of work-losing git operations and unnamed
     staging, denial of a force push to / remote delete of the default branch (the remote's `HEAD` if it
     exists, plus `main`/`master` always; a destination with `$`/backquote is denied; work-branch force pushes pass), main-tree sharing warning, search-before-`gh issue create` gate, optional required-label gate, one listing of the files a commit can take
     (`git commit`, the `--continue` of cherry-pick/revert/merge/rebase/am, `git am <patch>`; staged files and those the
@@ -177,13 +162,9 @@ the skill's `name:` frontmatter.
   - `write-guard.sh` (PreToolUse, matcher `Write|Edit|NotebookEdit`): acts only on files that don't exist yet —
     denies names the sandbox usually can't read back, and points new consumer `.claude/{hooks,skills,commands,rules,agents}`
     assets at the aidd assets they duplicate (denying same-name commands/skills/agents)
-  - `harness-adapter.sh` (PreToolUse `apply_patch` in `hooks.json`; Cursor Shell / Write / Read / SessionStart in
+  - `harness-adapter.sh` (PreToolUse `apply_patch` in `hooks.json`; Cursor Shell / Write / SessionStart in
     `hooks-cursor.json`): rewrite Codex/Cursor input to the Claude Code shape, call one existing script,
-    convert the reply, and on any failure exit 0 after counting the reason in `adapter-skips.json`. For
-    `skill-gate.sh` it exits before python only when the input has no `file_path`, or the path is absolute,
-    exists, has no `..`, and bash `-ef` shows it is not this plugin's `skills/autonomous-review/SKILL.md`; every
-    other input (a missing, `..`, relative or `~` path, the skill name, a backslash, more than one `file_path`)
-    goes to python (every Cursor Read lands here)
+    convert the reply, and on any failure exit 0 after counting the reason in `adapter-skips.json`
   `tool-reminder.sh` and `write-guard.sh` resolve paths from the hook input's `cwd`, not `CLAUDE_PROJECT_DIR` (which
   stays on the main checkout inside a worktree); `session-start.sh` uses `${CLAUDE_PROJECT_DIR:-$PWD}`.
   All hook writes are confined to `~/.claude/aidd/` — no network calls, no writes elsewhere.
@@ -234,13 +215,13 @@ the raw output and the stream-json, records the printed hash of SHA256SUMS, and 
 verifying it. This separates input and context, not read permissions: absolute-path reads outside the working
 directory and arbitrary Bash commands are not blocked, and the files can be changed before the freeze. The metrics
 are defined in the table in `skills/eval/SKILL.md` (step 3); results are written to
-`tests/eval/results/YYYY-MM-DD.md`, with the raw output kept locally (git-ignored, not committed) under `tests/eval/results/<run-id>/`, and compared against the most recent prior result. `/aidd:eval impl` compares the autonomous-review main review by a fresh `claude -p` (Read/Grep/Glob only) and
+`tests/eval/results/YYYY-MM-DD.md`, with the raw output kept locally (git-ignored, not committed) under `tests/eval/results/<run-id>/`, and compared against the most recent prior result. `/aidd:eval impl` compares an implementation review by a fresh `claude -p` (Read/Grep/Glob only) and
 `codex exec --sandbox read-only` on the frozen cases in `tests/eval/impl/sets/<set>/` (one set per language plus
 `shared` common controls; seeded defects and defect-free controls, keys, `rubric.md`). One run measures one set and
 `shared` with the record names chosen by `--method`. The user approves and commits each set's
 `tests/eval/impl/sets/<set>/freeze.sha256` (that set's cases and keys, rubric, methods, fixed prompt and staging block)
 before any run; staging stops if it does not match. It reuses the #129 extract/freeze/verify, and
-its result is a proposal only — it never relaxes autonomous-review eligibility. **Operating rule 6**: any release that changes `skills/design-review/SKILL.md`, `agents/refuter.md`,
+its result is a proposal only. **Operating rule 6**: any release that changes `skills/design-review/SKILL.md`, `agents/refuter.md`,
 `agents/design-arbiter.md`, `agents/security-reviewer.md`, or `agents/reviewer.md` must run `/aidd:eval` before
 release and keep the result file — this is
 the only regression signal for pipeline prompt changes, since there's no automated scoring in CI.

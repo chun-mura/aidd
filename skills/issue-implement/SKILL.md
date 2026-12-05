@@ -58,12 +58,12 @@ GitHub issue を1本、着手から完了報告まで進めてください。使
 
 ## 5. レビュー
 
-`superpowers:requesting-code-review` の Skill でレビューを受け (`aidd:reviewer` などの agent を直接 dispatch しただけでは、このレビューに数えない)、指摘への対応は `superpowers:receiving-code-review` に、反復の終了条件は `review-loop` skill に従う (上限まで回しても収束せずに止めるときは `outcome: blocked/review_unconverged`)。自動マージ可否の判定まで要るなら、代わりに `/aidd:autonomous-review` を使う (観点別レビューと deferred の追跡を内包するので、下の追加分のうち silent-failure-hunter・/security-review・横展開のレビューは重ねない)。autonomous-review は `/security-review` を実行せず、該当する差分を `human_required` にして人に実行を渡す。このセッションでも実行し直さず (このセッションの中で実行すると、差分の本文が展開されて文脈に入るため)、実装差分の監査が済んでいないものとして、下の `/security-review` の項により完了にしない。
+公式の `/code-review` をこのセッションで実行してレビューを受ける (`aidd:reviewer` などの agent を直接 dispatch しただけでは、このレビューに数えない)。`/code-review` が無いハーネスでは `superpowers:requesting-code-review` の Skill で代える。指摘への対応は `superpowers:receiving-code-review` に、反復の終了条件は `review-loop` skill に従う (上限まで回しても収束せずに止めるときは `outcome: blocked/review_unconverged`)。PR を出した後のレビューは PR に付く公式のレビュー (`/install-github-app` が入れる Actions のレビュー。Team / Enterprise ではマネージドの Code Review) が行い、マージするかは人が決める (このコマンドは PR を出さない。導入の手順は aidd の `docs/guides/project-setup.md`)。
 
 差分の性質に応じて次を足す。該当したのに実行できなかったものは、完了報告に未実行として理由とともに書く。
 
 - **`pr-review-toolkit:silent-failure-hunter`**: 差分に例外捕捉 (`try` / `catch` / `except` / `rescue`)、既定値へのフォールバック、空配列・`null` の返却、再送出しないログ出力のいずれかがある。pr-review-toolkit が未導入なら `aidd:reviewer` に「握り潰されたエラー、沈黙するフォールバック」の観点だけを割り当てて代える
-- **`/security-review`**: 差分が信頼境界を跨ぐ (外部入力、認証・認可、秘密情報、公開エンドポイント、権限設定)、または機微情報 (個人情報・プロンプト・認証情報など) をファイル・ログ・キャッシュに保存する。設計レーンで design-review の security-reviewer が見たのは設計書であり、実装の差分ではないので、`/security-review` の実行済みに数えない。`/security-review` が報告対象から除外する種類 (`/aidd:autonomous-review` の「委譲先が除外する種類」) は、実行しても監査されていないので、機微情報の保存に当たる差分ではその除外を完了報告の残存リスクに書く。3 で認可の追加・変更を理由に設計レーンにした変更は、常にこの項に当たる。当たるのに実行が最後まで終わらなかったとき (権限で拒否された、エラーで終わった、autonomous-review を使った、予算や時間を理由に省いた) は、監査が済んでいないので完了にしない。完了報告に未実行として理由を書き、`outcome: blocked/required_check_not_run` で止める (人が監査を実行してから完了を判断する)
+- **`/security-review`**: 差分が信頼境界を跨ぐ (外部入力、認証・認可、秘密情報、公開エンドポイント、権限設定)、または機微情報 (個人情報・プロンプト・認証情報など) をファイル・ログ・キャッシュに保存する。設計レーンで design-review の security-reviewer が見たのは設計書であり、実装の差分ではないので、`/security-review` の実行済みに数えない。`/security-review` が報告対象から除外する種類 (Claude Code 2.1.330 ではディスク上で別に保護された秘密・認証情報、markdown などの文書、PII でないログ出力。版によって変わりうる) は、実行しても監査されていないので、機微情報の保存に当たる差分ではその除外を完了報告の残存リスクに書く。3 で認可の追加・変更を理由に設計レーンにした変更は、常にこの項に当たる。当たるのに実行が最後まで終わらなかったとき (権限で拒否された、エラーで終わった、予算や時間を理由に省いた) は、監査が済んでいないので完了にしない。完了報告に未実行として理由を書き、`outcome: blocked/required_check_not_run` で止める (人が監査を実行してから完了を判断する)
 - **横展開のレビュー**: 差分が守りの処理 (認可・所有の確認、入力の検証、ログに出す値の形、例外の扱い) を足す・直す・共通の関数に切り出す。`aidd:reviewer` に「同じ形の呼び出し元と兄弟の処理 (同じ種類のエンドポイント・ハンドラ・action) に同じ処理が当たっているか」の観点だけを割り当てる。4-5 は実装者自身の検索で、ここは別の目で漏れを探す。4-5 で deferred に回した箇所は一覧ごと渡し、それ以外の漏れを報告させる
 - **`/stdd:mutation-check`**: 分岐・境界条件を持つロジックを変え、その正しさをテストだけが担保している。stdd が未導入ならスキップし、未実行を完了報告の残存リスクに書く
 
@@ -71,7 +71,7 @@ GitHub issue を1本、着手から完了報告まで進めてください。使
 
 - **deferred**: 今は直さないと判定した指摘は、`review-loop` skill が追跡先として認めるもの (確定した Issue / ADR の番号、または `.aidd/review-dismissed.md` への理由つき追記) に落とすまで完了にしない。issue を起票するのも、棄却一覧に追記するのも人の承認を得てからにする (`outcome: needs_input/approval`)
 - **配置**: 差分の各ファイルを、設計書の「構成と責務」に書かれた配置と照らす。配置から外れたファイルと、設計が別のコンポーネントに割り当てた責務、またはどのコンポーネントにも割り当てていない責務を引き受けたファイルは、設計どおりに置き直すか、設計書の配置と責務を直して理由を完了報告に書く。責務の集中は行数ではなく、この責務の割り当てで判定する。設計書が配置を持たない場合 (直行レーン、配置を書いていない古い設計書) は、差分の周りの既存の構造を配置とみなし、各ファイル・モジュールがすでに担っている責務を割り当てとみなす。外れたものは既存の構造に合わせて置き直すか、外れる理由を完了報告に書く
-- **必要な工程**: 4-1 のテスト観点と 5 のコードレビュー (`superpowers:requesting-code-review` か `/aidd:autonomous-review`) が最後まで実行されていること。5 の `/security-review` の項に当たる差分では、`/security-review` も最後まで実行されていること。満たせなければ 4・5 の印で止める
+- **必要な工程**: 4-1 のテスト観点と 5 のコードレビュー (`/code-review`、無いハーネスでは `superpowers:requesting-code-review`) が最後まで実行されていること。5 の `/security-review` の項に当たる差分では、`/security-review` も最後まで実行されていること。満たせなければ 4・5 の印で止める
 - **検証**: 完了を主張する前に `superpowers:verification-before-completion` に従う。検証が通らず、`superpowers:systematic-debugging` でもこの実行の中で直せないときは、完了を主張せず完了報告で止める (`outcome: blocked/verification_failed`)
 
 ## 7. PR を出す判断は人に残す

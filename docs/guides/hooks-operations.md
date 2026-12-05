@@ -18,11 +18,7 @@ SessionStart で aidd 資産の使いどころと「実装を左右する不明�
 
 ### `tool-reminder.sh`
 
-`git commit` 時、直近6時間に保存した観点が無ければ、この変更の観点を出していなければ残りの実装の前に test-perspectives を出すよう促す確認 (この変更のために出し済みなら再実行を、実装が済んでいれば後追いの作成を求めない)、`gh pr/issue create・edit` 前の日本語確認、`gh pr create` 前のレビュー証跡の確認、`git push` 後の PR 同期確認を1本で処理 (ここまでは非ブロック)。加えて、未コミットの作業を失う git 操作 (`stash`・`reset --hard`・パスを指定した `checkout` (`checkout -- <path>` / `checkout .` / `checkout <path>` / `checkout HEAD <path>`)・`checkout -f`・`switch -f` / `--discard-changes`・`--staged` だけでない `restore`・`-n` の無い `clean`) と指名しないステージ (`add -A` / `-u`、`.` / `./` / `..` / `:/` のように作業ディレクトリやルートを指すパス、`commit -a`) を拒否する。既定ブランチ (push 先のリモートの `HEAD` が指す実在のブランチと、常に `main` / `master`) への force push (`--force`・`-f`・`--force-with-lease`・`+<refspec>`・`--mirror`・`--force --all`・`+:`・`heads/<既定>` のような短い書き方・`--force-w` のような省略形。refspec を省いた場合は `remote.<name>.push` と `push.default` で決まる送り先が既定ブランチなら) と既定ブランチのリモート削除 (`push --delete`・`push <remote> :<branch>`) も拒否し (送り先に `$`・バッククォートを含む force / delete / prune の push も、判定できないので拒否する)、作業ブランチへの force push と `-n` / `--dry-run` は止めない (どの操作をどこで止めるかは [local-permissions.md の「破壊的な操作をどこで止めるか」](local-permissions.md#破壊的な操作をどこで止めるか))。主ツリーを別のセッションが直近に使っているときは相手ごとに1回だけ worktree への移動を促し (拒否はしない。`session_id` は resume / compact の前後で同じと保証されていない)、`git commit` は、ステージ済みか同じコマンドの `git add` / `git commit` が名指しした知見の台帳 (`.aidd/learnings/`) のファイルが検査 (`scripts/learnings.py`) に通らなければ拒否する (よくある形での不注意を防ぐ層で、効かない経路は [project-setup.md の「知見の台帳に機密を入れない4層」](project-setup.md#知見の台帳に機密を入れない4層) にある。台帳の有効化に関係なく動き、台帳のファイルを含まないコミットでは何もしない。検査スクリプトを読み込めない・検査が途中で失敗したときは台帳を含むコミットを拒否し、git が台帳のファイルを列挙できなかったときもコミットを拒否する)。`gh issue create` は同じセッションで直近に同じリポジトリ (`-R` / `--repo`、無ければ cwd の `origin`) に対して `gh issue list --search` を実行していなければ拒否する。`AIDD_REQUIRED_LABEL_PREFIX` を設定すると、その接頭辞のラベルが無い `gh issue create` も拒否する。コマンドは引用符・`&&` / `;` の連結・`#` のコメント・`if` / `then` / `do` などの制御構文・`cd`・`git -C`・前置のラッパー (`rtk` など) を見分けて判定し、1回の起動で当たった判定は JSON 1つにまとめて返す。コマンドに `git` / `gh` の語が無ければ python を起動せずに終わる。レビュー証跡の確認は、`--head` のブランチ (未指定なら cwd のブランチ) が基点ブランチに対してコードを変更しているのに、どの worktree の `.aidd/autonomous-review/` にも現在の差分のレビューを完了した `state.json` が無いときだけ、変更ファイルの一覧つきで警告する (docs だけの変更では鳴らさない)。完了とみなすのは、`schema_version` 5 以上で、最終判定が `auto_merge_eligible` か `human_required_reason: human_judgment` の `human_required`、`base_sha` が `origin/<base>` の先端 (ローカルの `<base>` は origin に含まれるときだけ。`origin/<base>` が無ければローカル) と一致し、レビューした最終コミットが PR の head と一致するか、その後のコミットが `.aidd/autonomous-review/` と `.aidd/learnings/` だけを変えるもの (それ以外の `.aidd/` 配下・rename の元の場所・mode・submodule のポインタの変更はコードの変更として数える)。古い・未完了・失敗・型が不正・旧スキーマの証跡は数えない。証跡の判定に失敗したときは確認できなかったと書いて警告し、同じコマンドのほかの拒否・通知は残す。hook はネットワークに出ないので、fetch していない古い `origin/<base>` は検出できない
-
-### `skill-gate.sh`
-
-モデルが Skill ツールで `autonomous-review` を起動する前に、PreToolUse で `ask` を返してユーザーの許可を取る (名前は接頭辞・先頭の `/`・大文字小文字の違いをならして照合する)。対話の default / auto / bypassPermissions、allow ルール、サブエージェントのどれでも確認がユーザーに届き、headless (`-p`) では拒否として働く。ユーザーが手で打った起動は Skill ツールを通らないので確認は出ない。判定を出してから件数を記録し、入力を解釈できなくても `autonomous-review` を含めば `ask` を返す。Cursor では adapter 経由で、この plugin の `skills/autonomous-review/SKILL.md` の `Read` を拒否する。Bash の PreToolUse (Codex と Claude Code) では、コマンドの語がこの plugin の `skills/autonomous-review/SKILL.md` と同じファイルを指せば拒否する (Codex は Skill ツールを持たず、モデルが SKILL.md をシェルで読んで従う。Codex は `ask` を扱わないので `deny`。#225)。同じディレクトリのほかのファイルやディレクトリ自体を指す語は通す。`skill`・`autonomous`・glob の文字 (`*`・`?`・`[`)・`\u` を含まない Bash は python を起動せずに抜ける。`cd` の後の相対パス、実行時に組み立てるパスなどは止めない (一覧は 2026-11-14 の設計書の既知の限界)。hook が起動できないときや hook が無効な環境 (`disableAllHooks` など) では確認なしで起動しうる (hook の起動失敗は Claude Code が素通りさせる)
+`git commit` 時、直近6時間に保存した観点が無ければ、この変更の観点を出していなければ残りの実装の前に test-perspectives を出すよう促す確認 (この変更のために出し済みなら再実行を、実装が済んでいれば後追いの作成を求めない)、`gh pr/issue create・edit` 前の日本語確認、`git push` 後の PR 同期確認を1本で処理 (ここまでは非ブロック)。加えて、未コミットの作業を失う git 操作 (`stash`・`reset --hard`・パスを指定した `checkout` (`checkout -- <path>` / `checkout .` / `checkout <path>` / `checkout HEAD <path>`)・`checkout -f`・`switch -f` / `--discard-changes`・`--staged` だけでない `restore`・`-n` の無い `clean`) と指名しないステージ (`add -A` / `-u`、`.` / `./` / `..` / `:/` のように作業ディレクトリやルートを指すパス、`commit -a`) を拒否する。既定ブランチ (push 先のリモートの `HEAD` が指す実在のブランチと、常に `main` / `master`) への force push (`--force`・`-f`・`--force-with-lease`・`+<refspec>`・`--mirror`・`--force --all`・`+:`・`heads/<既定>` のような短い書き方・`--force-w` のような省略形。refspec を省いた場合は `remote.<name>.push` と `push.default` で決まる送り先が既定ブランチなら) と既定ブランチのリモート削除 (`push --delete`・`push <remote> :<branch>`) も拒否し (送り先に `$`・バッククォートを含む force / delete / prune の push も、判定できないので拒否する)、作業ブランチへの force push と `-n` / `--dry-run` は止めない (どの操作をどこで止めるかは [local-permissions.md の「破壊的な操作をどこで止めるか」](local-permissions.md#破壊的な操作をどこで止めるか))。主ツリーを別のセッションが直近に使っているときは相手ごとに1回だけ worktree への移動を促し (拒否はしない。`session_id` は resume / compact の前後で同じと保証されていない)、`git commit` は、ステージ済みか同じコマンドの `git add` / `git commit` が名指しした知見の台帳 (`.aidd/learnings/`) のファイルが検査 (`scripts/learnings.py`) に通らなければ拒否する (よくある形での不注意を防ぐ層で、効かない経路は [project-setup.md の「知見の台帳に機密を入れない4層」](project-setup.md#知見の台帳に機密を入れない4層) にある。台帳の有効化に関係なく動き、台帳のファイルを含まないコミットでは何もしない。検査スクリプトを読み込めない・検査が途中で失敗したときは台帳を含むコミットを拒否し、git が台帳のファイルを列挙できなかったときもコミットを拒否する)。`gh issue create` は同じセッションで直近に同じリポジトリ (`-R` / `--repo`、無ければ cwd の `origin`) に対して `gh issue list --search` を実行していなければ拒否する。`AIDD_REQUIRED_LABEL_PREFIX` を設定すると、その接頭辞のラベルが無い `gh issue create` も拒否する。コマンドは引用符・`&&` / `;` の連結・`#` のコメント・`if` / `then` / `do` などの制御構文・`cd`・`git -C`・前置のラッパー (`rtk` など) を見分けて判定し、1回の起動で当たった判定は JSON 1つにまとめて返す。コマンドに `git` / `gh` の語が無ければ python を起動せずに終わる。
 
 ### `write-guard.sh`
 
@@ -30,7 +26,7 @@ Write・Edit・NotebookEdit の PreToolUse を1本で処理する。対象はま
 
 ### `harness-adapter.sh`
 
-Codex の `apply_patch` と Cursor の Shell / Write / Read / SessionStart を、既存スクリプトが読める形に揃えて呼び、返事を各ハーネスの形に戻す。判定ロジックは持たない。adapter 自体は常に exit 0。子の起動失敗 (`script_failed`)、非0終了 (`script_nonzero_exit`)、シグナル終了 (`script_signaled`) を `adapter-skips.json` に計数する。異常終了時は有効な拒否 JSON のみ保持し、通知 JSON・テキストは破棄する。複数ファイルの一部で失敗しても、他ファイルの拒否を保持する。Cursor の Read は、`file_path` が無いとき、または存在する絶対パスで `..` を含まず bash の `-ef` で対象と別ファイルだと分かったときだけ python を起動せずに抜け、それ以外 (名前・バックスラッシュを含む、相対パス・`~`、存在しないパス、`file_path` が複数など) は python を起動して `skill-gate.sh` に渡す。gate は `file://` の URI と `~` (`~user` は展開しない) を Cursor と同じ規則で解決し、相対パスは Cursor の基点に依存しないよう `/` と入力の `cwd` のすべての祖先から照合し (孤立サロゲートは U+FFFD として扱う。workspace の root が無い Read でも cwd を `/` にして動かす)、そのパスと正規化したパスのどれかが、この plugin の `skills/autonomous-review/SKILL.md` と同じ実ファイル (別名リンク・大小文字の違いを含む) のときだけ拒否する
+Codex の `apply_patch` と Cursor の Shell / Write / SessionStart を、既存スクリプトが読める形に揃えて呼び、返事を各ハーネスの形に戻す。判定ロジックは持たない。adapter 自体は常に exit 0。子の起動失敗 (`script_failed`)、非0終了 (`script_nonzero_exit`)、シグナル終了 (`script_signaled`) を `adapter-skips.json` に計数する。異常終了時は有効な拒否 JSON のみ保持し、通知 JSON・テキストは破棄する。複数ファイルの一部で失敗しても、他ファイルの拒否を保持する。
 
 ## Hooks の書き込み先と無効化
 
@@ -41,9 +37,8 @@ hooks は上記スクリプトをセッション中に自動実行する。フ�
 | `~/.claude/aidd/usage.json` | `/aidd:*` コマンドの使用数・最終使用時刻 | `usage-log.sh` |
 | `~/.claude/aidd/main-tree.json` | 主ツリーごとの、git を実行したセッション ID と最終時刻 (失効時間を過ぎたものは削除)、警告済みの組 (相手の占有が失効したら削除) | `tool-reminder.sh` |
 | `~/.claude/aidd/issue-search.json` | セッション ID とリポジトリの組ごとの、最後に `gh issue list --search` を実行した時刻 (1日を過ぎたものは削除) | `tool-reminder.sh` |
-| `~/.claude/aidd/skill-gate.json` | `skill-gate.sh` が返した判定の種類 (`ask` / `ask_failclosed` / `deny_cursor_read` / `deny_shell_read`) ごとの件数と最終日時 (skill 名・パス・入力は残さない。承認・拒否の結果は hook から見えないので数えない) | `skill-gate.sh` |
 | `~/.claude/aidd/adapter-skips.json` | adapter の変換失敗・子の異常終了などの `{harness, harness_version, event, tool_name, reason}` ごとの件数と最終日時。`/aidd:doctor` で確認できる (入力本文・stdout・stderr・終了番号は残さない) | `harness-adapter.sh` |
-| `~/.claude/aidd/*.json.lock`、`*.json.tmp` | 上の状態ファイルを更新するときの排他ロック (空ファイル、残る) と書き込み途中の一時ファイル (置き換えで消える) | `usage-log.sh`、`tool-reminder.sh`、`harness-adapter.sh`、`skill-gate.sh` |
+| `~/.claude/aidd/*.json.lock`、`*.json.tmp` | 上の状態ファイルを更新するときの排他ロック (空ファイル、残る) と書き込み途中の一時ファイル (置き換えで消える) | `usage-log.sh`、`tool-reminder.sh`、`harness-adapter.sh` |
 | `~/.claude/aidd/projects/<プロジェクトキー>/hook-log/<hook-id>.jsonl` | 利用側の hook の発火1回ごとに、実行前の `start` 行と、終了後の時刻・イベント名・`ok` / `block` / `error` / `killed`・終了コードの行 (hook の入出力の中身は記録しない。1 hook あたり 256KB を超えたら直近1000行に切り詰める)。同じディレクトリの `<hook-id>.since` はその hook の記録開始の目印 (ラッパーの初回実行か、`/aidd:asset-audit` が置く) | 利用側に導入した `aidd-hook-log.sh` |
 | `~/.claude/aidd/projects/<プロジェクトキー>/asset-audit.last` | 棚卸しの最終実施日 (session-start の nudge が読む。書けなかったときはコマンドが報告し、実行するコマンドを示す) | `/aidd:asset-audit` |
 
@@ -53,15 +48,11 @@ hooks は上記スクリプトをセッション中に自動実行する。フ�
 
 | 変数 | 効果 |
 |------|------|
-| `AIDD_DISABLE_USAGE_LOG=1` | `usage-log.sh` の利用統計の記録をすべて止める (`prompt_log` の削除も行われなくなる)。`skill-gate.sh` の件数の記録も止める (許可の確認は止まらない) |
+| `AIDD_DISABLE_USAGE_LOG=1` | `usage-log.sh` の利用統計の記録をすべて止める (`prompt_log` の削除も行われなくなる) |
 | `AIDD_DISABLE_HOOK_LOG=1` | `aidd-hook-log.sh` の記録を止める (包んだ hook はそのまま実行される) |
 | `AIDD_DISABLE_AUDIT_NUDGE=1` | `session-start.sh` の棚卸しの nudge を止める |
 | `AIDD_AUDIT_INTERVAL_DAYS=<日数>` | 棚卸しの nudge を出すまでの期間と、`/aidd:asset-audit` が「一定期間発火しない」とみなす期間 (既定30。10進で読み、1〜5桁の数字以外は既定値) |
 | `AIDD_DISABLE_CLARIFY_NUDGE=1` | `session-start.sh` の不明点確認指示の注入を止める。注入文は確認手段を1つに固定しないため非対話セッションでも矛盾しないが、確認自体を求めたくない自動実行では設定する |
-| `AIDD_DISABLE_REVIEW_BEFORE_PR=1` | `tool-reminder.sh` の `gh pr create` 前のレビュー証跡の警告を止める |
-| `AIDD_REVIEW_BASE=<branch>` | レビュー証跡の警告で使う基点ブランチ。コマンドの `--base` を優先し、どちらも無ければ `origin/HEAD`、それも無ければ `main`、次に `master`。どれも解決できなければ、確認しなかったことを1行で伝える |
-| `AIDD_REVIEW_SKIP_PATHS=<正規表現>` | レビュー証跡の警告で「コードの変更」に数えないパス (既定 `(^docs/`、`\.md$`、`\.txt$` の OR)。変更がすべてこれに当たれば警告しない |
-| `AIDD_REVIEW_LIST_LIMIT=<件数>` | レビュー証跡の警告に並べる変更ファイルの上限 (既定 20)。超えた分は件数だけ出す |
 | `AIDD_COMMAND_WRAPPERS=<a,b c>` | `tool-reminder.sh` がコマンドの前置として読み飛ばすラッパーを追加する (カンマ区切り、1つが複数語でもよい。例 `chronic,sudo -E`)。既定は `rtk proxy`・`rtk`・`command`・`env`・`time`・`nohup`・`exec` と、行頭の `VAR=value`。一覧に無い前置の後ろのコマンドは判定されない |
 | `AIDD_DISABLE_GIT_SAFETY=1` | 未コミットの作業を失う git 操作と指名しないステージの拒否を止める |
 | `AIDD_DISABLE_MAIN_TREE_WARNING=1` | 主ツリーの共用の警告を止める |
