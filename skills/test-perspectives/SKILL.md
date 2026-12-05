@@ -22,7 +22,7 @@ argument-hint: [対象ファイル/機能の説明。省略時は git diff を�
 既存テストでカバー済みの観点は「カバー済み」と明示して除外してください。
 
 これから実装する場合は、must 観点を superpowers:test-driven-development の最初のテストケース候補としてそのまま使ってください。
-must で「BVA適用」「ECP適用」の印を付けた観点だけ、この SKILL.md の隣の `references/derivation-table.md` に従って導出表を書き、出力の末尾に `## 導出表` の節として置く。should・could と、印の無い must には書かない。
+must で「BVA適用」「ECP適用」の印を付けた観点だけ、この SKILL.md の隣の `references/derivation-table.md` に従って導出表を書き、出力の末尾に `## 導出表` の節として置く。should・could と、印の無い must と、カバー済みとして除外した観点には書かない。
 
 **保存**: 出力を `docs/test-perspectives/YYYY-MM-DD-<slug>.md` に保存する (日付は `date +%F`、slug は対象の英語ケバブケース要約)。ディレクトリがなければ作成する。保存後、パスを報告する。
 
