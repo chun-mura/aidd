@@ -4,7 +4,7 @@
 
 ## いつ使うか
 
-aidd の hook が何を拒否・通知・記録するかを詳しく確かめるとき、hook の状態ファイルの置き場所を調べるとき、環境変数で hook を個別に無効にしたり判定を変えたりするとき、利用側プロジェクト自身の hook の発火を `aidd-hook-log.sh` で記録するとき。hook の一覧と1文の説明は README の [Hooks](../../README.md#hooks-強制力のある運用) にある。配線は [`hooks/hooks.json`](../../hooks/hooks.json) (Cursor は [`hooks/hooks-cursor.json`](../../hooks/hooks-cursor.json))、本体は [`hooks/scripts/`](../../hooks/scripts/)。
+aidd の hook が何を拒否・通知・記録するかを詳しく確かめるとき、hook の状態ファイルの置き場所を調べるとき、環境変数で hook を個別に無効にしたり判定を変えたりするとき、利用側プロジェクト自身の hook の発火を `aidd-hook-log.sh` で記録するとき。hook の一覧と1文の説明は README の [Hooks](../../README.md#hooks-強制力のある運用) にある。配線は [`hooks/hooks.json`](../../hooks/hooks.json)、本体は [`hooks/scripts/`](../../hooks/scripts/)。
 
 ## 各 hook の動作
 
@@ -24,10 +24,6 @@ SessionStart で aidd 資産の使いどころと「実装を左右する不明�
 
 Write・Edit・NotebookEdit の PreToolUse を1本で処理する。対象はまだ存在しないファイルだけで、既存ファイルと対象外のパスでは何も出さずに終わる。サンドボックスの読み取り拒否によく入る名前 (`.env*`・`*.pem`・`*secret*`・`*credential*` など) のファイルを新しく作ろうとしたら拒否する (作った後に git・テスト・シェルから読めなくなるため)。Claude Code には読み取り拒否の既定リストが無いので、パターンは `AIDD_UNREADABLE_NAME_PATTERNS` で利用側の設定に合わせて差し替える。この検査は読めなくなる手戻りを防ぐためだけのもので、ファイルの中身は見ないので機密の内容検査や漏えい防止ではなく、sandbox 本体の読み取り拒否 (`sandbox.filesystem.denyRead`・`permissions.deny`) の代わりにもならない。既定は名前の部分一致や前方一致 (`*secret*`・`.env.*` など) なので `secretary.ts`・`.env.example` のような通常のファイルも拒否する。自分の sandbox が部分一致で拒否していないなら、`AIDD_UNREADABLE_NAME_PATTERNS` を実際の deny 設定と同じ値 (書き方は下の [環境変数の表](#hooks-の書き込み先と無効化)) に差し替えて許可する (書いたパターンには引き続き拒否される)。あわせて、`.claude/{hooks,skills,commands,rules,agents}/` (プロジェクト側・`~/.claude/` 側の両方) に新しい資産を作ろうとしたら、同梱の `hooks/asset-index.json` から aidd の資産一覧 (名前と description) を additionalContext で渡し、役割が重なるならそれを使うか aidd への要望として起票するよう促す。重なりの判断はモデルに任せ、aidd の command・skill・agent と同名のときだけ拒否する (command・agent は種類のディレクトリ直下のファイルだけ比べる。`commands/adr/new.md` は `/adr:new` になり、agent の名前は frontmatter で決まるため)。既存の資産と既存 skill 内のファイルは対象外。`AIDD_ASSET_OVERLAP_PLUGINS` で指定した他のプラグインの資産も、そのディレクトリの `.claude-plugin/plugin.json` から実行時に読んで一覧に加える (同梱の一覧には入れない。`<plugin>:<name>` の名前空間で利用側の同名の資産と共存するため、案内だけで拒否しない)
 
-### `harness-adapter.sh`
-
-Codex の `apply_patch` と Cursor の Shell / Write / SessionStart を、既存スクリプトが読める形に揃えて呼び、返事を各ハーネスの形に戻す。判定ロジックは持たない。adapter 自体は常に exit 0。子の起動失敗 (`script_failed`)、非0終了 (`script_nonzero_exit`)、シグナル終了 (`script_signaled`) を `adapter-skips.json` に計数する。異常終了時は有効な拒否 JSON のみ保持し、通知 JSON・テキストは破棄する。複数ファイルの一部で失敗しても、他ファイルの拒否を保持する。
-
 ## Hooks の書き込み先と無効化
 
 hooks は上記スクリプトをセッション中に自動実行する。ファイル書き込みは `~/.claude/aidd/` 配下のみで、外部送信は一切しない:
@@ -37,8 +33,7 @@ hooks は上記スクリプトをセッション中に自動実行する。フ�
 | `~/.claude/aidd/usage.json` | `/aidd:*` コマンドの使用数・最終使用時刻 | `usage-log.sh` |
 | `~/.claude/aidd/main-tree.json` | 主ツリーごとの、git を実行したセッション ID と最終時刻 (失効時間を過ぎたものは削除)、警告済みの組 (相手の占有が失効したら削除) | `tool-reminder.sh` |
 | `~/.claude/aidd/issue-search.json` | セッション ID とリポジトリの組ごとの、最後に `gh issue list --search` を実行した時刻 (1日を過ぎたものは削除) | `tool-reminder.sh` |
-| `~/.claude/aidd/adapter-skips.json` | adapter の変換失敗・子の異常終了などの `{harness, harness_version, event, tool_name, reason}` ごとの件数と最終日時。`/aidd:doctor` で確認できる (入力本文・stdout・stderr・終了番号は残さない) | `harness-adapter.sh` |
-| `~/.claude/aidd/*.json.lock`、`*.json.tmp` | 上の状態ファイルを更新するときの排他ロック (空ファイル、残る) と書き込み途中の一時ファイル (置き換えで消える) | `usage-log.sh`、`tool-reminder.sh`、`harness-adapter.sh` |
+| `~/.claude/aidd/*.json.lock`、`*.json.tmp` | 上の状態ファイルを更新するときの排他ロック (空ファイル、残る) と書き込み途中の一時ファイル (置き換えで消える) | `usage-log.sh`、`tool-reminder.sh` |
 | `~/.claude/aidd/projects/<プロジェクトキー>/hook-log/<hook-id>.jsonl` | 利用側の hook の発火1回ごとに、実行前の `start` 行と、終了後の時刻・イベント名・`ok` / `block` / `error` / `killed`・終了コードの行 (hook の入出力の中身は記録しない。1 hook あたり 256KB を超えたら直近1000行に切り詰める)。同じディレクトリの `<hook-id>.since` はその hook の記録開始の目印 (ラッパーの初回実行か、`/aidd:asset-audit` が置く) | 利用側に導入した `aidd-hook-log.sh` |
 | `~/.claude/aidd/projects/<プロジェクトキー>/asset-audit.last` | 棚卸しの最終実施日 (session-start の nudge が読む。書けなかったときはコマンドが報告し、実行するコマンドを示す) | `/aidd:asset-audit` |
 

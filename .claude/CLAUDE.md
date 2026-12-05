@@ -9,18 +9,16 @@ definitions, skills, hooks, and templates for AI-driven development (design revi
 etc.). There is no build step and no application runtime — the "product" is the Markdown/JSON/shell assets
 themselves, consumed by another Claude Code session that installs this plugin. `README.md` is the canonical
 index of every asset; when you add or remove an agent/skill/hook, update that index, bump `version` in
-`.claude-plugin/plugin.json`, `.codex-plugin/plugin.json`, and `.cursor-plugin/plugin.json` to the same value,
-and add a `CHANGELOG.md` entry (operating rule 3, see README "運用ルール").
+`.claude-plugin/plugin.json`, and add a `CHANGELOG.md` entry (operating rule 3, see README "運用ルール").
 
 ## Commands (verified against `.github/workflows/validate.yml`)
 
-CI keeps the following six checks in the Ubuntu-only `validate` job, in order (after checkout):
+CI keeps the following five checks in the Ubuntu-only `validate` job, in order (after checkout):
 
 ```bash
 bash templates/check-local-paths.sh              # fail if a tracked file holds a local home path (/Users/<name>/, -Users-<name>-); the same file consumers copy, so aidd's CI runs what it ships
-shellcheck hooks/scripts/*.sh templates/*.sh scripts/install-codex-agents.sh
+shellcheck hooks/scripts/*.sh templates/*.sh
 python3 scripts/generate-asset-index.py --check # fail if hooks/asset-index.json / the prompt-hook template are stale
-python3 scripts/generate-codex-agents.py --check
 npm install -g @anthropic-ai/claude-code       # install the claude CLI
 claude plugin validate . --strict              # validates .claude-plugin/marketplace.json + plugin.json
 ```
@@ -32,14 +30,14 @@ after the shebang, and the `commands`/`skills`/`agents`/`hooks` declarations in 
 — including just editing an existing command's `description` — requires `python3 scripts/generate-asset-index.py`
 in the same commit, or CI fails.
 
-The separate `contract-tests` job runs all eleven scripts below on both `ubuntu-latest` and `macos-latest`
-with Python 3.12. Its OS × script matrix reports 22 independent results, has a 10-minute limit per job,
+The separate `contract-tests` job runs all ten scripts below on both `ubuntu-latest` and `macos-latest`
+with Python 3.12. Its OS × script matrix reports 20 independent results, has a 10-minute limit per job,
 and uses `fail-fast: false` so a failed test does not cancel the other combinations. A script's nonzero
 exit fails its job. Each job uses a fresh temporary root for HOME, TMPDIR, CLAUDE_CONFIG_DIR and
 AIDD_TEST_STATE_DIR, unsets CLAUDE_PROJECT_DIR, ignores global/system Git configuration, and removes
 only its own root on exit. Tests need Bash, Python, Git and standard Unix tools; they use fake hook
 events, throwaway repositories/settings/memories and their own child processes, without invoking a
-model CLI or writing to GitHub. The Codex installer test copies only into temporary destinations.
+model CLI or writing to GitHub.
 
 There is no `package.json`/Makefile/test runner. The contract tests are plain bash scripts run directly
 in CI and locally:
@@ -51,7 +49,6 @@ bash tests/hook-log-test.sh              # exercises templates/aidd-hook-log.sh 
 bash tests/redundancy-contract-test.sh   # asserts removed assets stay removed and de-duplication boundaries hold; docs/assurance/contract.md keeps the claim IDs aidd-autopilot cites
 bash tests/consumer-path-leak-test.sh   # throwaway consumer repo: run records under .aidd/ and aidd docs with a local path are denied by tool-reminder.sh; <USER>/~ pass; templates/check-local-paths.sh catches a committed one
 bash tests/session-start-test.sh         # asserts session-start.sh injects the short nudges only when due
-bash tests/codex-agents-contract-test.sh # Codex TOML stays generated from agents/*.md; installer copies and --check detects stale/missing
 bash tests/incident-retro-memory-test.sh # runs incident-retro's auto memory listing snippet on a fake memory dir and checks that candidates counts the imported observations only once merged
 bash tests/learnings-test.sh             # scripts/learnings.py: ledger check rejects/passes, add is off by default, candidates counting
 bash tests/redact-local-paths-test.sh     # scripts/redact-local-paths.py: what it masks in place (incl. the #254 mistyped scratchpad path), --check fails with file:line only
@@ -69,37 +66,25 @@ prompt files; `hook-contract`, `hook-log` and `session-start` execute the script
 `skills/incident-retro/SKILL.md`, `skills/issue-implement/SKILL.md`, `skills/design-doc/SKILL.md`, `skills/test-perspectives/SKILL.md`, `skills/doctor/SKILL.md`, `skills/asset-audit/SKILL.md` (also executed by
 `hook-log-test.sh`), `skills/review-loop/SKILL.md`, `templates/design-perspectives.md.template`,
 `templates/CLAUDE.md.template`, `templates/aidd-hook-log.sh`, `templates/check-local-paths.sh` (also run by `consumer-path-leak-test.sh`), `hooks/hooks.json`, `hooks/scripts/*.sh`,
-`scripts/generate-asset-index.py`, `scripts/generate-codex-agents.py`, `scripts/install-codex-agents.sh`, `scripts/learnings.py`, `scripts/issue-outcome.py`, `scripts/redact-local-paths.py`,
-`.codex/agents/*.toml`, `docs/assurance/contract.md` (claim IDs, `redundancy-contract-test.sh`), or any command/skill/agent frontmatter, run the matching test script — a wording
-change can silently break the contract. CI runs these eleven scripts automatically; still run the matching
+`scripts/generate-asset-index.py`, `scripts/learnings.py`, `scripts/issue-outcome.py`, `scripts/redact-local-paths.py`,
+`docs/assurance/contract.md` (claim IDs, `redundancy-contract-test.sh`), or any command/skill/agent frontmatter, run the matching test script — a wording
+change can silently break the contract. CI runs these ten scripts automatically; still run the matching
 tests locally before committing. When adding a test script, update the workflow matrix and this list together.
-After editing `agents/*.md`, run `python3 scripts/generate-codex-agents.py`.
 
 `claude plugin validate . --strict` requires the `claude` CLI on PATH (`npm install -g @anthropic-ai/claude-code`
 if missing) and validates both `.claude-plugin/marketplace.json` and `.claude-plugin/plugin.json`.
 
 ## Adding a user-invoked skill
 
-There is no `commands/` directory. Codex does not ship plugin commands and Cursor recommends
-skills, so a user-invoked task goes in `skills/<name>/SKILL.md` (same as reqd / stdd / uidd).
+There is no `commands/` directory. A user-invoked task goes in `skills/<name>/SKILL.md` (same as reqd / stdd / uidd).
 Do not add a `commands/` file, not even a stub. Claude Code invokes it as `/aidd:<name>` through
 the skill's `name:` frontmatter.
 
 - Frontmatter: `name: <name>`, `description`, `disable-model-invocation: true`, and
   `argument-hint` if it takes arguments.
-- Add `skills/<name>/agents/openai.yaml` with `policy.allow_implicit_invocation: false`
-  (Codex would otherwise auto-start a user-invoked task).
-- Do not add a `skills` key to `.claude-plugin/plugin.json`. `.codex-plugin` and
-  `.cursor-plugin` already declare `"skills": "./skills/"`.
-- Put this block (uidd wording) right after the frontmatter:
-
-```
-**パスと引数と質問の扱い**: この文書の相対パスは、この SKILL.md があるディレクトリを起点にする。`$ARGUMENTS` が文字のまま残っている場合（Codex・Cursor など）は、この skill を呼び出したメッセージのうち skill 名以外の部分を `$ARGUMENTS` とみなす。`AskUserQuestion` と書かれた箇所は、ユーザーに質問するツールがあればそれを使い、無ければ質問を書いて作業を止め、回答を待つ。回答が無いまま推測で進めない。
-```
-
-- Write `AskUserQuestion` in the body as is; the block above covers other harnesses.
+- Do not add a `skills` key to `.claude-plugin/plugin.json`; Claude Code reads `skills/` by default.
 - Auto-trigger skills (`adr-recall` and the others) keep auto-start; do not give them
-  `disable-model-invocation` or `openai.yaml`.
+  `disable-model-invocation`.
 - Run `python3 scripts/generate-asset-index.py` in the same commit.
 - One exception: `test-perspectives`, `design-doc` and `design-review` have no
   `disable-model-invocation` and no gate. `issue-implement` and the
@@ -107,16 +92,13 @@ the skill's `name:` frontmatter.
   acts as a deny under `claude -p`, so a gate would keep non-interactive hosts stuck (#196). They only
   create new files (design-review writes nothing), so the reason other skills stay user-only — not
   letting the model start edits to existing canonical text on its own — does not apply. Their
-  `description` says when not to use them. They keep `openai.yaml` with
-  `allow_implicit_invocation: false`: Codex (codex-cli 0.163.0) still follows them from
-  `$aidd:issue-implement` by reading their SKILL.md (#205).
-  `tests/command-contract-test.sh` holds the allowlist; any other skill with `openai.yaml` must keep
-  `disable-model-invocation: true`. Design: `docs/superpowers/specs/2026-11-28-model-invocable-design-skills-design.md`.
+  `description` says when not to use them.
+  `tests/command-contract-test.sh` holds the allowlist of model-invocable skills. Design: `docs/superpowers/specs/2026-11-28-model-invocable-design-skills-design.md`.
 - Second exception: `knowledge-proposal` has no `disable-model-invocation` and no gate. The
   aidd-autopilot knowledge phase prompt starts it in a headless run, where nobody can answer. It never
   asks, edits no file, and only returns JSON whose shape is the contract in aidd-autopilot
   `docs/superpowers/specs/2026-11-30-knowledge-proposals-design.md` ("aidd に求める interface");
-  `tests/command-contract-test.sh` checks the example against that shape. It keeps `openai.yaml`.
+  `tests/command-contract-test.sh` checks the example against that shape.
 
 ## Architecture: how the asset types relate
 
@@ -125,16 +107,14 @@ the skill's `name:` frontmatter.
   orchestrate **agents** (`agents/*.md`) via parallel `Task`/dispatch, one message per wave,
   passing only the target + assigned perspective (never the full agent/command definition
   text, to keep dispatch payloads small).
-- **User-invoked skills** (`skills/design-review/`, `skills/issue-split/`, `skills/issue-select/`, `skills/retro/`, `skills/asset-audit/`, `skills/incident-retro/`, `skills/adr/`, `skills/design-doc/`, `skills/doctor/`, `skills/issue-implement/`, `skills/test-perspectives/`, `skills/knowledge-proposal/`) are the same kind of entry point,
-  already moved so Codex (`$aidd:<name>`) and Cursor (`/<name>`) can run them. They carry
-  `disable-model-invocation: true` and Codex `allow_implicit_invocation: false`, except
+- **User-invoked skills** (`skills/design-review/`, `skills/issue-split/`, `skills/issue-select/`, `skills/retro/`, `skills/asset-audit/`, `skills/incident-retro/`, `skills/adr/`, `skills/design-doc/`, `skills/doctor/`, `skills/issue-implement/`, `skills/test-perspectives/`, `skills/knowledge-proposal/`) are the same kind of entry point.
+  They carry `disable-model-invocation: true`, except
   `test-perspectives` / `design-doc` / `design-review` / `knowledge-proposal` (model-invocable), see above.
 - **Auto-trigger skills** (`skills/adr-recall/` and the others) fire based on their `description`
   frontmatter matching the situation. They hold *reusable* judgment logic that would otherwise be
   duplicated across commands.
 - **Hooks** (`hooks/hooks.json` + `hooks/scripts/*.sh`) are the only assets with actual enforcement power —
-  everything else is advisory text a model can ignore. `hooks.json` wires 7 entries across 4 events to 5 scripts
-  (the 7th is Codex `apply_patch` → `harness-adapter.sh` → `write-guard.sh`; Cursor uses `hooks/hooks-cursor.json`):
+  everything else is advisory text a model can ignore. `hooks.json` wires 6 entries across 4 events to 4 scripts:
   - `session-start.sh` (SessionStart): injects a one-time short nudge, an `/aidd:asset-audit` nudge only when the
     consumer's audit is overdue, and detects missing `superpowers` plugin
   - `usage-log.sh` (UserPromptSubmit + PreToolUse `^Skill$`): counts `/aidd:*` usage into `~/.claude/aidd/usage.json`
@@ -161,9 +141,6 @@ the skill's `name:` frontmatter.
   - `write-guard.sh` (PreToolUse, matcher `Write|Edit|NotebookEdit`): acts only on files that don't exist yet —
     denies names the sandbox usually can't read back, and points new consumer `.claude/{hooks,skills,commands,rules,agents}`
     assets at the aidd assets they duplicate (denying same-name commands/skills/agents)
-  - `harness-adapter.sh` (PreToolUse `apply_patch` in `hooks.json`; Cursor Shell / Write / SessionStart in
-    `hooks-cursor.json`): rewrite Codex/Cursor input to the Claude Code shape, call one existing script,
-    convert the reply, and on any failure exit 0 after counting the reason in `adapter-skips.json`
   `tool-reminder.sh` and `write-guard.sh` resolve paths from the hook input's `cwd`, not `CLAUDE_PROJECT_DIR` (which
   stays on the main checkout inside a worktree); `session-start.sh` uses `${CLAUDE_PROJECT_DIR:-$PWD}`.
   All hook writes are confined to `~/.claude/aidd/` — no network calls, no writes elsewhere.
