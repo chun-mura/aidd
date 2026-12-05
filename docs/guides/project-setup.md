@@ -4,7 +4,7 @@
 
 ## いつ使うか
 
-aidd を入れたプロジェクトで、skill と hook が前提にするディレクトリの置き場を確かめるとき、または PR に公式のレビューを付けるとき。
+aidd を入れたプロジェクトで、skill と hook が前提にするディレクトリの置き場を確かめるとき、PR に公式のレビューを付けるとき、または Issue のラベルから GitHub Actions で `/aidd:issue-implement` を動かすとき。
 
 ## ディレクトリ規約
 
@@ -23,6 +23,92 @@ commands / hooks は cwd 相対で以下を前提とする:
 
 - **コミットする (設定と人の判断)**: `.aidd/design-perspectives.md`・`.aidd/issue-priority.md`・`.aidd/review-dismissed.md`。`.aidd/` 全体を無視すると、これらも落ちる
 - 書く文章 (`docs/design/`・`docs/adr/`・`docs/test-perspectives/`・`.aidd/review-dismissed.md`) には、ローカルの絶対パスを書かず、リポジトリからの相対パスで書く。CI で止めるなら `templates/check-local-paths.sh` と `templates/check-local-paths.yml.template` を使う ([templates/README.md](../../templates/README.md))
+
+## Issue のラベルから実装を動かす (任意)
+
+Issue にラベルを付けると、GitHub Actions で `/aidd:issue-implement` を動かし、作業をブランチに push して、PR を作るリンクを Issue にコメントする。PR を作るかとマージするかは人が決める。Anthropic が保守している [claude-code-action](https://github.com/anthropics/claude-code-action) をそのまま使い、aidd は下の最小例だけを置く (雛形は配らない)。aidd-autopilot はこの手順に置き換えて退役した (#344)。
+
+**private のリポジトリで、Issue とコメントを書く人を全員信頼できる場合だけ使う。** Issue の本文とコメントは、権限を許可したエージェントにそのまま渡る。aidd-autopilot にあった次のものは無い。
+
+| 無くなるもの | 代わり |
+|---|---|
+| コンテナの隔離と egress の許可リスト (squid) | 無い。ランナーは GitHub の hosted runner で、外向きの通信は制限されない。上の条件を満たすリポジトリに限る |
+| ラベルを付けた人の確認 | workflow の `if` で `github.event.sender.login` を絞る (下の例は所有者だけ)。action 自体は書き込み権限しか見ない |
+| 1タスクあたりの USD 予算と緊急停止 | `--max-turns`、job の `timeout-minutes`。止めるときは workflow を無効にする |
+| レビューコメントや CI の失敗への追従 | 無い。必要になったら `@claude` のメンションの workflow を足す |
+
+### workflow の例
+
+`.github/workflows/claude.yml` に置き、リポジトリの秘密 `CLAUDE_CODE_OAUTH_TOKEN` を登録して (`claude setup-token` で作る。秘密の扱いは [公式のレビューを PR に付ける](#公式のレビューを-pr-に付ける) の注意と同じ)、ラベル `claude:run` を作る。
+
+```yaml
+name: claude
+
+on:
+  issues:
+    types: [labeled]
+
+jobs:
+  implement:
+    # Only the repository owner applying the claude:run label starts Claude.
+    if: >-
+      github.event.label.name == 'claude:run' &&
+      github.event.sender.login == github.repository_owner
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+      id-token: write
+    env:
+      BRANCH: claude/issue-${{ github.event.issue.number }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: anthropics/claude-code-action@v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          github_token: ${{ github.token }}
+          # aidd depends on superpowers, so its marketplace must be added too.
+          plugin_marketplaces: |
+            https://github.com/chun-mura/aidd.git
+            https://github.com/obra/superpowers-marketplace.git
+          plugins: |
+            aidd@aidd
+            superpowers@superpowers-marketplace
+          prompt: /aidd:issue-implement ${{ github.event.issue.number }}
+          claude_args: |
+            --max-turns 60
+            --allowedTools "Bash,Read,Edit,Write,Glob,Grep,Skill,Agent,TodoWrite"
+            --append-system-prompt "This is a GitHub Actions run of ${{ github.repository }}: nobody can answer questions. Where a skill says to ask, state the assumption in the final report instead. When /aidd:issue-implement has finished with changes, commit them on the local branch ${{ env.BRANCH }}. Do not push and do not open a pull request: the workflow pushes the branch after you finish."
+          display_report: "true"
+      - name: Push the branch and link it on the issue
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE: ${{ github.event.issue.number }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          COMPARE_URL: ${{ github.server_url }}/${{ github.repository }}/compare/${{ env.BRANCH }}?expand=1
+        run: |
+          if git rev-parse --verify --quiet "refs/heads/$BRANCH" >/dev/null &&
+             [ -n "$(git log --oneline "origin/${{ github.event.repository.default_branch }}..$BRANCH")" ]; then
+            git push origin "$BRANCH"
+            gh issue comment "$ISSUE" --body "Pushed Claude's work to \`$BRANCH\`. Review the report ($RUN_URL) and open a pull request: $COMPARE_URL"
+          else
+            gh issue comment "$ISSUE" --body "Claude committed nothing to push. See the report: $RUN_URL"
+          fi
+```
+
+この形にした理由 (2026-12-05 に private の検証用リポジトリで確かめた):
+
+- `prompt` で `/aidd:issue-implement` を渡す。この skill はモデルからは起動できない (`disable-model-invocation`) ので、`prompt` を持たない tag モードでは使われない
+- `github_token` を渡すと、Claude の GitHub App を入れなくても動く。渡さず App も入っていないと、`Claude Code is not installed on this repository` で止まる
+- superpowers の marketplace も足す。aidd だけを入れると依存が解決できず aidd が読み込まれず、モデルは `/aidd:issue-implement` を使わずに実装して成功で終わる (失敗にならないので、報告を読まないと気づけない)
+- push は workflow の step で行う。Claude 自身の `git push` は action の中の権限の分類器に拒否された
+- PR は人がリンクから作る。workflow の `GITHUB_TOKEN` で作った PR では、ほかの workflow (CI やレビュー) が動かない
+- 費用の目安: 小さな Issue で15ターン・約 $0.3 (`/code-review` を含む)。実行の記録は job の summary にある (`display_report`)。中身を詳しく見たいときだけ `show_full_output: "true"` を一時的に足す (ログにツールの入出力がすべて出る)
 
 ## 公式のレビューを PR に付ける
 

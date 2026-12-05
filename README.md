@@ -59,7 +59,7 @@ aidd は設計・レビュー・ADR・運用強制 (hook) を担う。実装フ�
 1. sandbox を有効にする (`templates/sandbox-settings.json.template` をマージ)
 2. `gh` には対象リポジトリだけの fine-grained PAT を `GH_TOKEN` で渡す (`gh` を `excludedCommands` に入れない)
 3. 対象リポジトリの既定ブランチに ruleset をかける (hook と雛形はミスを防ぐ層にとどまる)
-4. 完全な隔離が必要なら aidd-autopilot を使う
+4. Issue のラベルから GitHub Actions で動かすなら [利用側プロジェクトの設定](docs/guides/project-setup.md#issue-のラベルから実装を動かす-任意) の手順と制約を読む (コンテナの隔離と egress の制御は無い)
 
 #### 破壊的な操作をどこで止めるか
 
@@ -146,7 +146,7 @@ GitHub の ruleset・aidd の hook・雛形の `permissions.ask` の分担と、
 | ガイド | 読む場面 |
 |---|---|
 | [ローカルで権限を絞って使う](docs/guides/local-permissions.md) | skill を自動で動かす前の sandbox・PAT・ruleset の設定、破壊的な操作の防止と限界 |
-| [利用側プロジェクトの設定](docs/guides/project-setup.md) | ディレクトリ規約、`.aidd/` のコミット方針、公式のレビューを PR に付ける手順 |
+| [利用側プロジェクトの設定](docs/guides/project-setup.md) | ディレクトリ規約、`.aidd/` のコミット方針、Issue のラベルから実装を動かす手順 (任意)、公式のレビューを PR に付ける手順 |
 | [hooks の運用と調査](docs/guides/hooks-operations.md) | 各 hook の判定の詳細、状態ファイル・環境変数・無効化 |
 
 ## 依存プラグインの互換方針
