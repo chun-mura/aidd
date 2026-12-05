@@ -971,6 +971,16 @@ done
 AIDD_UNREADABLE_NAME_PATTERNS='*.draft:*.tmp' run_write_guard Write file_path "$project/notes.tmp" | grep -F "'*.tmp'"
 [ -z "$(AIDD_DISABLE_UNREADABLE_NAME_GUARD=1 run_write_guard Write file_path "$project/.env")" ]
 
+# The Claude Code wiring: every matcher, in order.
+python3 - "$repo_root/hooks/hooks.json" <<'PYEOF'
+import json, sys
+hooks = json.load(open(sys.argv[1]))["hooks"]
+pre = [e["matcher"] for e in hooks["PreToolUse"]]
+assert pre == ["Bash", "^Skill$", "Write|Edit|NotebookEdit"], pre
+post = [e["matcher"] for e in hooks["PostToolUse"]]
+assert post == ["Bash"], post
+PYEOF
+
 # Wired as one handler for all three tools, filtered in the script rather than by `if`
 # (the checks match names at any location, which one permission rule cannot express).
 python3 - "$repo_root/hooks/hooks.json" <<'PYEOF'

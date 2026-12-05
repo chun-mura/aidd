@@ -3,6 +3,7 @@
 ## 0.138.0 (2026-12-05)
 
 - Claude Code 専用にした (#346)。Codex・Cursor 用の manifest (`.codex-plugin/`・`.cursor-plugin/`)・`hooks-cursor.json`・`harness-adapter.sh` と `apply_patch` の配線・各 skill の `agents/openai.yaml`・`.codex/agents/` とその生成・導入スクリプトと契約テスト・Codex/Cursor の hook の fixture・SKILL.md 冒頭の「パスと引数と質問の扱い」を削除した。Codex・Cursor からは使えなくなる。Claude Code での hook の挙動と配線は変わらない
+- `doctor` の本文は #347 で skill ごと削除するので直していない。それまでは項目8 (Codex custom agents) と項目10 (`--hooks`) が WARN になる
 
 ## 0.137.0 (2026-12-05)
 

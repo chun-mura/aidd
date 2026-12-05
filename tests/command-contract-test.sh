@@ -553,6 +553,16 @@ bash "$retro_tmp/list.sh" > "$retro_tmp/out" 2> "$retro_tmp/err"
 grep -Fx 'listed 200 issue(s) (done)' "$retro_tmp/out"
 grep -F 'more than 200 labeled issues' "$retro_tmp/err"
 
+# User-invoked skills keep disable-model-invocation: true, so the model does not start them on its own.
+for name in adr asset-audit doctor incident-retro issue-implement issue-select issue-split retro; do
+  frontmatter=$(awk '{ sub(/\r$/, "") } NR == 1 && $0 == "---" { inside = 1; next } inside && $0 == "---" { exit } inside { print }' "$repo_root/skills/$name/SKILL.md")
+  if [ "$(printf '%s\n' "$frontmatter" | grep -c 'disable-model-invocation')" != 1 ] \
+    || ! printf '%s\n' "$frontmatter" | grep -Fxq 'disable-model-invocation: true'; then
+    echo "$name is user-invoked and must keep disable-model-invocation: true exactly once" >&2
+    exit 1
+  fi
+done
+
 # Skills the model starts on its own must not carry disable-model-invocation.
 # design-doc, design-review and test-perspectives are called from issue-implement, the
 # session-start and tool-reminder nudges, and non-interactive hosts, where an `ask` gate acts as a deny (#196).
