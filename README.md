@@ -122,7 +122,7 @@ hooks はファイルに書き込まず、外部送信もしない。環境変�
 
 | ファイル | 説明 |
 |---------|------|
-| [`CLAUDE.md.template`](templates/CLAUDE.md.template) | プロジェクト概要・技術スタック・コマンド・AI運用とコメントの置き場所の規約をまとめるテンプレート |
+| [`CLAUDE.md.template`](templates/CLAUDE.md.template) | プロジェクト概要・技術スタック・コマンド・AI運用とコメントの置き場所・issue・PR・md の書き方の規約をまとめるテンプレート |
 | [`settings.json.template`](templates/settings.json.template) | Claude Code 権限設定の基本構成テンプレート |
 | [`sandbox-settings.json.template`](templates/sandbox-settings.json.template) | ローカル実行で権限を絞るときに `.claude/settings.json` にマージする (手順は [ローカルで権限を絞って使う](docs/guides/local-permissions.md)) |
 | [`team-settings.json.template`](templates/team-settings.json.template) | チーム導入用。利用プロジェクトの `.claude/settings.json` にマージすると aidd が自動提案される |
