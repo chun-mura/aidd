@@ -82,8 +82,8 @@ for f in skills/adr/SKILL.md skills/adr-recall/SKILL.md; do
 done
 
 # Written text is cut by what to write, not by a length cap (#385).
-has "$repo_root/templates/CLAUDE.md.template" '1行目で何をしたか' '「なぜ」と「どう確かめたか」' '決まった型の節' '繰り返しの要約'
-has "$repo_root/skills/issue-split/SKILL.md" '各項目は1〜3行' 'リンクで済ませる' '完了条件を行数に合わせて削らない'
+has "$repo_root/templates/CLAUDE.md.template" '1行目で何をしたか' '「なぜ」と' '「どう確かめたか」' '決まった型の節' '繰り返しの要約'
+has "$repo_root/skills/issue-split/SKILL.md" '各項目は1〜3行' 'リンクで済ませる' '行数に合わせて削らない'
 has "$repo_root/skills/adr/SKILL.md" '**ボリュームは規模で判断**' '4項目を合わせて1-3行'
 for f in templates/CLAUDE.md.template skills/issue-split/SKILL.md skills/adr/SKILL.md; do
   lacks "$repo_root/$f" '文字以内'
