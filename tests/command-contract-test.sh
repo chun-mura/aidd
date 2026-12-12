@@ -81,6 +81,14 @@ for f in skills/adr/SKILL.md skills/adr-recall/SKILL.md; do
   lacks "$repo_root/$f" 'superseded に更新' '**ステータス**'
 done
 
+# Written text is cut by what to write, not by a length cap (#385).
+has "$repo_root/templates/CLAUDE.md.template" '1行目で何をしたか' '「なぜ」と「どう確かめたか」' '決まった型の節' '繰り返しの要約'
+has "$repo_root/skills/issue-split/SKILL.md" '各項目は1〜3行' 'リンクで済ませる' '完了条件を行数に合わせて削らない'
+has "$repo_root/skills/adr/SKILL.md" '**ボリュームは規模で判断**' '4項目を合わせて1-3行'
+for f in templates/CLAUDE.md.template skills/issue-split/SKILL.md skills/adr/SKILL.md; do
+  lacks "$repo_root/$f" '文字以内'
+done
+
 # issue-implement: the completion report traces each original requirement (#124).
 has "$issue_implement" '| 原要件 (出典) |' '| 前提を壊して落ちたか |' '| 実行結果 |' '| 未実装の理由と人の判断 |' 'must の観点は全件' '原要件は全件を載せる' \
   'issue 本文・受領した原文・仕様書の該当箇所' 'ファイルパスと見出し (または行) で指す' '裏付けるまで原要件に数えない' \
