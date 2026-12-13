@@ -25,15 +25,20 @@ lacks() {
   done
 }
 
-# design-review: flags, refuter/arbiter gating, re-review and its stop rule (#347).
-has "$design_review" '--depth=standard|deep' '既定は `--depth=standard`' \
-  'high/mid がなければ refuter を起動しない' 'standard では反証後の high/mid を直接報告する' \
+# design-review: flags, refuter gating, source-verifier precedence, re-review and its stop rule (#347).
+has "$design_review" 'high/mid がなければ refuter を起動しない' \
   '--review-delta' '差分と必要な周辺文脈' '全体再レビュー' \
-  '0件のラウンドが2回続いたら止める' '初回を含めて3ラウンド' '追跡先 (確定した Issue / ADR の番号'
-has "$repo_root/agents/reviewer.md" '指摘なしの場合は' '1行だけ'
+  '0件のラウンドが2回続いたら止める' '初回を含めて3ラウンド' '追跡先 (確定した Issue / ADR の番号' \
+  'メインが対象を全文読み' '読了:' '無くなったフラグ' \
+  '外部のサービス・API・ライブラリについての記述' '記述が無ければ source-verifier を起動しない' \
+  'source-verifier の判定に従う' '原文を引用して' '未確認の記述を誤りとする指摘は取り下げない' \
+  'refuter にも source-verifier の結果を渡す'
+lacks "$design_review" '--depth' '--verify-sources' 'arbiter' 'aidd:reviewer' 'aidd:security-reviewer' '並列 dispatch'
 has "$repo_root/agents/refuter.md" '引用箇所と必要最小限の関連パス'
+has "$repo_root/agents/source-verifier.md" '外部の記述がある設計書では既定で起動'
+lacks "$repo_root/agents/source-verifier.md" 'Opt-in' 'You are opt-in'
 
-# Agent 2: a rationale only for schema-loosening choices (#93); index and unbounded reads, not
+# データとエラー: a rationale only for schema-loosening choices (#93); index and unbounded reads, not
 # N+1 (#85); concurrency and partial failures only when the design shows them (#3, #201).
 has "$design_review" 'スキーマを緩める選択' 'それ以外の型の選択には根拠の記載を求めない' \
   'インデックスの前提' '件数の上限なく全件を読む経路' 'クエリの実装で決まることは扱わない' \
@@ -46,27 +51,26 @@ for file in "$design_doc" "$design_review"; do
 done
 has "$design_review" '既存の構造から外れる配置'
 
-# Agent 6: stored sensitive data is a security condition, in the skills that act on it and in the
-# agent (#3, #110). The small-target shortcut still dispatches Agent 6, and --security only stands
-# in for the condition (#200).
+# Security perspective: stored sensitive data is a security condition, in the skills that act on it
+# (#3, #110). STRIDE is walked per boundary-crossing flow; --security only stands in for the
+# condition, and a --no-security run that meets it still points at /security-review (#200).
 for file in "$design_review" "$issue_implement" "$test_perspectives"; do
   has "$file" 'ファイル・ログ・キャッシュに保存'
 done
-has "$repo_root/agents/security-reviewer.md" 'or store sensitive data in files, logs, or caches' \
-  'that other users or processes may read'
-has "$design_review" 'Agent 6 だけは dispatch する' '条件に当たったとみなし' \
-  'ショートカットではメインの直接レビュー' '実装後の `/security-review`' 'Agent 6 の条件に当たる場合は'
+has "$design_review" 'Spoofing' 'Tampering' 'Repudiation' 'Information Disclosure' 'Denial of Service' \
+  'Elevation of Privilege' '具体的な攻撃経路' '条件に当たったとみなし' '実装後の `/security-review`' \
+  'セキュリティの条件に当たる場合は'
 lacks "$design_review" '判定を省いて必ず起動し'
 
-# Agent 1 alone checks the 「検討した案」 section design-doc writes, only when it exists (#247).
-agent1_block=$(sed -n '/^\*\*Agent 1 — 構造:\*\*$/,/^\*\*Agent 2 — /p' "$design_review")
+# The 構造 perspective alone checks the 「検討した案」 section design-doc writes, only when it exists (#247).
+agent1_block=$(sed -n '/^\*\*構造:\*\*$/,/^\*\*データとエラー:\*\*/p' "$design_review")
 for phrase in '「検討した案」という見出しの節' 'その節が無い設計書ではこの2点を見ない' '同じ案の言い換え' \
   'パラメータ・設定値・名前だけが違い' '比べた軸 (後戻りの費用' '比較の結果と食い違う理由'; do
   printf '%s\n' "$agent1_block" | grep -qF -- "$phrase" \
-    || { echo "design-review Agent 1 lacks: $phrase" >&2; exit 1; }
+    || { echo "design-review 構造 lacks: $phrase" >&2; exit 1; }
 done
-if sed '/^\*\*Agent 1 — 構造:\*\*$/,/^\*\*Agent 2 — /d' "$design_review" | grep -qF -- '検討した案'; then
-  echo "design-review: the 検討した案 check belongs to Agent 1 only (#247)" >&2
+if sed '/^\*\*構造:\*\*$/,/^\*\*データとエラー:\*\*/d' "$design_review" | grep -qF -- '検討した案'; then
+  echo "design-review: the 検討した案 check belongs to the 構造 perspective only (#247)" >&2
   exit 1
 fi
 has "$design_doc" '別の候補に数えない' '後戻りの費用・複雑さ・既存構造との整合'
