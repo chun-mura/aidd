@@ -13,8 +13,8 @@ superpowers の代わりや補いになるプラグインを aidd に取り込�
 aidd の既存の決定に照らす。新しい基準は作らない。
 
 1. **重複禁止** (README「運用ルール」4、`docs/tips/superpowers-usage.md`): superpowers・Claude Code の組み込み機能・aidd の既存資産と被るものは取り込まない
-2. **保守する面を増やさない** (`2026-12-13-slim-design-review-design.md`「意図と理由」): 公式ツール・外部ツールで代わりが利くものは aidd に持たない。aidd が外部ツールの中身に依存すると、その改名・構成変更に追随する保守が生まれる
-3. **hook は deny だけ** (`.claude/CLAUDE.md`「Hooks」): aidd の hook はコンテキストを注入しない。毎ターン注入する hook や Stop で終了を止める hook を持つツールは、aidd と同時に入れると挙動が読みにくくなる (同時に入れたときの実際の挙動は未確認)
+2. **保守の手間を減らす** (`2026-12-13-slim-design-review-design.md`「意図と理由」の「aidd の保守の手間を減らす。公式ツール・外部ツールで代わりが利き、守りを弱めずに外せるものは外す」): この調査では、取り込むときにも同じ向きで判定する。aidd が外部ツールの中身に依存すると、その改名・構成変更に追随する保守が生まれる
+3. **hook は deny だけ** (`.claude/CLAUDE.md`「Architecture」節の Hooks の項目): aidd の hook はコンテキストを注入しない。毎ターン注入する hook や Stop で終了を止める hook を持つツールは、aidd と同時に入れると挙動が読みにくくなる (同時に入れたときの実際の挙動は未確認)
 4. **会社のサービス利用の決まり**: 外部の AI CLI (Codex・Gemini など) にコードやプロンプトを送る機能は、会社が承認したサービス・アカウント以外に送れば事前承認が要る。該当する機能は「リスク」の列に書く
 
 「部分導入」の形は次の3つに分けて判定する。
@@ -31,7 +31,7 @@ aidd の既存の決定に照らす。新しい基準は作らない。
 
 ## 結論
 
-- **依存に足すものは無い**。12項目 (Spec Kit / BMAD / OpenSpec と GSD / Context Mode はそれぞれ別のツールとして数えると15) のうち、ほとんどは計画から実装・レビューまでの工程全体を持ち、superpowers か aidd の design-doc → issue-split → issue-implement のどちらかと被る。依存に足すと、同じ役目の skill が二重に読み込まれる
+- **依存に足すものは無い**。issue の12項目 (Spec Kit / BMAD / OpenSpec を3つに分け、2回出る GSD を1つにすると、下の表の14ツール) のうち、ほとんどは計画から実装・レビューまでの工程全体を持ち、superpowers か aidd の design-doc → issue-split → issue-implement のどちらかと被る。依存に足すと、同じ役目の skill が二重に読み込まれる
 - **案内の候補は2つ**。どちらも aidd が持たない働きを埋める
   1. Addy Osmani の agent-skills の accessibility・Web 性能・observability の skill と agent: aidd も性能・運用 (監視・メトリクス設計) を design-review の観点に持ち (`skills/design-review/SKILL.md`)、issue-implement は利用側の a11y テストを実行する。ただし、どれも設計書の観点か利用側のテストの実行であり、監査や計装を進める手順は持たない。agent-skills の accessibility-engineering は axe-core・pa11y を使った WCAG 2.2 AA の監査と修正、observability-and-instrumentation は実装時の計装を扱う (同リポジトリの README)
   2. Context Mode: 大きなツール出力を退避してコンテキストを節約する。superpowers・aidd のどちらとも被らない。ただし ELv2 (OSI のオープンソースではない) である。また PreToolUse で WebFetch を止めて自前の `ctx_*` ツールへ誘導する (README)。aidd の source-verifier は `ctx_*` を持たない (`agents/source-verifier.md` の tools) ので、公式ページを読めず未確認に落ちうる (サブエージェントの呼び出しにも hook が効くかは未確認)。案内するなら、この2点を書く
