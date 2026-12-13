@@ -32,7 +32,7 @@ has "$design_review" 'high/mid がなければ refuter を起動しない' \
   'メインが対象を全文読み' '読了:' '無くなったフラグ' \
   '外部のサービス・API・ライブラリについての記述' '記述が無ければ source-verifier を起動しない' \
   'source-verifier の判定に従う' '原文を引用して' '未確認の記述を誤りとする指摘は取り下げない' \
-  'refuter にも source-verifier の結果を渡す'
+  'refuter にも source-verifier の結果を渡す' '反証あり の記述は' '止めどきの判定に数える'
 lacks "$design_review" '--depth' '--verify-sources' 'arbiter' 'aidd:reviewer' 'aidd:security-reviewer' '並列 dispatch'
 has "$repo_root/agents/refuter.md" '引用箇所と必要最小限の関連パス'
 has "$repo_root/agents/source-verifier.md" '外部の記述がある設計書では既定で起動'
@@ -59,7 +59,7 @@ for file in "$design_review" "$issue_implement" "$test_perspectives"; do
 done
 has "$design_review" 'Spoofing' 'Tampering' 'Repudiation' 'Information Disclosure' 'Denial of Service' \
   'Elevation of Privilege' '具体的な攻撃経路' '条件に当たったとみなし' '実装後の `/security-review`' \
-  'セキュリティの条件に当たる場合は'
+  'セキュリティの条件に当たる場合は' '実装の詳細は求めない'
 lacks "$design_review" '判定を省いて必ず起動し'
 
 # The 構造 perspective alone checks the 「検討した案」 section design-doc writes, only when it exists (#247).
