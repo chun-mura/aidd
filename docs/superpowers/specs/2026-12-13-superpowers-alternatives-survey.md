@@ -68,8 +68,8 @@ superpowers 自身 (github.com/obra/superpowers) は MIT、最終 push は 2026-
 - Context Mode・gstack・oh-my-claudecode を aidd と同時に入れたときの hook の実際の挙動
 - 各ツールの件数 (skills・agents) の正確な値 (WebFetch の要約による。判定は件数に依存しない)
 
-## 次にやること (持ち主の判断)
+## 持ち主の判断 (2026-12-13)
 
-- 案内の候補2つを README か `docs/guides/` に足すかを決める。足すなら別の issue にし、運用ルール3 (README・CHANGELOG・version) に従う
-- 発想の借用の候補 (issue-implement 4-7 に「標準ライブラリ・プラットフォームの機能・導入済みの依存で済まないか」を足す) を採るかを決める。採るなら別の issue にする。skill の変更なので、運用ルール3と契約テストの対象になる
+- 案内の候補2つは起票しない。この文書に残すだけにし、README・`docs/guides/` は変えない
+- 発想の借用の候補 (issue-implement 4-7 に「標準ライブラリ・プラットフォームの機能・導入済みの依存で済まないか」を足す) は採る。#394 で行う
 - 見送りとした項目は、状況が変わらない限り再検討しない。変わったと判断する目安は、superpowers を依存から外す、aidd の担当範囲を広げる、のどちらかである
