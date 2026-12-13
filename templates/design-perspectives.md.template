@@ -2,8 +2,8 @@
 プロジェクト固有のレビュー観点テンプレート。
 使い方: cp templates/design-perspectives.md.template <project>/.aidd/design-perspectives.md
 して、プロジェクトに合わない項目を削り、固有の観点を足す。
-/aidd:design-review の Agent 4 がこのファイルの内容をそのまま観点として使う。
-信頼境界を跨ぐ設計のセキュリティは Agent 6 (STRIDE) が担当するため、ここには追加しない。
+/aidd:design-review がこのファイルの内容をそのまま観点として使う。
+信頼境界を跨ぐ設計のセキュリティは design-review の「セキュリティ (条件付き)」(STRIDE) が担当するため、ここには追加しない。
 -->
 
 # 設計観点 (プロジェクト固有)

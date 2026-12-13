@@ -4,8 +4,8 @@ set -euo pipefail
 repo_root=$(cd "$(dirname "$0")/.." && pwd)
 
 [ ! -e "$repo_root/skills/parallel-investigation/SKILL.md" ]
-grep -F 'Agent 4 にはセキュリティ観点を含めない' "$repo_root/skills/design-review/SKILL.md"
-grep -F 'Agent 6' "$repo_root/templates/design-perspectives.md.template"
+grep -F 'セキュリティ観点は含めない' "$repo_root/skills/design-review/SKILL.md"
+grep -F 'セキュリティ (条件付き)' "$repo_root/templates/design-perspectives.md.template"
 if grep -Fq '## セキュリティ' "$repo_root/templates/design-perspectives.md.template"; then
   exit 1
 fi
@@ -45,3 +45,12 @@ for skill in $(grep -o '/aidd:[a-z-]*' "$claude_template" | sed 's|/aidd:||' | s
   [ -f "$repo_root/skills/$skill/SKILL.md" ]
 done
 
+# design-review reviews in the main loop (2026-12-13): the per-perspective reviewer, the STRIDE
+# agent and the arbiter are gone, and nothing shipped may still call them or their Agent numbers.
+[ ! -e "$repo_root/agents/reviewer.md" ]
+[ ! -e "$repo_root/agents/security-reviewer.md" ]
+[ ! -e "$repo_root/agents/design-arbiter.md" ]
+if grep -rEn 'aidd:reviewer|security-reviewer|design-arbiter|Agent [46]' \
+  "$repo_root/skills" "$repo_root/agents" "$repo_root/templates" "$repo_root/README.md"; then
+  exit 1
+fi
