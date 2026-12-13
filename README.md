@@ -7,7 +7,7 @@ AI駆使のための実行可能資産 + 知見。Claude Code プラグインと
 aidd は設計・レビュー・ADR・運用強制 (hook) を担う。実装フェーズ (brainstorming・TDD・デバッグ・計画立案) は持たず superpowers に委ねる ([棲み分け原則](docs/tips/superpowers-usage.md))。`/aidd:issue-implement` も、着手・レーン・レビュー追加・完了の判断の間で superpowers の skill を順に呼ぶ入口である。
 
 - **superpowers (必須)**: `plugin.json` の `dependencies` で宣言しており、`/plugin install aidd@aidd` 時に自動導入・有効化される (Claude Code v2.1.110+)
-- **pr-review-toolkit (推奨)**: aidd:reviewer は成果物単体の検収用で、PR全体の多観点レビュー (スタイル・テストカバレッジ・サイレント障害・型設計など) は pr-review-toolkit の担当。無くても aidd は動くが、PRレビューの網羅性が下がる
+- **pr-review-toolkit (推奨)**: aidd は PR 全体のレビューを持たない。PR全体の多観点レビュー (スタイル・テストカバレッジ・サイレント障害・型設計など) は pr-review-toolkit の担当。無くても aidd は動くが、PRレビューの網羅性が下がる
 
 関連ツールとの棲み分け (aidd は重複資産を作らない):
 
@@ -81,7 +81,7 @@ GitHub の ruleset・aidd の hook・雛形の `permissions.ask` の分担と、
 
 | Skill | 用途 | 呼び方 |
 |---|---|---|
-| [`design-review/`](skills/design-review/SKILL.md) | 設計や実装方針を多観点レビューする (深さ・差分再レビュー・外部情報源検証・STRIDE のフラグあり)。設計書に「検討した案」の節があれば、候補が同じ案の言い換えでないか・採らなかった理由が比べた軸と合うかも見る | `/aidd:design-review` |
+| [`design-review/`](skills/design-review/SKILL.md) | 設計や実装方針を多観点レビューする (差分再レビュー・STRIDE のフラグあり。外部の記述は source-verifier で公式の情報源と照らす)。設計書に「検討した案」の節があれば、候補が同じ案の言い換えでないか・採らなかった理由が比べた軸と合うかも見る | `/aidd:design-review` |
 | [`issue-split/`](skills/issue-split/SKILL.md) | 設計を独立マージ可能なPR単位に分割し、承認後に GitHub issue 化する | `/aidd:issue-split` |
 | [`adr/`](skills/adr/SKILL.md) | アーキテクチャ決定記録を `docs/adr/NNNN-<slug>.md` に作成する (1 ADR = 1 決定) | `/aidd:adr` |
 | [`design-doc/`](skills/design-doc/SKILL.md) | 要件から design-review の6観点に対応した設計書を生成し `docs/design/` に保存する。採否の判断が残る変更では、構造の違う候補を比べた「検討した案」も書く | `/aidd:design-doc` |
@@ -92,11 +92,8 @@ GitHub の ruleset・aidd の hook・雛形の `permissions.ask` の分担と、
 
 | ファイル | 説明 |
 |---------|------|
-| [`design-arbiter.md`](agents/design-arbiter.md) | design-review の統合裁定エージェント (opus 固定) |
 | [`refuter.md`](agents/refuter.md) | high/mid 指摘を現物に照らして反証し、耐えた指摘だけを昇格させる (sonnet)。design-review から起動 |
-| [`reviewer.md`](agents/reviewer.md) | 成果物の検収用エージェント (sonnet)。PR全体のレビューは pr-review-toolkit の担当 |
-| [`security-reviewer.md`](agents/security-reviewer.md) | 信頼境界を跨ぐ設計 (機微情報をファイル・ログ・キャッシュに保存する設計を含む) への STRIDE ベース脅威レビュー (sonnet)。design-review が条件起動 |
-| [`source-verifier.md`](agents/source-verifier.md) | 設計書の外部検証可能な主張を信頼できる情報源と突き合わせる (sonnet, WebSearch/WebFetch)。design-review の `--verify-sources` 専用 |
+| [`source-verifier.md`](agents/source-verifier.md) | 設計書の外部検証可能な主張を信頼できる情報源と突き合わせる (sonnet, WebSearch/WebFetch)。外部の記述がある設計書で design-review が既定で起動 |
 
 ### Skills (自動トリガする知見)
 
@@ -126,7 +123,7 @@ hooks はファイルに書き込まず、外部送信もしない。環境変�
 | [`settings.json.template`](templates/settings.json.template) | Claude Code 権限設定の基本構成テンプレート |
 | [`sandbox-settings.json.template`](templates/sandbox-settings.json.template) | ローカル実行で権限を絞るときに `.claude/settings.json` にマージする (手順は [ローカルで権限を絞って使う](docs/guides/local-permissions.md)) |
 | [`team-settings.json.template`](templates/team-settings.json.template) | チーム導入用。利用プロジェクトの `.claude/settings.json` にマージすると aidd が自動提案される |
-| [`design-perspectives.md.template`](templates/design-perspectives.md.template) | `.aidd/design-perspectives.md` の出発点。可観測性・プロジェクト固有観点 (design-review の Agent 4 が読む) |
+| [`design-perspectives.md.template`](templates/design-perspectives.md.template) | `.aidd/design-perspectives.md` の出発点。可観測性・プロジェクト固有観点 (design-review が読む) |
 | [`check-local-paths.sh`](templates/check-local-paths.sh) / [`check-local-paths.yml.template`](templates/check-local-paths.yml.template) | 追跡しているファイルのローカルの絶対パスを CI で止める検査と、利用側の GitHub Actions の雛形 (aidd 自身の CI も同じスクリプトを実行する) |
 
 雛形ごとの使い方と制約は [templates/README.md](templates/README.md)。
@@ -148,7 +145,7 @@ hooks はファイルに書き込まず、外部送信もしない。環境変�
 ## 依存プラグインの互換方針
 
 - **superpowers (必須)**: `plugin.json` の `dependencies` で `superpowers@superpowers-marketplace` を宣言しており、インストール・有効化時に自動解決される (Claude Code v2.1.110+)。`docs/tips/superpowers-usage.md` が superpowers のスキル名を参照するため、superpowers 側の破壊的変更 (スキル改名・削除) で連携が壊れても aidd 自体の commands / agents / hooks は動作する
-- **pr-review-toolkit (推奨)**: 連携点は `/aidd:issue-implement` の条件付きレビュー (silent-failure-hunter) だけで、未導入なら `aidd:reviewer` のエラーハンドリング観点で代える。未導入でも aidd の全機能が動作し、PRレビューの網羅性だけが下がる
+- **pr-review-toolkit (推奨)**: 連携点は `/aidd:issue-implement` の条件付きレビュー (silent-failure-hunter) だけで、未導入なら general-purpose のサブエージェントにエラーハンドリングの観点を割り当てて代える。未導入でも aidd の全機能が動作し、PRレビューの網羅性だけが下がる
 
 ## 運用ルール
 

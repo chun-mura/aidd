@@ -35,7 +35,7 @@ There is no `package.json`/Makefile/test runner. The contract tests are plain ba
 in CI and locally:
 
 ```bash
-bash tests/command-contract-test.sh      # grep-asserts short core phrases (and phrases that must stay absent) in skills/design-review/SKILL.md, agents/reviewer.md, agents/refuter.md, skills/adr/SKILL.md, skills/issue-implement/SKILL.md (and its references/ambiguity-severity.md), skills/design-doc/SKILL.md, skills/test-perspectives/SKILL.md (and its references/derivation-table.md), skills/issue-split/SKILL.md
+bash tests/command-contract-test.sh      # grep-asserts short core phrases (and phrases that must stay absent) in skills/design-review/SKILL.md, agents/refuter.md, agents/source-verifier.md, skills/adr/SKILL.md, skills/issue-implement/SKILL.md (and its references/ambiguity-severity.md), skills/design-doc/SKILL.md, skills/test-perspectives/SKILL.md (and its references/derivation-table.md), skills/issue-split/SKILL.md
 bash tests/hook-contract-test.sh         # feeds fake hook-event JSON into hooks/scripts/*.sh via stdin, asserts output
 bash tests/redundancy-contract-test.sh   # asserts removed assets stay removed and de-duplication boundaries hold
 bash tests/consumer-path-leak-test.sh   # throwaway consumer repo: files under .aidd/ and aidd docs with a local path are denied by tool-reminder.sh; <USER>/~ pass; templates/check-local-paths.sh catches a committed one
@@ -49,7 +49,7 @@ directory, use an allowed execution environment rather than treating the sandbox
 These are **not** a general-purpose test framework — some grep for literal strings that must appear in specific
 prompt files (pin a rule by a short core phrase, not a whole sentence, so rewording does not fail CI; pin a removed
 rule with a "fails if present" check); `hook-contract` and `consumer-path-leak` execute the scripts. If you edit
-`skills/design-review/SKILL.md`, `agents/reviewer.md`, `agents/refuter.md`, `skills/adr/SKILL.md`,
+`skills/design-review/SKILL.md`, `agents/refuter.md`, `agents/source-verifier.md`, `skills/adr/SKILL.md`,
 `skills/issue-implement/SKILL.md`, `skills/issue-implement/references/ambiguity-severity.md`, `skills/design-doc/SKILL.md`,
 `skills/test-perspectives/SKILL.md`, `skills/test-perspectives/references/derivation-table.md`, `skills/issue-split/SKILL.md`,
 `templates/design-perspectives.md.template`,
@@ -112,37 +112,26 @@ the skill's `name:` frontmatter.
 - **Templates** (`templates/*.template`) are copied into a *consumer* project (e.g.
   `.aidd/design-perspectives.md.template` → consumer's `.aidd/design-perspectives.md`), not used in this repo
   directly, except that `tests/redundancy-contract-test.sh` asserts invariants about their content (e.g. no
-  `## セキュリティ` section, since security perspectives were centralized into Agent 6 / `security-reviewer`),
+  `## セキュリティ` section, since security perspectives were centralized into design-review's conditional security perspective),
   and `templates/check-local-paths.sh` is shellchecked and run by CI.
 
 ### The design-review pipeline (`skills/design-review/SKILL.md`)
 
-This is the most structurally complex asset — read the file itself before modifying it, but the shape is:
+Read the file itself before modifying it; the shape is (design: `docs/superpowers/specs/2026-12-13-slim-design-review-design.md`):
 
-1. **Flag parsing**: `--depth=standard|deep` (default `standard`), `--review-delta=<range>` (re-review limited to
-   the diff since the last review), `--verify-sources`, `--security`/`--no-security` are stripped from `$ARGUMENTS`
-   before anything is dispatched to agents.
-2. **Dismissed-findings intake**: reads consumer's `.aidd/review-dismissed.md` if present, passes it to every
-   reviewer so previously user-approved dismissals aren't re-reported.
-3. **Parallel dispatch, single message**: up to 6 `aidd:reviewer`/specialist agents fire together —
-   Agent 1 (structure), Agent 2 (data/error handling), Agent 3 (pragmatism/YAGNI/ops), Agent 4 (project-specific,
-   only if consumer has `.aidd/design-perspectives.md` — never carries security perspectives), Agent 5
-   (`aidd:source-verifier`, only with `--verify-sources`), Agent 6 (`aidd:security-reviewer`, STRIDE, only if the
-   design crosses a trust boundary or stores sensitive data in files, logs, or caches — decided semantically by the main loop, not by keyword match; forced/suppressed
-   by `--security`/`--no-security`).
-   Only a small target (1 file, or a summary under 100 lines) may shortcut to a direct in-context review — except
-   when `--verify-sources` is set, which always forces the full parallel path (to guarantee Agent 5 runs). The shortcut
-   skips only the reviewer dispatch: a target that meets the Agent 6 condition still gets Agent 6 (#200). A large
-   target (over 5 files or 3000 lines total) is instead split across multiple agents per perspective group.
-4. **Refutation stage**: `aidd:refuter` (sonnet) runs only if any high/mid findings exist, and only receives the
-   findings + citations + minimal related paths (not the whole target again). `low` findings and Agent 5 output
-   skip refutation entirely.
-5. **Arbitration**: `aidd:design-arbiter` (opus, fixed regardless of main-loop model). In `standard`, high/mid
-   surviving refutation are reported directly; the arbiter runs only on cross-agent contradiction or when Agent 5
-   ran. In `deep`, it also runs whenever high/mid survive refutation. Skipping the arbiter for surviving high/mid is
-   the main token-saving mechanism of `standard` vs `deep`.
-6. Findings needing a code-level security audit after implementation are pointed at `/security-review` (a
-   *different*, code-diff-focused tool) — Agent 6 only covers the design document, not implementation.
+1. **Flags**: `--review-delta=<range>` and `--security`/`--no-security` are stripped from `$ARGUMENTS`. Any other
+   `--` word (e.g. the removed depth and source-verification flags) is dropped and reported as a removed flag.
+2. **Main-loop review**: the main loop reads the whole target and reviews it against the perspective list (構造,
+   データとエラー, 実用性, the consumer's `.aidd/design-perspectives.md` if present — never security — and a
+   conditional STRIDE security perspective, decided semantically, forced/suppressed by `--security`/`--no-security`).
+   It also honours `.aidd/review-dismissed.md` and the re-review stop rule.
+3. **External claims**: if the target makes claims about external services, APIs or libraries, `aidd:source-verifier`
+   runs by default and checks them against the official source pages. A finding that calls such a claim wrong is
+   withdrawn when source-verifier quotes the source and confirms the claim; an 未確認 claim does not withdraw it.
+4. **Refutation**: `aidd:refuter` runs only if high/mid findings exist, with the findings, citations, minimal related
+   paths and the source-verifier result. `low` findings and source-verifier verdicts skip refutation.
+5. Findings needing a code-level security audit after implementation are pointed at `/security-review` (a
+   *different*, code-diff-focused tool) — the security perspective only covers the design document.
 
 ## Dependency on `superpowers`
 
