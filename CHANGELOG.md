@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.149.0 (2026-12-13)
+
+- `design-review` を、メインが観点の一覧で直接レビューし、外部のサービス・API・ライブラリについての記述があれば `source-verifier` を既定で起動する形にした。外部の事実をめぐる食い違いは source-verifier の引用付きの判定に従い、high/mid だけ `refuter` で反証する。`--depth`・`--verify-sources` と、`reviewer`・`security-reviewer`・`design-arbiter` の3 agent を削除した (設計: `docs/superpowers/specs/2026-12-13-slim-design-review-design.md`)
+- 利用側の移行: `--depth`・`--verify-sources` を付けた呼び方は、無くなったフラグとして読み捨てられる。`aidd:reviewer` などを直接呼んでいた場合は general-purpose のサブエージェントに替える
+
 ## 0.148.0 (2026-12-12)
 
 - issue・PR・md の文章量を、文字数の上限ではなく何を書くかで絞るようにした (#385)。`templates/CLAUDE.md.template` に書き方の節 (1行目で何をしたか分かる、本文は「なぜ」と「どう確かめたか」、型の節や繰り返しの要約で埋めない) を、`issue-split` に本文の各項目は1〜3行で詳細は設計書へのリンクで済ませることを、`adr` に規模で量を決める決まりを足した
