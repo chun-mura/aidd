@@ -14,6 +14,7 @@ aidd は設計・レビュー・ADR・運用強制 (hook) を担う。実装フ�
 | 領域 | 担当 | aidd との関係 |
 |---|---|---|
 | 工数見積もり (WBS + 3点見積もり + モンテカルロで P50/P80) | [estimate](https://github.com/chun-mura/estimate-workload) | aidd は見積もりしない。要件や設計書のパスを `/estimate:new` に渡す |
+| AI が書く文章の読みやすさ (Issue・PR 概要、レビューコメント、資料、議事録、チャット返答) | [omoikane](https://github.com/chun-mura/omoikane) | aidd は文章の読みやすさを扱わない。設計書やレビューの中身は aidd、読み手の認知負荷は omoikane |
 
 ## 目次
 
